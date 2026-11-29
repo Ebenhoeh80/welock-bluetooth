@@ -13,3 +13,48 @@ jobs:
     uses: Ebenhoeh80/.github/.github/workflows/release-zip.yml@027a1a4938327366197450ddc9d3bfc785e0fea2 # v1
     with:
       domain: welock_ble
+
+  german-release-notes:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Append German release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+
+          version = os.environ["TAG"].lstrip("v")
+          text = open("CHANGELOG.de.md", encoding="utf-8").read()
+          match = re.search(
+              r"^## \[" + re.escape(version) + r"\][^\n]*\n(.*?)(?=^## \[|\Z)",
+              text,
+              re.S | re.M,
+          )
+          if not match:
+              raise SystemExit(f"CHANGELOG.de.md has no section for {version}")
+          de_section = match.group(1).strip()
+          body = subprocess.check_output(
+              ["gh", "release", "view", os.environ["TAG"], "--json", "body", "--jq", ".body"],
+              text=True,
+          ).strip()
+          marker = "## Deutsche Fassung / German"
+          if marker in body:
+              body = body.split(marker, 1)[0].rstrip()
+          notes = f"{body}\n\n---\n\n{marker}\n\n{de_section}\n"
+          with open("release-notes.md", "w", encoding="utf-8") as handle:
+              handle.write(notes)
+          subprocess.run(
+              ["gh", "release", "edit", os.environ["TAG"], "--notes-file", "release-notes.md"],
+              check=True,
+          )
+          PY

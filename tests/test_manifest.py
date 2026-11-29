@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 # Bump this together with the manifest, pyproject.toml and the changelog (RELEASING.md).
-EXPECTED_VERSION = "3.0.1"
+EXPECTED_VERSION = "3.0.2"
 
 
 class TestManifests(unittest.TestCase):
@@ -45,20 +45,45 @@ class TestManifests(unittest.TestCase):
         self.assertEqual(match.group(1), EXPECTED_VERSION)
         self.assertEqual(manifest.get("version"), EXPECTED_VERSION)
 
-    def test_changelog_has_section_for_this_version(self) -> None:
-        """A release without a changelog section would publish empty release notes."""
-        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    def test_changelogs_have_sections_for_this_version(self) -> None:
+        """A release without bilingual changelog sections would publish incomplete notes."""
         heading = re.compile(
             rf"^## \[{re.escape(EXPECTED_VERSION)}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$",
             re.MULTILINE,
         )
-        found = heading.search(changelog)
-        self.assertIsNotNone(found, f"CHANGELOG.md needs a section for {EXPECTED_VERSION}")
-        assert found is not None  # for the type checker
-        rest = changelog[found.end() :]
-        next_heading = re.search(r"^## ", rest, re.MULTILINE)
-        section = rest[: next_heading.start()] if next_heading else rest
-        self.assertTrue(section.strip(), f"The {EXPECTED_VERSION} section must not be empty")
+        for name in ("CHANGELOG.md", "CHANGELOG.de.md"):
+            with self.subTest(changelog=name):
+                changelog = (ROOT / name).read_text(encoding="utf-8")
+                found = heading.search(changelog)
+                self.assertIsNotNone(found, f"{name} needs a section for {EXPECTED_VERSION}")
+                assert found is not None  # for the type checker
+                rest = changelog[found.end() :]
+                next_heading = re.search(r"^## ", rest, re.MULTILINE)
+                section = rest[: next_heading.start()] if next_heading else rest
+                self.assertTrue(
+                    section.strip(), f"The {EXPECTED_VERSION} section in {name} must not be empty"
+                )
+
+    def test_bilingual_docs_link_each_other(self) -> None:
+        """Language pairs must exist and point at each other."""
+        pairs = (
+            ("README.md", "README.de.md", "README.de.md", "README.md"),
+            ("docs/PROTOCOL.md", "docs/PROTOCOL.de.md", "PROTOCOL.de.md", "PROTOCOL.md"),
+            (
+                "docs/ENGINEERING.md",
+                "docs/ENGINEERING.de.md",
+                "ENGINEERING.de.md",
+                "ENGINEERING.md",
+            ),
+            ("CHANGELOG.md", "CHANGELOG.de.md", "CHANGELOG.de.md", "CHANGELOG.md"),
+            ("RELEASING.md", "RELEASING.de.md", "RELEASING.de.md", "RELEASING.md"),
+        )
+        for en_path, de_path, en_link, de_link in pairs:
+            with self.subTest(pair=en_path):
+                en_text = (ROOT / en_path).read_text(encoding="utf-8")
+                de_text = (ROOT / de_path).read_text(encoding="utf-8")
+                self.assertIn(en_link, en_text)
+                self.assertIn(de_link, de_text)
 
     def test_hacs_manifest(self) -> None:
         """Validate hacs.json fields."""

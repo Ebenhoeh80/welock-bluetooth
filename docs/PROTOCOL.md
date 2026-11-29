@@ -1,5 +1,7 @@
 # How the integration talks to the lock
 
+German version: [PROTOCOL.de.md](PROTOCOL.de.md).
+
 A short description of what this integration does, written for users who want to
 understand it. It is not a specification of the vendor's protocol and it covers
 only what this integration needs.

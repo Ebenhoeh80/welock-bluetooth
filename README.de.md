@@ -254,7 +254,8 @@ funktioniert, führe eine Serie von Entsperrungen durch und lies die Zähler:
 > eigenen Schloss getestet hast (siehe oben).
 
 > 📚 **Wie es funktioniert:** Eine kurze Beschreibung des Bluetooth-Austauschs und
-> der Cloud-Anfrage steht in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
+> der Cloud-Anfrage steht in [`docs/PROTOCOL.de.md`](docs/PROTOCOL.de.md)
+> ([English](docs/PROTOCOL.md)).
 
 ## 📜 Zutrittsprotokoll (Dienst)
 
@@ -474,6 +475,10 @@ mode: single
 
 Einrichtung, Optionen und Entitäten sind lokalisiert: 🇩🇪 Deutsch · 🇬🇧 English · 🇪🇸 Español · 🇫🇷 Français.
 
+Technische Notizen: [Protokoll (DE)](docs/PROTOCOL.de.md) · [protocol (EN)](docs/PROTOCOL.md) ·
+[Technik (DE)](docs/ENGINEERING.de.md) · [engineering (EN)](docs/ENGINEERING.md) ·
+[Changelog (DE)](CHANGELOG.de.md) · [changelog (EN)](CHANGELOG.md).
+
 ---
 
 ## 🏗 Repository-Architektur
@@ -495,12 +500,12 @@ welock-bluetooth/
 │   ├── diagnostics.py             # Diagnosedaten (geschwärzt)
 │   ├── strings.json               # Basistexte (EN)
 │   └── translations/              # de, en, es, fr
-├── docs/                          # Kurze Protokollbeschreibung
+├── docs/                          # Protokoll- und Techniknotizen (DE/EN)
 ├── tools/                         # BLE- & Cloud-Diagnosetools (siehe tools/README.md)
 ├── tests/                         # Unit-Tests + optionaler Live-Smoke-Test (Marker "live")
 ├── src/, index.html, package.json # Begleitende Web-App (AI Studio)
 ├── hacs.json · info.md            # HACS-Metadaten & Store-Beschreibung
-├── CHANGELOG.md · CONTRIBUTING.md · SECURITY.md
+├── CHANGELOG.md · CHANGELOG.de.md · CONTRIBUTING.md · SECURITY.md
 └── LICENSE                        # MIT
 ```
 

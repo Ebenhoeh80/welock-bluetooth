@@ -1,11 +1,30 @@
 # Changelog
 
+Deutsche Fassung: [CHANGELOG.de.md](CHANGELOG.de.md).
+
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [3.0.2] - 2026-11-29
+
+Documentation and maintenance release. The unlock protocol, entities and runtime behaviour are unchanged.
+
+### Added
+- German protocol notes ([`docs/PROTOCOL.de.md`](docs/PROTOCOL.de.md)) with reciprocal links in
+  both protocol pages and both READMEs.
+- German changelog (`CHANGELOG.de.md`) and German releasing guide (`RELEASING.de.md`). The release
+  workflow now appends the German changelog section to the GitHub release notes, and the tests
+  check that both changelogs have a non-empty section for the current version.
+- German engineering notes ([`docs/ENGINEERING.de.md`](docs/ENGINEERING.de.md)), merged shortly
+  after 3.0.1, are part of this release.
+
+### Changed
+- CI dependencies: `actions/checkout` v7, CodeQL actions v4 (grouped in Dependabot so `init` and
+  `analyze` always move together), and the hassfest checkout.
 
 ## [3.0.1] - 2026-11-26
 

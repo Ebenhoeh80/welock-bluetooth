@@ -1,5 +1,7 @@
 # Releasing WeLock Smart Lock BLE
 
+Deutsche Fassung: [RELEASING.de.md](RELEASING.de.md).
+
 How a release is made, step by step, so it does not depend on anyone's memory. Versions follow
 [Semantic Versioning](https://semver.org/): a breaking change raises the major version, a new
 feature the minor version, a fix the patch version.
@@ -7,9 +9,10 @@ feature the minor version, a fix the patch version.
 ## 1. Prepare
 
 1. Check that everything meant for the release is merged to `main` and CI is green.
-2. In `CHANGELOG.md`, rename `[Unreleased]` to `[x.y.z] - YYYY-MM-DD` and start a new empty
-   `[Unreleased]` section above it. The section's text becomes the release notes.
-3. Set the new version in `custom_components/welock_ble/manifest.json`, `pyproject.toml` and `EXPECTED_VERSION` in `tests/test_manifest.py`. The tests assert that all three agree and that `CHANGELOG.md` has a matching, non-empty section.
+2. In `CHANGELOG.md` **and** `CHANGELOG.de.md`, rename `[Unreleased]` to
+   `[x.y.z] - YYYY-MM-DD` and start a new empty `[Unreleased]` section above it. Both sections
+   become the bilingual release notes.
+3. Set the new version in `custom_components/welock_ble/manifest.json`, `pyproject.toml` and `EXPECTED_VERSION` in `tests/test_manifest.py`. The tests assert that all three agree and that both changelogs have a matching, non-empty section.
 
 ## 2. Check locally
 
@@ -49,6 +52,8 @@ The tag starts `.github/workflows/release-zip.yml`, which calls the shared workf
 manifest version, builds `welock_ble.zip` (integration files at the zip root, as HACS expects with
 `zip_release`), and creates or updates the GitHub release with the matching changelog section and
 the zip attached. If the tag and the version differ, the workflow fails and nothing is published.
+A second step reads the German section from `CHANGELOG.de.md` and appends it to the release notes,
+so the release page is bilingual.
 
 ## 6. Verify the release
 
