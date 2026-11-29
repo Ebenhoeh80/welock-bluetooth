@@ -249,7 +249,8 @@ of unlocks and read the counters:
 > once you have tested it on your own lock (see above).
 
 > 📚 **How it works:** a short description of the Bluetooth exchange and the cloud
-> request is in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
+> request is in [`docs/PROTOCOL.md`](docs/PROTOCOL.md)
+> (Deutsch: [`docs/PROTOCOL.de.md`](docs/PROTOCOL.de.md)).
 
 ## 📜 Access log (service)
 
@@ -466,6 +467,9 @@ mode: single
 Setup, options and entities are localised: 🇩🇪 Deutsch · 🇬🇧 English · 🇪🇸 Español · 🇫🇷 Français.
 
 The project documentation is available in **[English](README.md)** and **[Deutsch](README.de.md)**.
+Technical notes: [protocol (EN)](docs/PROTOCOL.md) · [Protokoll (DE)](docs/PROTOCOL.de.md) ·
+[engineering (EN)](docs/ENGINEERING.md) · [Technik (DE)](docs/ENGINEERING.de.md) ·
+[changelog (EN)](CHANGELOG.md) · [Changelog (DE)](CHANGELOG.de.md).
 
 ---
 
@@ -488,12 +492,12 @@ welock-bluetooth/
 │   ├── diagnostics.py             # Diagnostics (redacted)
 │   ├── strings.json               # Base strings (EN)
 │   └── translations/              # de, en, es, fr
-├── docs/                          # Short protocol description
+├── docs/                          # Protocol and engineering notes (EN/DE)
 ├── tools/                         # BLE & cloud diagnostic tools (see tools/README.md)
 ├── tests/                         # Unit tests + optional live smoke test (marker "live")
 ├── src/, index.html, package.json # Companion web app (AI Studio)
 ├── hacs.json · info.md            # HACS metadata & store description
-├── CHANGELOG.md · CONTRIBUTING.md · SECURITY.md
+├── CHANGELOG.md · CHANGELOG.de.md · CONTRIBUTING.md · SECURITY.md
 └── LICENSE                        # MIT
 ```
 
