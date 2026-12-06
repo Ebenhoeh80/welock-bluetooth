@@ -9,6 +9,9 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Französische (`README.fr.md`) und spanische (`README.es.md`) READMEs. Die Sprachleisten aller README-Fassungen führen English, Deutsch, Français und Español auf; der Satz zur Projektdokumentation in der englischen und deutschen README nennt alle vier.
+
 ## [3.0.2] - 2026-11-29
 
 Dokumentations- und Wartungsrelease. Entsperrprotokoll, Entitäten und Laufzeitverhalten sind unverändert.

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- French (`README.fr.md`) and Spanish (`README.es.md`) READMEs. The language bars of all README versions list English, Deutsch, Français and Español, and the project documentation sentence in the English and German READMEs names all four.
+
 ## [3.0.2] - 2026-11-29
 
 Documentation and maintenance release. The unlock protocol, entities and runtime behaviour are unchanged.

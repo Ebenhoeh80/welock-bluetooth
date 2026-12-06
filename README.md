@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB.svg?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge)](LICENSE)
 
-**🌍 Language:** **🇬🇧 English** · [🇩🇪 Deutsch](README.de.md)
+**🌍 Language:** **🇬🇧 English** · [🇩🇪 Deutsch](README.de.md) · [🇫🇷 Français](README.fr.md) · [🇪🇸 Español](README.es.md)
 
 A suite for **WeLock smart door locks** (e.g. Touch41, SECBN51, PCB41, SECBREBL01):
 
@@ -469,7 +469,7 @@ mode: single
 
 Setup, options and entities are localised: 🇩🇪 Deutsch · 🇬🇧 English · 🇪🇸 Español · 🇫🇷 Français.
 
-The project documentation is available in **[English](README.md)** and **[Deutsch](README.de.md)**.
+The project documentation is available in **[English](README.md)**, **[Deutsch](README.de.md)**, **[Français](README.fr.md)** and **[Español](README.es.md)**.
 Technical notes: [protocol (EN)](docs/PROTOCOL.md) · [Protokoll (DE)](docs/PROTOCOL.de.md) ·
 [engineering (EN)](docs/ENGINEERING.md) · [Technik (DE)](docs/ENGINEERING.de.md) ·
 [changelog (EN)](CHANGELOG.md) · [Changelog (DE)](CHANGELOG.de.md).
