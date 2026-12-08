@@ -34,6 +34,13 @@ An unlock takes these steps over one Bluetooth connection:
 
 The status request alone does **not** unlock; it is also used to read the battery.
 
+Some locks answer the status request with 19 bytes that also start with `55 30`
+(seen on toucaebl51, see [issue #34](https://github.com/Ebenhoeh80/welock-bluetooth/issues/34)).
+The layout of that answer is not decoded yet. The integration accepts it as proof that the lock
+responds, so the setup can complete, but it reads neither a battery level nor a challenge value
+from it. Without a challenge value no unlock command can be requested, so the integration does not
+unlock with such a lock until the layout is known.
+
 ## Where the unlock command comes from
 
 - **Cloud (default):** the integration logs in to your WeLock account and asks the

@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - French (`README.fr.md`) and Spanish (`README.es.md`) READMEs. The language bars of all README versions list English, Deutsch, Français and Español, and the project documentation sentence in the English and German READMEs names all four.
 
+### Fixed
+- Locks that answer the status request with a 19-byte frame instead of the known 4-byte one
+  (toucaebl51, [issue #34](https://github.com/Ebenhoeh80/welock-bluetooth/issues/34)) can be set up
+  again. The status check accepts this answer without reading a battery level or challenge value
+  from it. Unlocking with this format is refused until its layout is known, so no command is ever
+  built from guessed values.
+
 ## [3.0.2] - 2026-11-29
 
 Documentation and maintenance release. The unlock protocol, entities and runtime behaviour are unchanged.

@@ -11,25 +11,44 @@ NOTIFY_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 
 BATTERY_REQUEST = bytes((0x55, 0x30)) + bytes(13)
 BATTERY_RESPONSE_HEADER = bytes((0x55, 0x30))
+BATTERY_RESPONSE_LENGTH = 4  # 55 30 <random_factor> <battery>
+# Some locks (e.g. toucaebl51, issue #34) answer with the same header but 19 bytes.
+# The layout is not decoded yet, so no value is guessed from it.
+EXTENDED_STATUS_RESPONSE_LENGTH = 19
 UNLOCK_COMMAND_LENGTH = 15
 UNLOCK_COMMAND_PREFIX = b"U1"
 
 
 @dataclass(frozen=True)
 class BatteryResponse:
-    """Status answer of the lock: challenge factor and battery percentage."""
+    """Status answer of the lock.
 
-    random_factor: int
-    battery: int
+    ``random_factor`` and ``battery`` are ``None`` when the lock answered with a
+    recognised but undecoded status frame. Such an answer proves reachability,
+    but it must not be used to build an unlock command or to invent a battery
+    percentage.
+    """
+
+    random_factor: int | None
+    battery: int | None
 
 
 def parse_battery_response(value: bytes) -> BatteryResponse:
-    """Parse the four-byte status response ``55 30 <random_factor> <battery>``."""
-    if len(value) != 4:
-        raise ValueError(f"Expected a four-byte battery response, got {len(value)} bytes")
+    """Parse a status response.
+
+    Supported:
+    - 4 bytes: ``55 30 <random_factor> <battery>`` (known format)
+    - 19 bytes: ``55 30 ...`` (observed on toucaebl51, undecoded)
+
+    For the 19-byte form the header is validated but no field is guessed.
+    """
     if value[:2] != BATTERY_RESPONSE_HEADER:
         raise ValueError("Unexpected battery response header")
-    return BatteryResponse(random_factor=value[2], battery=value[3])
+    if len(value) == BATTERY_RESPONSE_LENGTH:
+        return BatteryResponse(random_factor=value[2], battery=value[3])
+    if len(value) == EXTENDED_STATUS_RESPONSE_LENGTH:
+        return BatteryResponse(random_factor=None, battery=None)
+    raise ValueError(f"Unexpected battery response length: {len(value)} bytes")
 
 
 def is_battery_response(value: bytes) -> bool:

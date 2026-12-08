@@ -17,6 +17,7 @@ from .conftest import ADDRESS
 
 COMMAND = b"U1ABCDEFGHIJKLM"
 STATUS = bytes((0x55, 0x30, 7, 80))
+UNDECODED_STATUS = bytes.fromhex("55306484A60B6C5248B215E51427892A12DBAC")  # issue #34
 
 
 class FakeClient:
@@ -26,6 +27,7 @@ class FakeClient:
         self,
         *,
         answer_status: bool = True,
+        status: bytes = STATUS,
         confirm: bool = True,
         junk_first: bool = False,
         fail_stop: bool = False,
@@ -33,6 +35,7 @@ class FakeClient:
         hang_disconnect: bool = False,
     ) -> None:
         self.answer_status = answer_status
+        self.status = status
         self.confirm = confirm
         self.junk_first = junk_first
         self.fail_stop = fail_stop
@@ -52,7 +55,7 @@ class FakeClient:
             if self.junk_first:
                 self.callback(None, bytearray(b"\x01\x02"))
             if self.answer_status:
-                self.callback(None, bytearray(STATUS))
+                self.callback(None, bytearray(self.status))
         elif self.confirm:
             self.callback(None, bytearray(b"\x99\x99"))
 
@@ -110,6 +113,16 @@ async def test_a_status_check_reads_battery_and_challenge_and_disconnects(
     # the scanner is noted as a neutral label, never as the address it came from
     assert report.scanner == ble.scanner_label("proxy-source-1")
     assert report.scanner is not None and "proxy-source-1" not in report.scanner
+
+
+async def test_an_undecoded_status_answer_passes_the_check_without_values(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient(status=UNDECODED_STATUS)
+    state = await _run(hass, client)
+    assert (state.random_factor, state.battery) == (None, None)
+    assert client.written == [BATTERY_REQUEST]
+    assert client.disconnected
 
 
 async def test_an_unlock_writes_the_command_and_notes_the_confirmation(hass: HomeAssistant) -> None:

@@ -56,6 +56,12 @@ _LOGGER = logging.getLogger(__name__)
 # battery interval (which may be several hours).
 BATTERY_RETRY_INTERVAL = 300
 
+# A status frame that is recognised but not decoded (issue #34) has no challenge value,
+# so no unlock command may be built from it.
+UNDECODED_STATUS_MESSAGE = (
+    "Unlock not possible: the lock sent an undecoded status response (issue #34)"
+)
+
 WeLockConfigEntry = ConfigEntry["WeLockCoordinator"]
 
 
@@ -106,6 +112,8 @@ async def choose_unlock_command(
     Nothing is ever sent that was not either returned by the cloud or validated
     when it was read back from the table.
     """
+    if state.random_factor is None or state.battery is None:
+        raise WeLockBleError(UNDECODED_STATUS_MESSAGE)
     if local_unlock:
         cached = cache.get(state.random_factor)
         if cached is not None:
@@ -342,6 +350,8 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         async def _cloud(state: BatteryResponse) -> bytes:
             nonlocal path
             path = PATH_CLOUD  # recorded even if the cloud request itself fails
+            if state.random_factor is None or state.battery is None:
+                raise WeLockBleError(UNDECODED_STATUS_MESSAGE)
             return await self.api.async_request_unlock_command(
                 self.device_number, self.ble_name, state.random_factor, state.battery
             )
