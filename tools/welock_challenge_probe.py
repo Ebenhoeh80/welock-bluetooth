@@ -35,10 +35,11 @@ except ImportError:
 
 STATUS_LENGTH = 19
 STATUS_HEADER = b"\x55\x30"
-BATTERY_INDEX = 2  # byte 2 matched the cloud battery level in issue #34
+BATTERY_INDEX = 2  # byte 2 matched the cloud battery level in issue #34; the battery is passed on
 COMMAND_LENGTH = 15
 COMMAND_PREFIX = b"U1"
-FIRST_CANDIDATE_INDEX = 3
+# Byte 2 is a candidate too, because the battery hypothesis is only a hypothesis.
+FIRST_CANDIDATE_INDEX = 2
 LAST_CANDIDATE_INDEX = 18
 
 
@@ -47,7 +48,7 @@ class UnlockOracle(Protocol):
 
 
 def candidates(frame: bytes) -> list[tuple[str, int]]:
-    """Single bytes 3..18 and little-endian pairs of neighbouring bytes."""
+    """Single bytes 2..18 and little-endian pairs of neighbouring bytes (33 in total)."""
     found: list[tuple[str, int]] = []
     for index in range(FIRST_CANDIDATE_INDEX, LAST_CANDIDATE_INDEX + 1):
         found.append((f"u8[{index}]", frame[index]))
@@ -149,6 +150,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--number", required=True, help="Device number of the lock.")
     parser.add_argument("--name", required=True, help="BLE name of the lock in the cloud.")
+    parser.add_argument(
+        "--battery",
+        type=int,
+        default=None,
+        help="Battery value sent to the cloud (default: byte 2 of the frame).",
+    )
     parser.add_argument("--account", default=None, help="WeLock account (e-mail).")
     parser.add_argument("--yes", action="store_true", help="Skip the confirmation prompt.")
     args = parser.parse_args(argv)
@@ -160,6 +167,11 @@ def main(argv: list[str] | None = None) -> int:
         validate_command(official)
     except (OSError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    battery = args.battery if args.battery is not None else frame[BATTERY_INDEX]
+    if not 0 <= battery <= 255:
+        print("Error: --battery must be between 0 and 255.", file=sys.stderr)
         return 1
 
     if not args.yes:
@@ -179,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     found = candidates(frame)
-    oracle = CloudOracle(session, args.number, args.name, frame[BATTERY_INDEX])
+    oracle = CloudOracle(session, args.number, args.name, battery)
     matches, failures = find_match(oracle, official, found)
     print(verdict(matches, failures, len(found)))
     if failures and failures < len(found):
