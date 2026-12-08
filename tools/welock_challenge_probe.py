@@ -1,0 +1,191 @@
+"""Find which field of a 19-byte status answer is the challenge, locally and without writing to a lock.
+
+For every candidate field the WeLock cloud is asked for an unlock command, and the answer is
+compared with the official command from a local capture. Only the name of the matching field
+is printed. Command bytes, addresses, tokens and account data are never printed or logged.
+Nothing is sent to the lock.
+"""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import hmac
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Protocol
+
+try:
+    from welock_cloud_login import (
+        UNLOCK_PATH,
+        CloudError,
+        CloudSession,
+        parse_response,
+        post_form,
+    )
+except ImportError:
+    from tools.welock_cloud_login import (
+        UNLOCK_PATH,
+        CloudError,
+        CloudSession,
+        parse_response,
+        post_form,
+    )
+
+STATUS_LENGTH = 19
+STATUS_HEADER = b"\x55\x30"
+BATTERY_INDEX = 2  # byte 2 matched the cloud battery level in issue #34
+COMMAND_LENGTH = 15
+COMMAND_PREFIX = b"U1"
+FIRST_CANDIDATE_INDEX = 3
+LAST_CANDIDATE_INDEX = 18
+
+
+class UnlockOracle(Protocol):
+    def command_for(self, random_factor: int) -> bytes: ...
+
+
+def candidates(frame: bytes) -> list[tuple[str, int]]:
+    """Single bytes 3..18 and little-endian pairs of neighbouring bytes."""
+    found: list[tuple[str, int]] = []
+    for index in range(FIRST_CANDIDATE_INDEX, LAST_CANDIDATE_INDEX + 1):
+        found.append((f"u8[{index}]", frame[index]))
+    for index in range(FIRST_CANDIDATE_INDEX, LAST_CANDIDATE_INDEX):
+        value = frame[index] | (frame[index + 1] << 8)
+        found.append((f"u16le[{index}:{index + 2}]", value))
+    return found
+
+
+def load_hex(path: Path) -> bytes:
+    """Read a hex file. Errors never repeat the file content."""
+    text = "".join(path.read_text(encoding="ascii").split())
+    try:
+        return bytes.fromhex(text)
+    except ValueError:
+        raise ValueError("The file does not contain valid hex.") from None
+
+
+def validate_frame(frame: bytes) -> None:
+    if len(frame) != STATUS_LENGTH or frame[:2] != STATUS_HEADER:
+        raise ValueError("The status frame must be 19 bytes starting with 55 30.")
+
+
+def validate_command(command: bytes) -> None:
+    if (
+        len(command) != COMMAND_LENGTH
+        or not command.startswith(COMMAND_PREFIX)
+        or not command.isalnum()
+    ):
+        raise ValueError("The official command must be 15 bytes starting with U1.")
+
+
+def find_match(
+    oracle: UnlockOracle, official: bytes, found: Sequence[tuple[str, int]]
+) -> tuple[list[str], int]:
+    """Return the matching field names and the number of failed cloud requests."""
+    matches: list[str] = []
+    failures = 0
+    for name, value in found:
+        try:
+            command = oracle.command_for(value)
+        except Exception:  # noqa: BLE001 - only the failure is counted, never its text
+            failures += 1
+            continue
+        if hmac.compare_digest(command, official):
+            matches.append(name)
+    return matches, failures
+
+
+def verdict(matches: list[str], failures: int, total: int) -> str:
+    if failures == total:
+        return "Fehler: alle Cloud-Anfragen sind gescheitert"
+    if len(matches) == 1:
+        return f"Treffer: {matches[0]}"
+    if not matches:
+        return "kein Treffer"
+    return "mehrdeutig: " + ", ".join(matches)
+
+
+class CloudOracle:
+    """Asks the cloud for a command, reusing the token of one login."""
+
+    def __init__(
+        self, session: CloudSession, device_number: str, device_name: str, battery: int
+    ) -> None:
+        self._session = session
+        self._device_number = device_number
+        self._device_name = device_name
+        self._battery = battery
+
+    def command_for(self, random_factor: int) -> bytes:
+        if self._session.access_token is None:
+            raise CloudError("No active cloud login.")
+        form = {
+            "deviceNumber": self._device_number,
+            "deviceName": self._device_name,
+            "randomFactor": str(random_factor),
+            "battery": str(self._battery),
+        }
+        data = parse_response(
+            post_form(UNLOCK_PATH, form, self._session.device_id, self._session.access_token)
+        )
+        command = data.get("command") if isinstance(data, dict) else None
+        if not isinstance(command, str) or not command or len(command) % 2:
+            raise CloudError("The command field is not a hex string.")
+        try:
+            return bytes.fromhex(command)
+        except ValueError:
+            raise CloudError("The command field is not a hex string.") from None
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Local challenge-field finder. Sends nothing to the lock."
+    )
+    parser.add_argument("frame_file", type=Path, help="File with one 19-byte status frame (hex).")
+    parser.add_argument(
+        "official_file", type=Path, help="File with the official 15-byte U1 command (hex)."
+    )
+    parser.add_argument("--number", required=True, help="Device number of the lock.")
+    parser.add_argument("--name", required=True, help="BLE name of the lock in the cloud.")
+    parser.add_argument("--account", default=None, help="WeLock account (e-mail).")
+    parser.add_argument("--yes", action="store_true", help="Skip the confirmation prompt.")
+    args = parser.parse_args(argv)
+
+    try:
+        frame = load_hex(args.frame_file)
+        official = load_hex(args.official_file)
+        validate_frame(frame)
+        validate_command(official)
+    except (OSError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    if not args.yes:
+        print("This logs the WeLock app out of your account. No lock is contacted.")
+        if input("Type YES to continue: ").strip() != "YES":
+            print("Cancelled.")
+            return 1
+
+    account = args.account or input("WeLock account (e-mail): ").strip()
+    session = CloudSession()
+    try:
+        password = getpass.getpass("WeLock password (hidden): ")
+        session.authenticate(account, password)
+        del password
+    except CloudError as exc:
+        print(f"Login failed: {exc}", file=sys.stderr)
+        return 1
+
+    found = candidates(frame)
+    oracle = CloudOracle(session, args.number, args.name, frame[BATTERY_INDEX])
+    matches, failures = find_match(oracle, official, found)
+    print(verdict(matches, failures, len(found)))
+    if failures and failures < len(found):
+        print(f"Note: {failures} of {len(found)} cloud requests failed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
