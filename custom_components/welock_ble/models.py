@@ -1,0 +1,76 @@
+"""Known WeLock lock models and the layout of their status answer.
+
+Only parsing rules live here. Nothing in this module talks to a lock or sends a command.
+The integration does not use these rules in the connection flow yet; they describe what is known
+per cloud model, with the source of each statement.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+STATUS_HEADER = b"\x55\x30"
+
+
+@dataclass(frozen=True)
+class LockModel:
+    """What is known about the status answer of one cloud model."""
+
+    cloud_model: str
+    status_length: int
+    challenge: Literal["u8", "u16le"] | None
+    challenge_index: int | None
+    battery_index: int | None
+    unlock_supported: bool
+    source: str
+
+
+MODELS: dict[str, LockModel] = {
+    "SECBREBL01": LockModel(
+        cloud_model="SECBREBL01",
+        status_length=4,
+        challenge="u8",
+        challenge_index=2,
+        battery_index=3,
+        unlock_supported=True,
+        source="own lock, verified in the integration",
+    ),
+    "TOUCAEBL51": LockModel(
+        cloud_model="TOUCAEBL51",
+        status_length=19,
+        challenge=None,
+        challenge_index=None,
+        battery_index=2,
+        unlock_supported=False,
+        source="issue #34 captures; byte 2 matches the cloud battery, layout not decoded",
+    ),
+    "TOUCHEBL63": LockModel(
+        cloud_model="TOUCHEBL63",
+        status_length=4,
+        challenge="u16le",
+        challenge_index=2,
+        battery_index=None,
+        unlock_supported=False,
+        source="redhunt07/welock-ble docs/PROTOCOL.md; not verified against hardware here",
+    ),
+}
+
+
+def model_for(cloud_model: str | None) -> LockModel | None:
+    """Return the known layout for a cloud model name, or None for an unknown model."""
+    if cloud_model is None:
+        return None
+    return MODELS.get(cloud_model.strip().upper())
+
+
+def challenge_from_status(model: LockModel, frame: bytes) -> int | None:
+    """Read the challenge value from a status frame, or None if this model has none known."""
+    if len(frame) != model.status_length or frame[:2] != STATUS_HEADER:
+        raise ValueError("The status frame does not match the model's layout.")
+    if model.challenge is None or model.challenge_index is None:
+        return None
+    index = model.challenge_index
+    if model.challenge == "u8":
+        return frame[index]
+    return frame[index] | (frame[index + 1] << 8)
