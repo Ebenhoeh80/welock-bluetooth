@@ -29,18 +29,23 @@ class FakeOracle:
 
 
 class CandidateTests(unittest.TestCase):
-    def test_there_are_31_candidates_with_unique_names(self) -> None:
+    def test_there_are_33_candidates_with_unique_names(self) -> None:
         found = probe.candidates(FRAME)
-        self.assertEqual(len(found), 31)
-        self.assertEqual(len({name for name, _ in found}), 31)
+        self.assertEqual(len(found), 33)
+        self.assertEqual(len({name for name, _ in found}), 33)
+
+    def test_byte_two_is_tested_as_single_byte_and_as_pair(self) -> None:
+        names = {name for name, _ in probe.candidates(FRAME)}
+        self.assertIn("u8[2]", names)
+        self.assertIn("u16le[2:4]", names)
 
     def test_pair_values_are_little_endian(self) -> None:
         values = dict(probe.candidates(FRAME))
         self.assertEqual(values["u16le[5:7]"], FRAME[5] | (FRAME[6] << 8))
         self.assertEqual(values["u8[7]"], FRAME[7])
 
-    def test_battery_byte_is_byte_two(self) -> None:
-        self.assertEqual(FRAME[probe.BATTERY_INDEX], FRAME[2])
+    def test_the_default_battery_value_is_byte_two(self) -> None:
+        self.assertEqual(probe.BATTERY_INDEX, 2)
 
 
 class MatchTests(unittest.TestCase):
@@ -50,12 +55,17 @@ class MatchTests(unittest.TestCase):
         self.assertEqual(matches, ["u16le[5:7]"])
         self.assertEqual(failures, 0)
 
+    def test_a_match_on_byte_two_is_found(self) -> None:
+        official = fake_command(FRAME[2])
+        matches, _ = probe.find_match(FakeOracle(), official, probe.candidates(FRAME))
+        self.assertEqual(matches, ["u8[2]"])
+
     def test_no_match_is_reported(self) -> None:
         matches, failures = probe.find_match(
             FakeOracle(), fake_command(999999), probe.candidates(FRAME)
         )
         self.assertEqual(matches, [])
-        self.assertEqual(probe.verdict(matches, failures, 31), "kein Treffer")
+        self.assertEqual(probe.verdict(matches, failures, 33), "kein Treffer")
 
     def test_failed_requests_are_counted_and_the_run_goes_on(self) -> None:
         found = probe.candidates(FRAME)
@@ -64,7 +74,7 @@ class MatchTests(unittest.TestCase):
         matches, failures = probe.find_match(oracle, official, found)
         self.assertEqual(matches, ["u16le[5:7]"])
         self.assertEqual(failures, 1)
-        self.assertEqual(len(oracle.asked), 31)
+        self.assertEqual(len(oracle.asked), 33)
 
     def test_all_failures_give_an_error_verdict(self) -> None:
         found = probe.candidates(FRAME)
