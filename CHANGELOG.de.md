@@ -12,6 +12,9 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Hinzugefügt
 - Französische (`README.fr.md`) und spanische (`README.es.md`) READMEs. Die Sprachleisten aller README-Fassungen führen English, Deutsch, Français und Español auf; der Satz zur Projektdokumentation in der englischen und deutschen README nennt alle vier.
 
+### Behoben
+- Schlösser, die auf die Statusanfrage mit einem 19-Byte-Frame statt dem bekannten 4-Byte-Frame antworten (toucaebl51, [Issue #34](https://github.com/Ebenhoeh80/welock-bluetooth/issues/34)), lassen sich wieder einrichten. Die Statusprüfung akzeptiert diese Antwort, ohne daraus Batteriestand oder Challenge-Wert zu lesen. Entsperren mit diesem Format wird abgelehnt, bis das Format bekannt ist; es wird nie ein Befehl aus geratenen Werten gebaut.
+
 ## [3.0.2] - 2026-11-29
 
 Dokumentations- und Wartungsrelease. Entsperrprotokoll, Entitäten und Laufzeitverhalten sind unverändert.

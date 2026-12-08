@@ -101,6 +101,11 @@ async def probe(
         await client.write_gatt_char(chars[WRITE_UUID], BATTERY_REQUEST, response=False)
 
         state = await asyncio.wait_for(response, timeout)
+        if state.random_factor is None or state.battery is None:
+            raise RuntimeError(
+                "Das Schloss sendet ein nicht entschlüsseltes Statusformat (Issue #34); "
+                "es wird kein Befehl angefragt."
+            )
         if not as_json:
             print(f"BLE-Antwort: Akkustand {state.battery}%, Challenge {state.random_factor}")
             print("Fordere autorisierten Befehl von der WeLock Cloud API an...")

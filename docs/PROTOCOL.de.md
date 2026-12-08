@@ -34,6 +34,14 @@ Eine Entsperrung läuft über eine Bluetooth-Verbindung in diesen Schritten ab:
 
 Die Statusanfrage allein **entsperrt nicht**; sie dient auch zum Auslesen der Batterie.
 
+Manche Schlösser antworten auf die Statusanfrage mit 19 Bytes, die ebenfalls mit `55 30`
+beginnen (beobachtet bei toucaebl51, siehe [Issue #34](https://github.com/Ebenhoeh80/welock-bluetooth/issues/34)).
+Das Format dieser Antwort ist noch nicht entschlüsselt. Die Integration akzeptiert sie als Beleg,
+dass das Schloss antwortet, damit die Einrichtung abgeschlossen werden kann. Sie liest daraus aber
+weder einen Batteriestand noch einen Challenge-Wert. Ohne Challenge-Wert lässt sich kein
+Entsperrbefehl anfordern; bei solchen Schlössern entsperrt die Integration daher nicht, bis das
+Format bekannt ist.
+
 ## Woher der Entsperrbefehl stammt
 
 - **Cloud (Standard):** die Integration meldet sich bei Ihrem WeLock-Konto an und fragt den

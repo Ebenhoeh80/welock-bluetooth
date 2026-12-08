@@ -107,6 +107,22 @@ async def test_an_unlock_is_refused_while_the_lock_is_busy(
     assert not fake_lock.commands_written
 
 
+async def test_an_undecoded_status_answer_never_leads_to_an_unlock(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    fake_lock: FakeLock,
+    cloud_command: MagicMock,
+) -> None:
+    """Issue #34: without a challenge value no cloud request and no BLE write may happen."""
+    coordinator = await _setup(hass, config_entry)
+    fake_lock.random_factor = None
+    fake_lock.battery = None
+    with pytest.raises(HomeAssistantError):
+        await coordinator.async_unlock()
+    cloud_command.assert_not_called()
+    assert not fake_lock.commands_written
+
+
 async def test_the_lock_service_only_resets_the_display(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,

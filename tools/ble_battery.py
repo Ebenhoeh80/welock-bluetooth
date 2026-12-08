@@ -133,6 +133,17 @@ async def read_lock_battery(address: str, timeout: float = 15.0, as_json: bool =
 
         await client.stop_notify(chars[NOTIFY_UUID])
 
+        if result.battery is None or result.random_factor is None:
+            if as_json:
+                print(json.dumps({"error": "undecoded_status_format", "address": address}))
+            else:
+                print(
+                    "Das Schloss sendet ein nicht entschlüsseltes Statusformat (19 Byte, Issue #34). "
+                    "Akkustand und Challenge-Wert sind unbekannt.",
+                    file=sys.stderr,
+                )
+            return 1
+
         if as_json:
             print(
                 json.dumps(
