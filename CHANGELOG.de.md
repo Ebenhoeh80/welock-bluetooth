@@ -9,6 +9,20 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Besitzer-Analyse-Skript `tools/welock_owner_analysis.py` (mit `tools/welock_cloud_login.py` und
+  `tools/welock_protocol.py`). Es liest dein Schloss aus und schreibt eine JSON-Datei für eine
+  Support-Anfrage. Mit `--explain` zeigt es den Ablauf, verlangt eine Bestätigung, zeigt eine Vorschau
+  und speichert erst nach deiner Zustimmung. Anleitung: [docs/OWNER_ANALYSIS.de.md](docs/OWNER_ANALYSIS.de.md).
+- Issue-Formular „Owner Analysis“ und das lesende Prüfwerkzeug `tools/welock_analysis_inbox.py` für den
+  Maintainer.
+- Ein Register bekannter Schlossmodelle (SECBREBL01, TOUCAEBL51, TOUCHEBL63) mit ihren Statuslayouts.
+  Es wird im Verbindungsablauf noch nicht genutzt.
+
+### Behoben
+- Das Challenge-Werkzeug `tools/welock_challenge_probe.py` prüft Byte 2 zusätzlich als
+  Challenge-Kandidaten und geht nicht mehr davon aus, dass Byte 2 der Akku ist.
+
 ## [3.0.3] - 2026-12-08
 
 ### Hinzugefügt

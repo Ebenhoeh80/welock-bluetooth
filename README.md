@@ -391,6 +391,8 @@ pip install -r tools/requirements-ble.txt
 
 Every `.sh` has an identically named `.ps1` for Windows. All parameters, protocol details and workflows are in [**tools/README.md**](tools/README.md).
 
+**Owner analysis for new lock models:** [`tools/welock_owner_analysis.py`](tools/welock_owner_analysis.py) reads your lock and writes one JSON file, which you can send with the issue form. Start with `--explain` to see every step first. Guide: [docs/OWNER_ANALYSIS.md](docs/OWNER_ANALYSIS.md).
+
 ---
 
 ## 🧪 Development & tests

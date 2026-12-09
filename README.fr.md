@@ -296,6 +296,8 @@ pip install -r tools/requirements-ble.txt
 
 Chaque `.sh` a un `.ps1` portant le même nom pour Windows. Tous les paramètres, les détails du protocole et les procédures figurent dans [**tools/README.md**](tools/README.md).
 
+**Analyse pour les propriétaires de nouveaux modèles :** [`tools/welock_owner_analysis.py`](tools/welock_owner_analysis.py) lit votre serrure et écrit un seul fichier JSON, que vous pouvez envoyer avec le formulaire d'issue. Commencez par `--explain` pour voir toutes les étapes. Guide (en anglais) : [docs/OWNER_ANALYSIS.md](docs/OWNER_ANALYSIS.md).
+
 ---
 
 ## 🧪 Développement et tests
