@@ -11,25 +11,60 @@ form below, and the maintainer uses it to work out the lock's layout.
 
 ## What you need
 
-- A computer with Bluetooth, Python 3.10 or newer, and `pip install bleak`.
+- A computer with Bluetooth and **Python 3.10 or newer**.
 - The lock in Bluetooth range, and your WeLock account (the same e-mail and password as the app).
+- Three files from the repository's `tools/` folder, saved together in one folder:
+  `welock_owner_analysis.py`, `welock_cloud_login.py` and `welock_protocol.py`.
 
-## Steps
+## Step 0: try the plan first (safe)
 
-1. Download `tools/welock_owner_analysis.py` and `tools/welock_cloud_login.py` from the repository
-   into one folder.
-2. Stand next to the lock and run:
+```
+python welock_owner_analysis.py --explain
+```
 
-   ```
-   python welock_owner_analysis.py --account you@example.com
-   ```
+This only shows the seven steps. It does not use the internet, Bluetooth, your password or the
+disk.
 
-3. Read the disclaimer. Type exactly `I UNDERSTAND AND ACCEPT` to continue; any other answer
-   cancels. Then enter your WeLock password when asked (hidden input). The script needs an
-   interactive terminal; it does not run from a pipe or in the background.
-4. The script finds your lock by Bluetooth, reads the status a few times and writes a file named
-   `welock-analysis-<MODEL>-<time>.json`.
-5. Open the file in a text editor and read all of it.
+## Step 1: install the one extra package (once)
+
+The script needs the package `bleak` for Bluetooth. If it is missing, the script tells you the exact
+command. Run it in a terminal:
+
+- **Windows (PowerShell or Windows Terminal):** `py -m pip install --user bleak`
+- **macOS or Linux:** `python3 -m pip install --user bleak`
+
+If your system refuses ("externally-managed-environment"), create a small environment once:
+`python3 -m venv ~/welock-venv`, then `~/welock-venv/bin/python -m pip install bleak`, and start the
+script with `~/welock-venv/bin/python` instead of `python3`.
+
+## Step 2: run it
+
+Open a terminal window in the folder with the three files, then run:
+
+- **Windows:** `py welock_owner_analysis.py --account you@example.com`
+- **macOS / Linux:** `python3 welock_owner_analysis.py --account you@example.com`
+
+Start it from a real terminal window. It does not work from a pipe or an IDE run button.
+
+## What you will see
+
+The script announces every step with a line like `Step 3/7: ...` before it does anything with an
+effect:
+
+1. **Disclaimer.** Read it. Type exactly `I UNDERSTAND AND ACCEPT` to continue. Any other answer
+   stops the script, and nothing happens.
+2. **Cloud login.** Enter your WeLock password when asked (hidden input: nothing is shown while you
+   type). This may end your WeLock app session. Sign in to the app again afterwards.
+3. **Search.** The script listens for WeLock devices nearby for about 15 seconds. It connects to none
+   at this point.
+4. **Status requests.** It asks your lock for its status 5 times. This is a read-only question. It
+   does not open the lock.
+5. **Preview.** It shows the model, the battery level in percent, how many answers came back and
+   where the file would go. The raw data is not printed.
+6. **Your decision.** Type `yes` to save the file. Anything else saves nothing.
+7. **Optional.** You can open the saved file in a text editor right away.
+
+If the script stops at any point, nothing is saved unless you already confirmed step 6.
 
 ## How to send the file
 
@@ -43,7 +78,7 @@ form below, and the maintainer uses it to work out the lock's layout.
 7. Delete the file from your computer afterwards.
 
 Do not paste the terminal output, screenshots of the app or the cloud, or any Bluetooth address.
-The line `Written: C:\Users\...` in the terminal shows your Windows user name, so leave it out.
+The line `Saved: C:\Users\...` in the terminal shows your Windows user name, so leave it out.
 
 ## What the file contains
 
@@ -56,13 +91,14 @@ The line `Written: C:\Users\...` in the terminal shows your Windows user name, s
 - Your account, password, device number, Bluetooth address or lock name.
 - Any unlock command.
 
-Before writing, the script checks the content for such data and refuses to write if it finds any.
+Before saving, the script checks the content for such data and refuses to save if it finds any.
 That check is not a guarantee, so read the file yourself.
 
-## Troubleshooting
+## When something goes wrong
 
-- *The lock was not found:* move closer and try again. Other Bluetooth clients (such as the app)
-  can block the lock.
-- *Could not match exactly one lock:* the script only uses a lock that your account lists and that
-  is nearby. If you have several, try them one at a time.
-- *Not written:* the check found data that must not leave your computer. Nothing was saved.
+- *Missing software: bleak:* run the command shown in the message once, then start the script again.
+- *Login failed:* check the e-mail and password in the WeLock app.
+- *None of your locks was found nearby:* stand next to the lock, turn on Bluetooth, close the WeLock
+  app on the phone (it may hold the connection), then try again.
+- *More than one of your locks is nearby:* move so that only the lock you want is close.
+- *Not saved:* the check found data that must not leave your computer, or you did not confirm.
