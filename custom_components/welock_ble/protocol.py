@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 WRITE_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
@@ -31,6 +31,8 @@ class BatteryResponse:
 
     random_factor: int | None
     battery: int | None
+    # The raw frame of an undecoded answer, kept for per-model battery reading only.
+    status_frame: bytes | None = field(default=None, compare=False)
 
 
 def parse_battery_response(value: bytes) -> BatteryResponse:
@@ -47,7 +49,7 @@ def parse_battery_response(value: bytes) -> BatteryResponse:
     if len(value) == BATTERY_RESPONSE_LENGTH:
         return BatteryResponse(random_factor=value[2], battery=value[3])
     if len(value) == EXTENDED_STATUS_RESPONSE_LENGTH:
-        return BatteryResponse(random_factor=None, battery=None)
+        return BatteryResponse(random_factor=None, battery=None, status_frame=value)
     raise ValueError(f"Unexpected battery response length: {len(value)} bytes")
 
 

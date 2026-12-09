@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 # Bump this together with the manifest, pyproject.toml and the changelog (RELEASING.md).
-EXPECTED_VERSION = "3.0.3"
+EXPECTED_VERSION = "3.1.0"
 
 
 class TestManifests(unittest.TestCase):

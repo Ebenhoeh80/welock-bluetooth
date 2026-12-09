@@ -118,7 +118,7 @@ Tras el paso 3, HA crea el dispositivo con todas sus entidades.
 | Entidad | Tipo | Descripción |
 | :--- | :--- | :--- |
 | `lock.<name>` | Cerradura | Desbloqueo por BLE + comando de la nube. El estado es *supuesto* (véase más abajo). No disponible cuando ningún adaptador o proxy llega a la cerradura. |
-| `sensor.<name>_battery` | Sensor (diagnóstico) | Nivel de batería en %, leído directamente de la cerradura. |
+| `sensor.<name>_battery` | Sensor (diagnóstico) | Nivel de batería en %, leído directamente de la cerradura. En las TOUCAEBL51 procede del byte 2 de la respuesta de estado (comparado con el valor de la nube en la incidencia #34). |
 | `sensor.<name>_signal_strength` | Sensor (diagnóstico, desactivado por defecto) | RSSI de los últimos anuncios Bluetooth en dBm. |
 | `binary_sensor.<name>_bluetooth_reachable` | Sensor binario (diagnóstico) | Activo mientras un adaptador o proxy conectable ve la cerradura. |
 | `sensor.<name>_learned_offline_commands` | Sensor (diagnóstico, desactivado por defecto) | Número de comandos de desbloqueo aprendidos localmente (de 256) y cobertura. Los comandos solo se aprenden mientras el desbloqueo offline está activado o al importar una tabla. Véase [Desbloqueo offline local](#-desbloqueo-offline-local). |

@@ -124,7 +124,7 @@ After step 3, HA creates the device with all entities.
 | Entity | Type | Description |
 | :--- | :--- | :--- |
 | `lock.<name>` | Lock | Unlock via BLE + cloud command. The state is *assumed* (see below). Unavailable when no adapter/proxy reaches the lock. |
-| `sensor.<name>_battery` | Sensor (diagnostic) | Battery level in %, read directly from the lock. |
+| `sensor.<name>_battery` | Sensor (diagnostic) | Battery level in %, read directly from the lock. For TOUCAEBL51 locks it is byte 2 of the status answer (matched against the cloud value in issue #34). |
 | `sensor.<name>_signal_strength` | Sensor (diagnostic, disabled by default) | RSSI of the latest Bluetooth advertisements in dBm. |
 | `binary_sensor.<name>_bluetooth_reachable` | Binary sensor (diagnostic) | On while a connectable adapter or proxy sees the lock. |
 | `sensor.<name>_learned_offline_commands` | Sensor (diagnostic, disabled by default) | Number of locally learned unlock commands (out of 256) plus coverage. Commands are learned only while offline unlocking is on or a table is imported. See [Local offline unlock](#-local-offline-unlock). |

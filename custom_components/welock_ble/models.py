@@ -43,7 +43,7 @@ MODELS: dict[str, LockModel] = {
         challenge_index=None,
         battery_index=2,
         unlock_supported=False,
-        source="issue #34 captures; byte 2 matches the cloud battery, layout not decoded",
+        source="issue #34: byte 2 matches the cloud battery (60 % and 86 % measured); rest not decoded",
     ),
     "TOUCHEBL63": LockModel(
         cloud_model="TOUCHEBL63",
@@ -74,3 +74,19 @@ def challenge_from_status(model: LockModel, frame: bytes) -> int | None:
     if model.challenge == "u8":
         return frame[index]
     return frame[index] | (frame[index + 1] << 8)
+
+
+def battery_from_status(model: LockModel | None, frame: bytes | None) -> int | None:
+    """Read the battery percentage from an undecoded status frame, for TOUCAEBL51 only.
+
+    Other models and frames of another length or header give None. The value must be a
+    percentage from 0 to 100; anything else is not shown.
+    """
+    if model is None or frame is None or model.battery_index is None:
+        return None
+    if model.cloud_model != "TOUCAEBL51":
+        return None
+    if len(frame) != model.status_length or frame[:2] != STATUS_HEADER:
+        return None
+    value = frame[model.battery_index]
+    return value if 0 <= value <= 100 else None

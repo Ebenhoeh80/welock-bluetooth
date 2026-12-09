@@ -122,7 +122,7 @@ Nach Schritt 3 legt HA das Gerät mit allen Entitäten an.
 | Entität | Typ | Beschreibung |
 | :--- | :--- | :--- |
 | `lock.<name>` | Lock | Entriegeln per BLE + Cloud-Befehl. Der Zustand ist *angenommen* (siehe unten). Nicht verfügbar, wenn kein Adapter/Proxy das Schloss erreicht. |
-| `sensor.<name>_batterie` | Sensor (Diagnose) | Akkustand in %, direkt vom Schloss gelesen. |
+| `sensor.<name>_batterie` | Sensor (Diagnose) | Akkustand in %, direkt vom Schloss gelesen. Bei TOUCAEBL51 aus Byte 2 der Statusantwort (in Issue #34 gegen den Cloud-Wert geprüft). |
 | `sensor.<name>_signalstarke` | Sensor (Diagnose, standardmäßig deaktiviert) | RSSI der letzten Bluetooth-Advertisements in dBm. |
 | `binary_sensor.<name>_bluetooth_erreichbar` | Binärsensor (Diagnose) | An, solange ein verbindungsfähiger Adapter oder Proxy das Schloss sieht. |
 | `sensor.<name>_gelernte_offline_befehle` | Sensor (Diagnose, standardmäßig deaktiviert) | Anzahl der lokal gelernten Entriegelungsbefehle (von 256) samt Abdeckung. Es wird nur gelernt, solange Offline-Entsperren aktiv ist oder eine Tabelle importiert wird. Siehe [Lokaler Offline-Unlock](#-lokaler-offline-unlock). |
