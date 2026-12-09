@@ -13,8 +13,12 @@ form below, and the maintainer uses it to work out the lock's layout.
 
 - A computer with Bluetooth and **Python 3.10 or newer**.
 - The lock in Bluetooth range, and your WeLock account (the same e-mail and password as the app).
-- Three files from the repository's `tools/` folder, saved together in one folder:
-  `welock_owner_analysis.py`, `welock_cloud_login.py` and `welock_protocol.py`.
+- Three files, saved together in one folder. Download them from this exact version of the
+  repository (commit `f51f18a`), so you always get the same files. Save each link with your browser
+  (right-click, "Save link as"):
+  - [welock_owner_analysis.py](https://raw.githubusercontent.com/Ebenhoeh80/welock-bluetooth/f51f18a266e85f1b09ed9639bd2e591ebbcc8e0e/tools/welock_owner_analysis.py)
+  - [welock_cloud_login.py](https://raw.githubusercontent.com/Ebenhoeh80/welock-bluetooth/f51f18a266e85f1b09ed9639bd2e591ebbcc8e0e/tools/welock_cloud_login.py)
+  - [welock_protocol.py](https://raw.githubusercontent.com/Ebenhoeh80/welock-bluetooth/f51f18a266e85f1b09ed9639bd2e591ebbcc8e0e/tools/welock_protocol.py)
 
 ## Step 0: try the plan first (safe)
 
