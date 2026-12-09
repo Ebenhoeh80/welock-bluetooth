@@ -401,6 +401,8 @@ pip install -r tools/requirements-ble.txt
 
 Zu jedem `.sh` gibt es ein gleichnamiges `.ps1` für Windows. Alle Parameter, Protokolldetails und Workflows stehen in der [**tools/README.md**](tools/README.md).
 
+**Besitzer-Analyse für neue Schlossmodelle:** [`tools/welock_owner_analysis.py`](tools/welock_owner_analysis.py) liest dein Schloss aus und schreibt eine JSON-Datei, die du über das Issue-Formular schicken kannst. Starte mit `--explain`, um vorher alle Schritte zu sehen. Anleitung: [docs/OWNER_ANALYSIS.de.md](docs/OWNER_ANALYSIS.de.md).
+
 ---
 
 ## 🧪 Entwicklung & Tests

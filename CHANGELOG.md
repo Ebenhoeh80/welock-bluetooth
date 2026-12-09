@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Owner analysis script `tools/welock_owner_analysis.py` (with `tools/welock_cloud_login.py` and
+  `tools/welock_protocol.py`). It reads your lock and writes one JSON file for a support request. It
+  shows the plan with `--explain`, asks for a confirmation, shows a preview, and saves only after
+  you confirm. Guide: [docs/OWNER_ANALYSIS.md](docs/OWNER_ANALYSIS.md).
+- "Owner Analysis" issue form, and the read-only checker `tools/welock_analysis_inbox.py` for the
+  maintainer.
+- A registry of known lock models (SECBREBL01, TOUCAEBL51, TOUCHEBL63) with their status layouts. It
+  is not used in the connection flow yet.
+
+### Fixed
+- The challenge probe `tools/welock_challenge_probe.py` also tests byte 2 as a challenge candidate, so
+  it no longer assumes that byte 2 is the battery.
+
 ## [3.0.3] - 2026-12-08
 
 ### Added
