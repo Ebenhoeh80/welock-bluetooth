@@ -44,7 +44,8 @@ LAST_CANDIDATE_INDEX = 18
 
 
 class UnlockOracle(Protocol):
-    def command_for(self, random_factor: int) -> bytes: ...
+    def command_for(self, random_factor: int) -> bytes:
+        """Return the unlock command the cloud computes for this random factor."""
 
 
 def candidates(frame: bytes) -> list[tuple[str, int]]:
