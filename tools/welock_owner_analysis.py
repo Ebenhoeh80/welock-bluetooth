@@ -4,9 +4,6 @@ Run it on your own computer. It does the following:
 1. Logs in to the WeLock cloud once (password asked hidden, never stored) and reads the model
    and the battery level of your lock from your account.
 2. Finds your lock over Bluetooth and sends the read-only status request a few times.
-3. Optional: if you exported a Bluetooth snoop log of one official unlock, extract the two hex
-   files as described in the guide. The matching field is computed locally by
-   welock_challenge_probe.py, and only its name ends up in the file.
 
 It never sends an unlock command. The only write to the lock is the status request.
 The file it writes contains no account data, no device number, no Bluetooth address and no
@@ -22,33 +19,15 @@ import getpass
 import json
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 try:
-    from welock_challenge_probe import (
-        CloudOracle,
-        candidates,
-        find_match,
-        load_hex,
-        validate_command,
-        validate_frame,
-        verdict,
-    )
     from welock_cloud_login import DEVICES_PATH, CloudError, CloudSession, parse_response, post_form
     from welock_protocol import BATTERY_REQUEST, NOTIFY_UUID, WRITE_UUID
 except ImportError:
-    from tools.welock_challenge_probe import (
-        CloudOracle,
-        candidates,
-        find_match,
-        load_hex,
-        validate_command,
-        validate_frame,
-        verdict,
-    )
     from tools.welock_cloud_login import (
         DEVICES_PATH,
         CloudError,
@@ -128,7 +107,6 @@ def build_document(
     model: str,
     cloud_battery: int | None,
     frames: Sequence[bytes],
-    probe: dict[str, Any] | None,
     created: datetime,
 ) -> dict[str, Any]:
     entries: list[dict[str, Any]] = []
@@ -146,7 +124,6 @@ def build_document(
         "model": model,
         "cloud_battery_percent": cloud_battery,
         "status_frames": entries,
-        "probe": probe,
     }
 
 
@@ -241,62 +218,63 @@ async def read_lock(address: str, count: int) -> list[bytes]:
         return await collect_status_frames(ReadOnlyLock(client), count=count)
 
 
-def probe_result(
-    session: CloudSession,
-    frame: bytes,
-    command: bytes,
-    device: dict[str, Any],
-    ble_name: str,
-    battery: int | None,
-) -> dict[str, Any]:
-    found = candidates(frame)
-    oracle = CloudOracle(
-        session, str(device["deviceNumber"]), ble_name, frame[2] if battery is None else battery
-    )
-    matches, failures = find_match(oracle, command, found)
-    return {
-        "result": verdict(matches, failures, len(found)),
-        "failed_requests": failures,
-        "candidates": len(found),
-    }
+CONFIRM_PHRASE = "I UNDERSTAND AND ACCEPT"
+
+DISCLAIMER: tuple[str, ...] = (
+    "DISCLAIMER - WeLock owner analysis (read-only)",
+    "1. This script logs in to the WeLock cloud with your account, once. Your password is "
+    "asked for hidden and is not stored.",
+    "2. The login will probably end your WeLock app session, because the cloud usually allows "
+    "one active login per account (presumed, not verified).",
+    "3. It finds your lock over Bluetooth and sends a read-only status request (5 times by "
+    "default). It never sends an unlock command.",
+    "4. It writes one local JSON file with the model, the battery level and the raw status "
+    "frames. It uploads nothing and writes nothing else.",
+    "5. Read the whole file before you share it. The automatic check for personal data is not "
+    "a guarantee.",
+    "6. Use it only with your own account, your own lock and your own file.",
+    "7. The script is designed not to change your lock's settings or Bluetooth keys. This is "
+    "a design goal, not a guarantee.",
+    "8. The software is provided as is, without any warranty. You use it at your own risk. "
+    "Bluetooth and cloud logins can briefly affect the lock and the app, so only run it where "
+    "you can operate the lock by hand.",
+    f"9. To continue, type exactly: {CONFIRM_PHRASE}. Any other answer cancels the program. "
+    "No network request is made before that.",
+)
 
 
-def main(argv: list[str] | None = None) -> int:
+def confirm(ask: Callable[[str], str], out: TextIO) -> bool:
+    """Show the disclaimer and return True only for the exact confirmation phrase."""
+    for line in DISCLAIMER:
+        out.write(line + "\n")
+    try:
+        answer = ask(f"To continue, type exactly {CONFIRM_PHRASE}: ")
+    except (EOFError, KeyboardInterrupt):
+        out.write("\nNo confirmation given. Cancelled.\n")
+        return False
+    if answer.strip() == CONFIRM_PHRASE:
+        return True
+    out.write("Confirmation not given. Cancelled.\n")
+    return False
+
+
+def main(argv: list[str] | None = None, ask: Callable[[str], str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Read-only owner analysis for a WeLock lock.")
     parser.add_argument("--account", default=None, help="WeLock account (e-mail).")
     parser.add_argument("--out-dir", type=Path, default=Path.cwd(), help="Where to write the file.")
     parser.add_argument("--count", type=int, default=STATUS_COUNT, help="Status requests to send.")
-    parser.add_argument(
-        "--probe-frame", type=Path, default=None, help="Status frame from the snoop log."
-    )
-    parser.add_argument(
-        "--probe-command", type=Path, default=None, help="Official U1 command from the snoop log."
-    )
-    parser.add_argument("--yes", action="store_true", help="Skip the confirmation prompt.")
     args = parser.parse_args(argv)
 
-    if (args.probe_frame is None) != (args.probe_command is None):
-        parser.error("--probe-frame and --probe-command must be given together.")
     if not 1 <= args.count <= 20:
         parser.error("--count must be between 1 and 20.")
-    probe_inputs: tuple[bytes, bytes] | None = None
-    if args.probe_frame is not None and args.probe_command is not None:
-        try:
-            frame = load_hex(args.probe_frame)
-            command = load_hex(args.probe_command)
-            validate_frame(frame)
-            validate_command(command)
-        except (OSError, ValueError) as exc:
-            print(f"Error: {exc}", file=sys.stderr)
-            return 1
-        probe_inputs = (frame, command)
 
-    if not args.yes:
-        print("This script logs the WeLock app out of your account (one login).")
-        print("It only reads: it sends the status request to your lock and never an unlock.")
-        if input("Type YES to continue: ").strip() != "YES":
-            print("Cancelled.")
+    if ask is None:
+        if not sys.stdin.isatty():
+            print("Error: the confirmation needs an interactive terminal.", file=sys.stderr)
             return 1
+        ask = input
+    if not confirm(ask, sys.stdout):
+        return 1
 
     account = args.account or input("WeLock account (e-mail): ").strip()
     session = CloudSession()
@@ -323,18 +301,7 @@ def main(argv: list[str] | None = None) -> int:
     cloud_battery = (
         int(battery) if isinstance(battery, (int, str)) and str(battery).isdigit() else None
     )
-    probe = None
-    if probe_inputs is not None:
-        probe = probe_result(
-            session,
-            probe_inputs[0],
-            probe_inputs[1],
-            device,
-            str(entry.get("deviceName") or ""),
-            cloud_battery,
-        )
-
-    document = build_document(model, cloud_battery, frames, probe, datetime.now())
+    document = build_document(model, cloud_battery, frames, datetime.now())
     known = [
         account,
         str(device.get("deviceNumber") or ""),
@@ -356,8 +323,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     print(
         "Note: the cloud usually allows one active login per account, so your WeLock app session "
-        "may have ended (presumed, not verified). Sign in to the app again. Your lock and its "
-        "Bluetooth keys were not changed."
+        "may have ended (presumed, not verified). Sign in to the app again. The script is "
+        "designed not to change your lock's settings or Bluetooth keys; this is not a guarantee."
     )
     return 0
 

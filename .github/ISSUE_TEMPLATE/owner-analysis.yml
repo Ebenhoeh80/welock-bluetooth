@@ -1,0 +1,59 @@
+name: Owner Analysis
+description: Send the JSON file from the owner analysis script to help add support for your WeLock lock
+title: "[OWNER ANALYSIS]: "
+labels: ["owner-analysis"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Warning: this issue will be public.** Everything you post here, including the JSON file, is visible to everyone and may stay visible even if the issue is deleted later.
+        > Only send the file from your own lock, and only after you have read all of it.
+        > Never post passwords, account data or unlock commands.
+
+        <details>
+        <summary>Deutsch</summary>
+
+        > **Warnung: Dieses Issue wird öffentlich.** Alles, was du hier einträgst, einschließlich der JSON-Datei, ist für alle sichtbar und kann auch nach einem späteren Löschen sichtbar bleiben.
+        > Sende nur die Datei deines eigenen Schlosses, und erst nachdem du sie vollständig gelesen hast.
+        > Poste nie Passwörter, Kontodaten oder Entsperrbefehle.
+
+        </details>
+  - type: textarea
+    id: analysis_json
+    attributes:
+      label: Analysis JSON
+      description: Replace the placeholder inside the code block with the full content of your welock-analysis-*.json file.
+      value: |
+        ```json
+        {
+          "PASTE_THE_FULL_CONTENT_OF_YOUR_WELOCK_ANALYSIS_FILE_HERE": true
+        }
+        ```
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Lock Model (optional)
+      description: The model name shown in the app or on the lock, if you know it. The JSON already contains the cloud model name.
+      placeholder: "e.g. TOUCAEBL51"
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware Hint (optional)
+      description: The firmware version shown in the app, if you know it.
+      placeholder: "e.g. 1.2.3"
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      description: All four confirmations are required.
+      options:
+        - label: "I have read the whole JSON file myself."
+          required: true
+        - label: "I own the lock this file was made from. It is not someone else's file or account."
+          required: true
+        - label: "I understand that this issue and the file are public."
+          required: true
+        - label: "The file contains no passwords, account data or unlock commands."
+          required: true

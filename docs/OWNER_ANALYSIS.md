@@ -3,8 +3,11 @@
 German version: [OWNER_ANALYSIS.de.md](OWNER_ANALYSIS.de.md).
 
 If you own a WeLock lock that this integration does not fully support yet, this script can help.
-It reads your lock and writes one JSON file. You can send that file to the maintainer, who uses it
-to work out the lock's layout.
+It reads your lock and writes one JSON file. You send that file to the maintainer with the issue
+form below, and the maintainer uses it to work out the lock's layout.
+
+> **Warning: the issue you open is public.** Everything in it, including the JSON file, is visible
+> to everyone. Only send the file from your own lock, and only after you have read all of it.
 
 ## What you need
 
@@ -21,20 +24,26 @@ to work out the lock's layout.
    python welock_owner_analysis.py --account you@example.com
    ```
 
-3. Type `YES` when asked. Enter your WeLock password when asked (hidden input).
+3. Read the disclaimer. Type exactly `I UNDERSTAND AND ACCEPT` to continue; any other answer
+   cancels. Then enter your WeLock password when asked (hidden input). The script needs an
+   interactive terminal; it does not run from a pipe or in the background.
 4. The script finds your lock by Bluetooth, reads the status a few times and writes a file named
    `welock-analysis-<MODEL>-<time>.json`.
-5. Open the file and read all of it. Then send it to the maintainer.
-6. Delete the file after sharing.
+5. Open the file in a text editor and read all of it.
 
-## What the script does, and what it never does
+## How to send the file
 
-- It logs in to the WeLock cloud once. The cloud usually allows one active login per account, so
-  your WeLock app session may end. Sign in to the app again afterwards.
-- It sends only the read-only status request to your lock. It never sends an unlock command, and
-  it never writes anything else to the lock.
-- It only talks to the lock that matches one lock of your account.
-- Your password is not stored. It is not written to the file.
+1. Open a new issue with the **Owner Analysis** form:
+   `https://github.com/Ebenhoeh80/welock-bluetooth/issues/new?template=owner-analysis.yml`
+2. Copy the full content of the `welock-analysis-*.json` file.
+3. Paste it into the code block in the form, replacing the placeholder text.
+4. Optionally enter the lock model and a firmware hint.
+5. Read the warning again and tick all four confirmation boxes. The form needs all of them.
+6. Click **Submit new issue**. The issue is public.
+7. Delete the file from your computer afterwards.
+
+Do not paste the terminal output, screenshots of the app or the cloud, or any Bluetooth address.
+The line `Written: C:\Users\...` in the terminal shows your Windows user name, so leave it out.
 
 ## What the file contains
 
@@ -49,14 +58,6 @@ to work out the lock's layout.
 
 Before writing, the script checks the content for such data and refuses to write if it finds any.
 That check is not a guarantee, so read the file yourself.
-
-## Optional: the matching field
-
-If you also exported a Bluetooth snoop log of one official unlock, you can add the probe with
-`--probe-frame` and `--probe-command`. Extract the two hex values from the log yourself, as described
-in [`welock_challenge_probe.py`](../tools/welock_challenge_probe.py). The matching field name is
-computed on your computer. Only its name ends up in the file. Keep the log and the two hex files
-private, and delete them afterwards.
 
 ## Troubleshooting
 
