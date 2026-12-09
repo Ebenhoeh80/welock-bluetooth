@@ -1,10 +1,14 @@
 """Tests for tools/welock_owner_analysis.py. No Bluetooth, no network."""
 
 import asyncio
+import contextlib
+import io
+import sys
 import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 from tools import welock_owner_analysis as analysis
 from tools.welock_protocol import BATTERY_REQUEST, NOTIFY_UUID, WRITE_UUID
@@ -67,7 +71,7 @@ class SecretDetectionTests(unittest.TestCase):
 
 class DocumentTests(unittest.TestCase):
     def test_the_document_has_exactly_the_allowed_keys(self) -> None:
-        document = analysis.build_document("TOUCAEBL51", 60, [STATUS_19], None, CREATED)
+        document = analysis.build_document("TOUCAEBL51", 60, [STATUS_19], CREATED)
         self.assertEqual(
             set(document),
             {
@@ -78,13 +82,12 @@ class DocumentTests(unittest.TestCase):
                 "model",
                 "cloud_battery_percent",
                 "status_frames",
-                "probe",
             },
         )
 
     def test_unexpected_frame_lengths_are_only_counted(self) -> None:
         odd = bytes(range(15))
-        document = analysis.build_document("X", None, [STATUS_4, odd], None, CREATED)
+        document = analysis.build_document("X", None, [STATUS_4, odd], CREATED)
         self.assertEqual(document["status_frames"][0]["hex"], STATUS_4.hex())
         self.assertEqual(document["status_frames"][1], {"length": 15, "hex": None})
 
@@ -92,7 +95,7 @@ class DocumentTests(unittest.TestCase):
 class WriteTests(unittest.TestCase):
     def test_a_clean_document_is_written_and_never_overwritten(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            document = analysis.build_document("TOUCAEBL51", 60, [STATUS_19], None, CREATED)
+            document = analysis.build_document("TOUCAEBL51", 60, [STATUS_19], CREATED)
             path = analysis.write_document(Path(tmp), document, ["user@example.com"])
             self.assertTrue(path.exists())
             self.assertEqual(path.name, "welock-analysis-TOUCAEBL51-20261209T123000.json")
@@ -101,8 +104,8 @@ class WriteTests(unittest.TestCase):
 
     def test_a_document_with_a_secret_is_refused_and_nothing_is_written(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            document = analysis.build_document("TOUCAEBL51", 60, [STATUS_19], None, CREATED)
-            document["probe"] = {"result": "contact user@example.com"}
+            document = analysis.build_document("TOUCAEBL51", 60, [STATUS_19], CREATED)
+            document["model"] = "contact user@example.com"
             with self.assertRaises(analysis.SecretFound):
                 analysis.write_document(Path(tmp), document, [])
             self.assertEqual(list(Path(tmp).iterdir()), [])
@@ -159,6 +162,70 @@ class DeviceMatchTests(unittest.TestCase):
         self.assertEqual(entry["deviceName"], "B")
         with self.assertRaises(RuntimeError):
             analysis.pick_device(devices, {"AABBCCDDEE03"})
+
+
+class ConfirmationTests(unittest.TestCase):
+    def test_the_exact_phrase_is_accepted(self) -> None:
+        out = io.StringIO()
+        self.assertTrue(analysis.confirm(lambda _: analysis.CONFIRM_PHRASE, out))
+
+    def test_the_phrase_may_have_surrounding_spaces(self) -> None:
+        out = io.StringIO()
+        self.assertTrue(analysis.confirm(lambda _: f"  {analysis.CONFIRM_PHRASE}  ", out))
+
+    def test_anything_else_is_refused(self) -> None:
+        for answer in ("YES", "yes", "I UNDERSTAND", "i understand and accept", ""):
+            with self.subTest(answer=answer):
+                out = io.StringIO()
+                self.assertFalse(analysis.confirm(lambda _, a=answer: a, out))
+                self.assertIn("Cancelled", out.getvalue())
+
+    def test_end_of_input_and_interrupt_cancel_without_a_traceback(self) -> None:
+        def eof(_: str) -> str:
+            raise EOFError
+
+        def interrupt(_: str) -> str:
+            raise KeyboardInterrupt
+
+        for ask in (eof, interrupt):
+            with self.subTest(ask=ask.__name__):
+                self.assertFalse(analysis.confirm(ask, io.StringIO()))
+
+    def test_the_disclaimer_names_every_side_effect(self) -> None:
+        text = "\n".join(analysis.DISCLAIMER)
+        for word in (
+            "cloud",
+            "Bluetooth",
+            "JSON",
+            "upload",
+            "unlock",
+            analysis.CONFIRM_PHRASE,
+        ):
+            self.assertIn(word, text)
+
+
+class MainGateTests(unittest.TestCase):
+    def test_the_yes_flag_no_longer_exists(self) -> None:
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            analysis.main(["--yes"])
+
+    def test_without_a_terminal_nothing_runs(self) -> None:
+        with (
+            patch.object(analysis, "CloudSession") as cloud,
+            patch.object(sys, "stdin", io.StringIO("")),
+            contextlib.redirect_stderr(io.StringIO()),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(analysis.main(["--account", "a@example.com"]), 1)
+        cloud.assert_not_called()
+
+    def test_a_refused_disclaimer_stops_before_the_cloud_login(self) -> None:
+        with (
+            patch.object(analysis, "CloudSession") as cloud,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(analysis.main(["--account", "a@example.com"], ask=lambda _: "no"), 1)
+        cloud.assert_not_called()
 
 
 if __name__ == "__main__":

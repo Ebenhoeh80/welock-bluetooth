@@ -3,8 +3,13 @@
 Englische Fassung: [OWNER_ANALYSIS.md](OWNER_ANALYSIS.md).
 
 Wenn du ein WeLock-Schloss besitzt, das diese Integration noch nicht vollständig unterstützt, kann
-dieses Skript helfen. Es liest dein Schloss aus und schreibt eine JSON-Datei. Diese Datei kannst du
-dem Maintainer schicken, der daraus das Format des Schlosses ableitet.
+dieses Skript helfen. Es liest dein Schloss aus und schreibt eine JSON-Datei. Du schickst diese Datei
+dem Maintainer über das Issue-Formular unten, und der Maintainer leitet daraus das Format des
+Schlosses ab.
+
+> **Warnung: Das Issue, das du öffnest, ist öffentlich.** Alles darin, einschließlich der JSON-Datei,
+> ist für alle sichtbar. Sende nur die Datei deines eigenen Schlosses, und erst nachdem du sie
+> vollständig gelesen hast.
 
 ## Was du brauchst
 
@@ -22,21 +27,27 @@ dem Maintainer schicken, der daraus das Format des Schlosses ableitet.
    python welock_owner_analysis.py --account du@example.com
    ```
 
-3. Tippe `YES`, wenn du dazu aufgefordert wirst. Gib dann dein WeLock-Passwort ein (verdeckte
-   Eingabe).
+3. Lies den Disclaimer. Tippe genau `I UNDERSTAND AND ACCEPT`, um fortzufahren; jede andere Antwort
+   bricht ab. Gib danach dein WeLock-Passwort ein (verdeckte Eingabe). Das Skript braucht ein
+   interaktives Terminal; es läuft nicht aus einer Pipe oder im Hintergrund.
 4. Das Skript findet dein Schloss über Bluetooth, liest den Status einige Male aus und schreibt eine
    Datei namens `welock-analysis-<MODELL>-<Zeit>.json`.
-5. Öffne die Datei und lies alles durch. Schick sie dann dem Maintainer.
-6. Lösche die Datei nach dem Versand.
+5. Öffne die Datei in einem Texteditor und lies alles durch.
 
-## Was das Skript tut und was es nie tut
+## So schickst du die Datei
 
-- Es meldet sich einmal in der WeLock-Cloud an. Die Cloud erlaubt meist nur eine aktive Anmeldung pro
-  Konto, deshalb endet vermutlich deine Sitzung in der App. Melde dich danach wieder in der App an.
-- Es sendet nur die lesende Statusanfrage an dein Schloss. Es sendet nie einen Entsperrbefehl und
-  schreibt sonst nichts an das Schloss.
-- Es spricht nur mit dem Schloss, das genau einem Schloss deines Kontos entspricht.
-- Dein Passwort wird nicht gespeichert und nicht in die Datei geschrieben.
+1. Öffne ein neues Issue mit dem Formular **Owner Analysis**:
+   `https://github.com/Ebenhoeh80/welock-bluetooth/issues/new?template=owner-analysis.yml`
+2. Kopiere den gesamten Inhalt der Datei `welock-analysis-*.json`.
+3. Füge ihn in den Codeblock des Formulars ein und ersetze den Platzhaltertext.
+4. Trage optional das Schlossmodell und einen Firmware-Hinweis ein.
+5. Lies den Warnhinweis noch einmal und hake alle vier Bestätigungen an. Ohne alle vier lässt sich das
+   Formular nicht absenden.
+6. Klicke auf **Submit new issue**. Das Issue ist öffentlich.
+7. Lösche danach die Datei auf deinem Computer.
+
+Füge nicht die Terminal-Ausgabe, Screenshots von App oder Cloud oder Bluetooth-Adressen ein. Die Zeile
+`Written: C:\Users\...` im Terminal zeigt deinen Windows-Benutzernamen, also lass sie weg.
 
 ## Was die Datei enthält
 
@@ -51,14 +62,6 @@ dem Maintainer schicken, der daraus das Format des Schlosses ableitet.
 
 Vor dem Schreiben prüft das Skript den Inhalt auf solche Daten und schreibt nicht, wenn es welche
 findet. Diese Prüfung ist aber keine Garantie. Lies die Datei deshalb selbst durch.
-
-## Optional: das passende Feld
-
-Wenn du zusätzlich einen Bluetooth-Snoop-Log einer offiziellen Entsperrung exportiert hast, kannst du
-die Prüfung mit `--probe-frame` und `--probe-command` ergänzen. Die beiden Hex-Werte holst du selbst
-aus dem Log, wie in [`welock_challenge_probe.py`](../tools/welock_challenge_probe.py) beschrieben.
-Der Name des passenden Feldes wird auf deinem Computer berechnet. Nur dieser Name landet in der Datei.
-Halte den Log und die beiden Hex-Dateien privat und lösche sie danach.
 
 ## Fehlersuche
 
