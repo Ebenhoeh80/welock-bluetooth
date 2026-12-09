@@ -118,7 +118,7 @@ Après l'étape 3, HA crée l'appareil avec toutes ses entités.
 | Entité | Type | Description |
 | :--- | :--- | :--- |
 | `lock.<name>` | Serrure | Déverrouillage via BLE + commande cloud. L'état est *supposé* (voir ci-dessous). Indisponible lorsqu'aucun adaptateur ou proxy n'atteint la serrure. |
-| `sensor.<name>_battery` | Capteur (diagnostic) | Niveau de batterie en %, lu directement sur la serrure. |
+| `sensor.<name>_battery` | Capteur (diagnostic) | Niveau de batterie en %, lu directement sur la serrure. Pour les TOUCAEBL51, il provient de l'octet 2 de la réponse d'état (comparé à la valeur du cloud dans le ticket #34). |
 | `sensor.<name>_signal_strength` | Capteur (diagnostic, désactivé par défaut) | RSSI des dernières annonces Bluetooth, en dBm. |
 | `binary_sensor.<name>_bluetooth_reachable` | Capteur binaire (diagnostic) | Actif tant qu'un adaptateur ou un proxy connectable voit la serrure. |
 | `sensor.<name>_learned_offline_commands` | Capteur (diagnostic, désactivé par défaut) | Nombre de commandes de déverrouillage apprises localement (sur 256), avec le taux de couverture. Les commandes ne sont apprises que si le déverrouillage hors ligne est activé ou si une table est importée. Voir [Déverrouillage hors ligne local](#-déverrouillage-hors-ligne-local). |

@@ -9,7 +9,10 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-09
+
 ### Hinzugefügt
+- Batteriestand für TOUCAEBL51-Schlösser, gelesen aus Byte 2 der 19-Byte-Statusantwort (0–100 %). Issue #34 hat ihn gegen den Cloud-Wert gemessen (60 % und 86 %). Die Warnung bei schwachem Akku (unter 20 %) gilt für diese Schlösser ebenfalls. Andere Modelle bleiben unverändert, das Entsperren des TOUCAEBL51 bleibt nicht verfügbar.
 - Besitzer-Analyse-Skript `tools/welock_owner_analysis.py` (mit `tools/welock_cloud_login.py` und
   `tools/welock_protocol.py`). Es liest dein Schloss aus und schreibt eine JSON-Datei für eine
   Support-Anfrage. Mit `--explain` zeigt es den Ablauf, verlangt eine Bestätigung, zeigt eine Vorschau

@@ -32,6 +32,7 @@ from .const import (
     CONF_BLE_NAME,
     CONF_DEVICE_NUMBER,
     CONF_LOCAL_UNLOCK,
+    CONF_MODEL,
     CONF_SCAN_INTERVAL,
     DEFAULT_BATTERY_INTERVAL,
     DEFAULT_LOCAL_UNLOCK,
@@ -46,6 +47,7 @@ from .const import (
     RESULT_UNCONFIRMED,
 )
 from .health import QualityReport, connection_quality
+from .models import battery_from_status, model_for
 from .issues import WeLockIssues
 from .protocol import BatteryResponse
 from .stats import PhaseTimes, UnlockAttempt, UnlockStats
@@ -164,6 +166,7 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._unlock_listeners: list[Callable[[UnlockAttempt], None]] = []
         hours = entry.options.get(CONF_BATTERY_INTERVAL, DEFAULT_BATTERY_INTERVAL)
         self._battery_interval = hours * 3600
+        self._model = model_for(entry.data.get(CONF_MODEL))
         self._ble_lock = asyncio.Lock()
         self._last_unlock = 0.0
         self.issues = WeLockIssues(hass, entry.entry_id, entry.title)
@@ -307,7 +310,11 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             try:
                 async with self._ble_lock:
                     state = await async_exchange(self.hass, self.address)
-                self.battery = state.battery
+                self.battery = (
+                    state.battery
+                    if state.battery is not None
+                    else battery_from_status(self._model, state.status_frame)
+                )
             except WeLockBleError as err:
                 # Do not leave the battery unknown for a whole interval (hours):
                 # retry after a short delay instead.

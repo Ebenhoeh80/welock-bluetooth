@@ -2,7 +2,13 @@
 
 import pytest
 
-from custom_components.welock_ble.models import MODELS, challenge_from_status, model_for
+from custom_components.welock_ble.models import (
+    MODELS,
+    battery_from_status,
+    challenge_from_status,
+    model_for,
+)
+from custom_components.welock_ble.protocol import parse_battery_response
 
 # Status frames from the public protocol notes of redhunt07/welock-ble (TOUCHEBL63).
 TOUCHEBL63_FRAMES = {
@@ -43,6 +49,33 @@ def test_toucaebl51_has_no_challenge_because_its_layout_is_not_decoded() -> None
 def test_a_frame_of_the_wrong_length_is_rejected() -> None:
     with pytest.raises(ValueError):
         challenge_from_status(MODELS["TOUCHEBL63"], TOUCAEBL51_FRAME)
+
+
+def test_toucaebl51_battery_is_byte_2_of_the_status_frame() -> None:
+    # Issue #34: byte 2 was 0x3C (60 %) with the old batteries, matching the cloud value.
+    assert battery_from_status(MODELS["TOUCAEBL51"], TOUCAEBL51_FRAME) == 60
+
+
+def test_undecoded_status_frame_is_kept_for_the_battery_reading() -> None:
+    parsed = parse_battery_response(TOUCAEBL51_FRAME)
+    assert parsed.battery is None
+    assert parsed.random_factor is None
+    assert parsed.status_frame == TOUCAEBL51_FRAME
+
+
+def test_battery_is_only_read_for_toucaebl51() -> None:
+    assert battery_from_status(MODELS["SECBREBL01"], TOUCAEBL51_FRAME) is None
+    assert battery_from_status(MODELS["TOUCHEBL63"], TOUCAEBL51_FRAME) is None
+    assert battery_from_status(None, TOUCAEBL51_FRAME) is None
+
+
+def test_battery_rejects_missing_frames_wrong_headers_and_out_of_range_values() -> None:
+    model = MODELS["TOUCAEBL51"]
+    assert battery_from_status(model, None) is None
+    assert battery_from_status(model, TOUCAEBL51_FRAME[:18]) is None
+    assert battery_from_status(model, b"\x55\x31" + TOUCAEBL51_FRAME[2:]) is None
+    out_of_range = TOUCAEBL51_FRAME[:2] + bytes((0xFF,)) + TOUCAEBL51_FRAME[3:]
+    assert battery_from_status(model, out_of_range) is None
 
 
 def test_no_model_enables_unlock_except_the_verified_one() -> None:

@@ -9,7 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-09
+
 ### Added
+- Battery level for TOUCAEBL51 locks, read from byte 2 of the 19-byte status answer (0–100 %). Issue #34 measured it against the cloud value (60 % and 86 %). The low-battery warning (below 20 %) applies to these locks as well. Other models are unchanged, and unlocking TOUCAEBL51 stays unavailable.
 - Owner analysis script `tools/welock_owner_analysis.py` (with `tools/welock_cloud_login.py` and
   `tools/welock_protocol.py`). It reads your lock and writes one JSON file for a support request. It
   shows the plan with `--explain`, asks for a confirmation, shows a preview, and saves only after
