@@ -47,8 +47,8 @@ from .const import (
     RESULT_UNCONFIRMED,
 )
 from .health import QualityReport, connection_quality
-from .models import battery_from_status, model_for
 from .issues import WeLockIssues
+from .models import battery_from_status, model_for
 from .protocol import BatteryResponse
 from .stats import PhaseTimes, UnlockAttempt, UnlockStats
 
