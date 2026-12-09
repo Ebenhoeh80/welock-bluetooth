@@ -16,8 +16,12 @@ Schlosses ab.
 - Einen Computer mit Bluetooth und **Python 3.10 oder neuer**.
 - Das Schloss in Bluetooth-Reichweite und dein WeLock-Konto (dieselbe E-Mail und dasselbe Passwort
   wie in der App).
-- Drei Dateien aus dem Ordner `tools/` des Repositorys, gemeinsam in einem Ordner gespeichert:
-  `welock_owner_analysis.py`, `welock_cloud_login.py` und `welock_protocol.py`.
+- Drei Dateien, gemeinsam in einem Ordner gespeichert. Lade sie aus genau dieser Version des
+  Repositorys (Commit `f51f18a`), damit du immer dieselben Dateien bekommst. Speichere jeden Link
+  mit deinem Browser (Rechtsklick, „Link speichern unter“):
+  - [welock_owner_analysis.py](https://raw.githubusercontent.com/Ebenhoeh80/welock-bluetooth/f51f18a266e85f1b09ed9639bd2e591ebbcc8e0e/tools/welock_owner_analysis.py)
+  - [welock_cloud_login.py](https://raw.githubusercontent.com/Ebenhoeh80/welock-bluetooth/f51f18a266e85f1b09ed9639bd2e591ebbcc8e0e/tools/welock_cloud_login.py)
+  - [welock_protocol.py](https://raw.githubusercontent.com/Ebenhoeh80/welock-bluetooth/f51f18a266e85f1b09ed9639bd2e591ebbcc8e0e/tools/welock_protocol.py)
 
 ## Schritt 0: zuerst den Ablauf ansehen (sicher)
 
