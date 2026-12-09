@@ -212,6 +212,7 @@ class MainGateTests(unittest.TestCase):
     def test_without_a_terminal_nothing_runs(self) -> None:
         with (
             patch.object(analysis, "CloudSession") as cloud,
+            bleak_installed(),
             patch.object(sys, "stdin", io.StringIO("")),
             contextlib.redirect_stderr(io.StringIO()),
             contextlib.redirect_stdout(io.StringIO()),
@@ -222,10 +223,64 @@ class MainGateTests(unittest.TestCase):
     def test_a_refused_disclaimer_stops_before_the_cloud_login(self) -> None:
         with (
             patch.object(analysis, "CloudSession") as cloud,
+            bleak_installed(),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             self.assertEqual(analysis.main(["--account", "a@example.com"], ask=lambda _: "no"), 1)
         cloud.assert_not_called()
+
+    def test_missing_bleak_stops_before_anything_else(self) -> None:
+        with (
+            patch.object(analysis, "CloudSession") as cloud,
+            patch.object(analysis.importlib.util, "find_spec", return_value=None),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            self.assertEqual(analysis.main(["--account", "a@example.com"], ask=lambda _: "x"), 2)
+        cloud.assert_not_called()
+        self.assertIn("pip install --user bleak", out.getvalue())
+
+
+class ExplainTests(unittest.TestCase):
+    def test_explain_shows_the_plan_and_touches_nothing(self) -> None:
+        with (
+            patch.object(analysis, "CloudSession") as cloud,
+            patch.object(analysis, "discover_welock_macs") as scan,
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            code = analysis.main(["--explain"], ask=lambda _: self.fail("asked a question"))
+        self.assertEqual(code, 0)
+        cloud.assert_not_called()
+        scan.assert_not_called()
+        self.assertIn(f"{len(analysis.PLAN)} steps", out.getvalue())
+        self.assertIn("does not use the internet", out.getvalue())
+
+
+class PreviewAndNamingTests(unittest.TestCase):
+    def test_the_preview_never_shows_hex(self) -> None:
+        document = analysis.build_document("TOUCAEBL51", 60, [STATUS_19, b""], CREATED)
+        text = analysis.preview_text(document, Path("."))
+        self.assertIn("Model:", text)
+        self.assertIn("1 of 2 received", text)
+        self.assertNotIn(STATUS_19.hex(), text)
+
+    def test_an_existing_file_gets_a_new_name_instead_of_being_overwritten(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            document = analysis.build_document("TOUCAEBL51", 60, [STATUS_19], CREATED)
+            first = analysis.free_target_path(Path(tmp), document)
+            analysis.write_document(Path(tmp), document, [], path=first)
+            second = analysis.free_target_path(Path(tmp), document)
+            self.assertEqual(second.name, "welock-analysis-TOUCAEBL51-20261209T123000-2.json")
+            self.assertTrue(first.exists())
+
+    def test_no_partial_file_is_left_behind(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            document = analysis.build_document("TOUCAEBL51", 60, [STATUS_19], CREATED)
+            analysis.write_document(Path(tmp), document, [])
+            self.assertEqual([p.suffix for p in Path(tmp).iterdir()], [".json"])
+
+
+def bleak_installed():
+    return patch.object(analysis.importlib.util, "find_spec", return_value=object())
 
 
 if __name__ == "__main__":

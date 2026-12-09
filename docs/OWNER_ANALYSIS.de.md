@@ -13,26 +13,62 @@ Schlosses ab.
 
 ## Was du brauchst
 
-- Einen Computer mit Bluetooth, Python 3.10 oder neuer und `pip install bleak`.
+- Einen Computer mit Bluetooth und **Python 3.10 oder neuer**.
 - Das Schloss in Bluetooth-Reichweite und dein WeLock-Konto (dieselbe E-Mail und dasselbe Passwort
   wie in der App).
+- Drei Dateien aus dem Ordner `tools/` des Repositorys, gemeinsam in einem Ordner gespeichert:
+  `welock_owner_analysis.py`, `welock_cloud_login.py` und `welock_protocol.py`.
 
-## Schritte
+## Schritt 0: zuerst den Ablauf ansehen (sicher)
 
-1. Lade `tools/welock_owner_analysis.py` und `tools/welock_cloud_login.py` aus dem Repository in
-   einen gemeinsamen Ordner.
-2. Stell dich neben das Schloss und führe aus:
+```
+python welock_owner_analysis.py --explain
+```
 
-   ```
-   python welock_owner_analysis.py --account du@example.com
-   ```
+Das zeigt nur die sieben Schritte. Es nutzt weder Internet, Bluetooth, dein Passwort noch die
+Festplatte.
 
-3. Lies den Disclaimer. Tippe genau `I UNDERSTAND AND ACCEPT`, um fortzufahren; jede andere Antwort
-   bricht ab. Gib danach dein WeLock-Passwort ein (verdeckte Eingabe). Das Skript braucht ein
-   interaktives Terminal; es läuft nicht aus einer Pipe oder im Hintergrund.
-4. Das Skript findet dein Schloss über Bluetooth, liest den Status einige Male aus und schreibt eine
-   Datei namens `welock-analysis-<MODELL>-<Zeit>.json`.
-5. Öffne die Datei in einem Texteditor und lies alles durch.
+## Schritt 1: das eine zusätzliche Paket installieren (einmalig)
+
+Das Skript braucht das Paket `bleak` für Bluetooth. Fehlt es, zeigt das Skript den genauen Befehl.
+Führe ihn in einem Terminal aus:
+
+- **Windows (PowerShell oder Windows Terminal):** `py -m pip install --user bleak`
+- **macOS oder Linux:** `python3 -m pip install --user bleak`
+
+Verweigert dein System das („externally-managed-environment“), lege einmalig eine kleine Umgebung an:
+`python3 -m venv ~/welock-venv`, dann `~/welock-venv/bin/python -m pip install bleak`, und starte das
+Skript mit `~/welock-venv/bin/python` statt `python3`.
+
+## Schritt 2: starten
+
+Öffne ein Terminal im Ordner mit den drei Dateien und führe aus:
+
+- **Windows:** `py welock_owner_analysis.py --account du@example.com`
+- **macOS / Linux:** `python3 welock_owner_analysis.py --account du@example.com`
+
+Starte es aus einem echten Terminal. Aus einer Pipe oder dem Run-Button einer IDE funktioniert es nicht.
+
+## Was du siehst
+
+Das Skript kündigt jeden Schritt mit einer Zeile wie `Step 3/7: ...` an, bevor es etwas Wirksames tut:
+
+1. **Disclaimer.** Lies ihn. Tippe genau `I UNDERSTAND AND ACCEPT`, um fortzufahren. Jede andere
+   Antwort beendet das Skript, ohne dass etwas passiert.
+2. **Cloud-Anmeldung.** Gib dein WeLock-Passwort ein, wenn du dazu aufgefordert wirst (verdeckte
+   Eingabe: beim Tippen erscheint nichts). Das kann deine WeLock-App-Sitzung beenden. Melde dich danach
+   wieder in der App an.
+3. **Suche.** Das Skript hört etwa 15 Sekunden nach WeLock-Geräten in der Nähe. Zu diesem Zeitpunkt
+   verbindet es sich mit keinem.
+4. **Statusanfragen.** Es fragt dein Schloss fünfmal nach seinem Status. Das ist eine lesende Frage. Es
+   öffnet das Schloss nicht.
+5. **Vorschau.** Es zeigt das Modell, den Akkustand in Prozent, wie viele Antworten gekommen sind und
+   wohin die Datei gespeichert würde. Die Rohdaten werden nicht ausgegeben.
+6. **Deine Entscheidung.** Tippe `yes`, um die Datei zu speichern. Jede andere Antwort speichert nichts.
+7. **Optional.** Du kannst die gespeicherte Datei gleich im Texteditor öffnen.
+
+Bricht das Skript an irgendeiner Stelle ab, wird nichts gespeichert, es sei denn, du hast Schritt 6
+bereits bestätigt.
 
 ## So schickst du die Datei
 
@@ -47,7 +83,7 @@ Schlosses ab.
 7. Lösche danach die Datei auf deinem Computer.
 
 Füge nicht die Terminal-Ausgabe, Screenshots von App oder Cloud oder Bluetooth-Adressen ein. Die Zeile
-`Written: C:\Users\...` im Terminal zeigt deinen Windows-Benutzernamen, also lass sie weg.
+`Saved: C:\Users\...` im Terminal zeigt deinen Windows-Benutzernamen, also lass sie weg.
 
 ## Was die Datei enthält
 
@@ -60,14 +96,15 @@ Füge nicht die Terminal-Ausgabe, Screenshots von App oder Cloud oder Bluetooth-
 - Dein Konto, Passwort, Gerätenummer, Bluetooth-Adresse oder den Schlossnamen.
 - Irgendeinen Entsperrbefehl.
 
-Vor dem Schreiben prüft das Skript den Inhalt auf solche Daten und schreibt nicht, wenn es welche
+Vor dem Speichern prüft das Skript den Inhalt auf solche Daten und speichert nicht, wenn es welche
 findet. Diese Prüfung ist aber keine Garantie. Lies die Datei deshalb selbst durch.
 
-## Fehlersuche
+## Wenn etwas schiefgeht
 
-- *Das Schloss wurde nicht gefunden:* Geh näher heran und versuch es erneut. Andere Bluetooth-Geräte
-  (etwa die App) können das Schloss blockieren.
-- *Es passt nicht genau ein Schloss:* Das Skript nutzt nur ein Schloss, das dein Konto auflistet und
-  das in der Nähe ist. Bei mehreren Schlössern probiere sie einzeln.
-- *Nicht geschrieben:* Die Prüfung hat Daten gefunden, die deinen Computer nicht verlassen dürfen.
-  Es wurde nichts gespeichert.
+- *Missing software: bleak:* führe den angezeigten Befehl einmal aus und starte das Skript neu.
+- *Login failed:* prüfe E-Mail und Passwort in der WeLock-App.
+- *None of your locks was found nearby:* Geh neben das Schloss, schalte Bluetooth ein, schließe die
+  WeLock-App auf dem Handy (sie könnte die Verbindung halten) und versuch es erneut.
+- *More than one of your locks is nearby:* Geh so, dass nur das gewünschte Schloss nah ist.
+- *Not saved:* Die Prüfung hat Daten gefunden, die deinen Computer nicht verlassen dürfen, oder du hast
+  nicht bestätigt.
