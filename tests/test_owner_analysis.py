@@ -1,0 +1,165 @@
+"""Tests for tools/welock_owner_analysis.py. No Bluetooth, no network."""
+
+import asyncio
+import tempfile
+import unittest
+from datetime import datetime
+from pathlib import Path
+
+from tools import welock_owner_analysis as analysis
+from tools.welock_protocol import BATTERY_REQUEST, NOTIFY_UUID, WRITE_UUID
+
+CREATED = datetime(2026, 12, 9, 12, 30, 0)
+STATUS_19 = bytes.fromhex("55303C79B76C8F3D920F265554CF36A3F6690D")
+STATUS_4 = bytes((0x55, 0x30, 0x7A, 0x58))
+
+
+class FakeClient:
+    """Answers each status request with the next prepared frame. Remembers every write."""
+
+    def __init__(self, answers: list[bytes]) -> None:
+        self.answers = list(answers)
+        self.callback = None
+        self.writes: list[tuple[str, bytes]] = []
+
+    async def start_notify(self, uuid: str, callback) -> None:
+        self.callback = callback
+
+    async def stop_notify(self, uuid: str) -> None:
+        self.callback = None
+
+    async def write_gatt_char(self, uuid: str, data: bytes, response: bool = False) -> None:
+        self.writes.append((uuid, bytes(data)))
+        if self.answers:
+            self.callback(None, bytearray(self.answers.pop(0)))
+
+
+class SecretDetectionTests(unittest.TestCase):
+    def test_a_clean_document_has_no_findings(self) -> None:
+        text = '{"model": "TOUCAEBL51", "status_frames": [{"length": 4, "hex": "55305a2f"}]}'
+        self.assertEqual(analysis.find_secrets(text, ["user@example.com"]), [])
+
+    def test_mac_with_separators_is_found(self) -> None:
+        self.assertIn("Bluetooth address", analysis.find_secrets("aa:bb:cc:dd:ee:ff", []))
+
+    def test_mac_without_separators_is_found_as_known_identifier(self) -> None:
+        text = "x 'aabbccddeeff' y"
+        self.assertIn(
+            "account or device identifier", analysis.find_secrets(text, ["AA:BB:CC:DD:EE:FF"])
+        )
+
+    def test_byte_reversed_mac_is_found_as_known_identifier(self) -> None:
+        text = "ffeeddccbbaa"
+        self.assertIn(
+            "account or device identifier", analysis.find_secrets(text, ["AA:BB:CC:DD:EE:FF"])
+        )
+
+    def test_e_mail_is_found(self) -> None:
+        self.assertIn("e-mail address", analysis.find_secrets("contact user@example.com", []))
+
+    def test_an_unlock_command_is_found(self) -> None:
+        self.assertIn("unlock command", analysis.find_secrets("U1ABCDEFGHIJKLM", []))
+
+    def test_known_account_is_found_case_insensitively(self) -> None:
+        found = analysis.find_secrets("Owner: USER@example.com", ["user@example.com"])
+        self.assertIn("account or device identifier", found)
+
+
+class DocumentTests(unittest.TestCase):
+    def test_the_document_has_exactly_the_allowed_keys(self) -> None:
+        document = analysis.build_document("TOUCAEBL51", 60, [STATUS_19], None, CREATED)
+        self.assertEqual(
+            set(document),
+            {
+                "schema",
+                "tool",
+                "tool_version",
+                "created",
+                "model",
+                "cloud_battery_percent",
+                "status_frames",
+                "probe",
+            },
+        )
+
+    def test_unexpected_frame_lengths_are_only_counted(self) -> None:
+        odd = bytes(range(15))
+        document = analysis.build_document("X", None, [STATUS_4, odd], None, CREATED)
+        self.assertEqual(document["status_frames"][0]["hex"], STATUS_4.hex())
+        self.assertEqual(document["status_frames"][1], {"length": 15, "hex": None})
+
+
+class WriteTests(unittest.TestCase):
+    def test_a_clean_document_is_written_and_never_overwritten(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            document = analysis.build_document("TOUCAEBL51", 60, [STATUS_19], None, CREATED)
+            path = analysis.write_document(Path(tmp), document, ["user@example.com"])
+            self.assertTrue(path.exists())
+            self.assertEqual(path.name, "welock-analysis-TOUCAEBL51-20261209T123000.json")
+            with self.assertRaises(FileExistsError):
+                analysis.write_document(Path(tmp), document, ["user@example.com"])
+
+    def test_a_document_with_a_secret_is_refused_and_nothing_is_written(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            document = analysis.build_document("TOUCAEBL51", 60, [STATUS_19], None, CREATED)
+            document["probe"] = {"result": "contact user@example.com"}
+            with self.assertRaises(analysis.SecretFound):
+                analysis.write_document(Path(tmp), document, [])
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+
+class ReadOnlyTests(unittest.TestCase):
+    def test_the_status_request_is_the_only_allowed_write(self) -> None:
+        client = FakeClient([])
+        lock = analysis.ReadOnlyLock(client)
+        asyncio.run(lock.write(WRITE_UUID, BATTERY_REQUEST))
+        self.assertEqual(client.writes, [(WRITE_UUID, BATTERY_REQUEST)])
+
+    def test_an_unlock_command_is_refused(self) -> None:
+        client = FakeClient([])
+        lock = analysis.ReadOnlyLock(client)
+        with self.assertRaises(PermissionError):
+            asyncio.run(lock.write(WRITE_UUID, b"U1" + bytes(13)))
+        self.assertEqual(client.writes, [])
+
+    def test_a_write_to_another_characteristic_is_refused(self) -> None:
+        client = FakeClient([])
+        with self.assertRaises(PermissionError):
+            asyncio.run(analysis.ReadOnlyLock(client).write(NOTIFY_UUID, BATTERY_REQUEST))
+
+
+class StatusCollectionTests(unittest.TestCase):
+    def test_each_request_yields_one_answer(self) -> None:
+        client = FakeClient([STATUS_19, STATUS_19])
+        frames = asyncio.run(
+            analysis.collect_status_frames(analysis.ReadOnlyLock(client), count=2, gap=0, timeout=1)
+        )
+        self.assertEqual(frames, [STATUS_19, STATUS_19])
+        self.assertEqual(len(client.writes), 2)
+        self.assertTrue(all(data == BATTERY_REQUEST for _, data in client.writes))
+
+    def test_a_missing_answer_is_recorded_as_empty(self) -> None:
+        client = FakeClient([])
+        frames = asyncio.run(
+            analysis.collect_status_frames(
+                analysis.ReadOnlyLock(client), count=1, gap=0, timeout=0.01
+            )
+        )
+        self.assertEqual(frames, [b""])
+
+
+class DeviceMatchTests(unittest.TestCase):
+    def test_exactly_one_lock_of_the_account_must_match_a_nearby_one(self) -> None:
+        devices = [
+            {"deviceNumber": "1", "ble": [{"deviceMac": "AA:BB:CC:DD:EE:01", "deviceName": "A"}]},
+            {"deviceNumber": "2", "ble": [{"deviceMac": "AA:BB:CC:DD:EE:02", "deviceName": "B"}]},
+        ]
+        device, entry = analysis.pick_device(devices, {"AABBCCDDEE02"})
+        self.assertEqual(device["deviceNumber"], "2")
+        self.assertEqual(entry["deviceName"], "B")
+        with self.assertRaises(RuntimeError):
+            analysis.pick_device(devices, {"AABBCCDDEE03"})
+
+
+if __name__ == "__main__":
+    unittest.main()
