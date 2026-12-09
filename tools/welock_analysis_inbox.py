@@ -157,7 +157,8 @@ def check_issue(issue: dict[str, Any], save_dir: Path | None) -> str:
         return f"#{number} {status}"
     findings = recheck_secrets(text)
     if findings:
-        return f"#{number} GEHEIMNIS_VERDACHT ({', '.join(findings)})"
+        # The kinds of findings are not printed: the status alone is enough to decide what to do.
+        return f"#{number} GEHEIMNIS_VERDACHT"
     try:
         doc = json.loads(text)
     except json.JSONDecodeError:
