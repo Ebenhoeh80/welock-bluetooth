@@ -81,3 +81,10 @@ def test_battery_rejects_missing_frames_wrong_headers_and_out_of_range_values() 
 def test_no_model_enables_unlock_except_the_verified_one() -> None:
     enabled = {name for name, model in MODELS.items() if model.unlock_supported}
     assert enabled == {"SECBREBL01"}
+
+
+def test_only_toucaebl51_uses_the_separate_status_request() -> None:
+    """The app path (55 44) is wired for this model only; everything else stays verified."""
+    assert MODELS["TOUCAEBL51"].challenge_request == "status"
+    app_path = {name for name, model in MODELS.items() if model.challenge_request == "status"}
+    assert app_path == {"TOUCAEBL51"}

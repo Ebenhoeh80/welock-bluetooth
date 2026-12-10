@@ -21,7 +21,7 @@ from custom_components.welock_ble.api import (
     WeLockApiError,
 )
 from custom_components.welock_ble.ble import LockNotInRange, WeLockBleError
-from custom_components.welock_ble.const import DOMAIN
+from custom_components.welock_ble.const import CONF_MODEL, DOMAIN
 
 from .conftest import DEVICE_NUMBER, STORED_COMMAND, FakeLock
 from .test_integration import _entity_id, _setup, _unlock
@@ -241,6 +241,31 @@ async def test_command_table_services_are_admin_only_and_keep_the_import_respons
     # The admin keeps the import summary; only randomFactor keys may be listed as
     # conflicts, never the imported credential itself.
     assert result == {"added": 1, "unchanged": 0, "conflicts": [], "known": 1}
+
+
+async def test_import_is_refused_for_a_model_that_always_asks_the_cloud(
+    hass: HomeAssistant, config_entry: MockConfigEntry, fake_lock: FakeLock
+) -> None:
+    """An app-path model never uses a local table, so a silent success would be wrong."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry, data={**config_entry.data, CONF_MODEL: "TOUCAEBL51"}
+    )
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    path = await _write_table(
+        hass,
+        "welock-app-table.json",
+        json.dumps({"device_number": DEVICE_NUMBER, "table": {"1": "U1IMPORTEDCMD01"}}),
+    )
+    try:
+        with pytest.raises(ServiceValidationError):
+            await hass.services.async_call(
+                DOMAIN, "import_commands", {"path": path.name}, blocking=True, return_response=True
+            )
+    finally:
+        await hass.async_add_executor_job(path.unlink)
 
 
 async def test_import_reports_a_missing_or_broken_file(

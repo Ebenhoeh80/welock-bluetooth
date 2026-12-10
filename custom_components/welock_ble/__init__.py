@@ -123,6 +123,12 @@ async def _async_import_commands(hass: HomeAssistant, call: ServiceCall) -> dict
         coordinator = entry.runtime_data
         if coordinator.device_number != device_number:
             continue
+        if not coordinator.offline_unlock_supported:
+            # App-protocol models (e.g. TOUCAEBL51) always ask the cloud; a stored
+            # table would never be used, so a silent "success" would be misleading.
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="import_not_supported"
+            )
         result = await coordinator.cache.async_import(table)
         coordinator.async_update_listeners()
         return {

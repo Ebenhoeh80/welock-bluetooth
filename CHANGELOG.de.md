@@ -9,6 +9,20 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Vorbereitet, noch nicht veröffentlicht: ein App-Protokoll-Entsperrpfad für TOUCAEBL51. Der
+  Austausch liest die `55 30`-Akkantwort, fragt das Schloss dann mit `55 44`, übernimmt Challenge,
+  Akkustand und Frame-Hex aus dieser Antwort und sendet den Cloud-Befehl unverändert. Die lokale
+  Befehlstabelle ist für dieses Modell ausgeblendet und wird abgelehnt, `unlock_supported` bleibt
+  `False`, und das Antwortlayout ist am Gerät noch nicht bestätigt – durch diese Änderungen wird
+  daher nichts freigeschaltet.
+
+### Geändert
+- `tools/ble_battery.py --status` ist rein lesend: Es sendet `55 30` und `55 44` und gibt jeden
+  Antwortrahmen mit den dekodierten Feldern aus. `tools/welock_command_probe.py --app-status` liest
+  die Challenge über die Statusanfrage der App; im Probe-Modus wird weiterhin kein Befehl
+  geschrieben.
+
 ## [3.1.0] - 2026-12-09
 
 ### Hinzugefügt

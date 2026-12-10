@@ -199,6 +199,9 @@
     },
     "import_wrong_lock": {
       "message": "The command table belongs to a different lock; no loaded WeLock entry has this device number."
+    },
+    "import_not_supported": {
+      "message": "This lock model always asks the cloud for its unlock command; a local command table would never be used, so nothing was imported."
     }
   },
   "issues": {

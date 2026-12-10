@@ -44,8 +44,12 @@ class WeLockOfflineUnlockSwitch(WeLockEntity, SwitchEntity):
 
     @property
     def available(self) -> bool:
-        """Always available: it only changes a local setting."""
-        return True
+        """Only for models whose challenge layout is verified.
+
+        The app-protocol models (e.g. TOUCAEBL51) always ask the cloud, so a stored
+        command table would never be used. The switch is hidden as unavailable then.
+        """
+        return self.coordinator.offline_unlock_supported
 
     @property
     def is_on(self) -> bool:

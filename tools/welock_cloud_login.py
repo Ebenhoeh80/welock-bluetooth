@@ -218,7 +218,12 @@ class CloudSession:
         return devices
 
     def request_unlock_command(
-        self, device_number: str, device_name: str, random_factor: int, battery: int
+        self,
+        device_number: str,
+        device_name: str,
+        random_factor: int,
+        battery: int,
+        random_factor_data: str | None = None,
     ) -> bytes:
         if self.access_token is None:
             raise CloudError("Keine aktive Cloud-Anmeldung.")
@@ -232,6 +237,8 @@ class CloudSession:
             "randomFactor": str(random_factor),
             "battery": str(battery),
         }
+        if random_factor_data:
+            form["randomFactorData"] = random_factor_data
         data = parse_response(post_form(UNLOCK_PATH, form, self.device_id, self.access_token))
         if not isinstance(data, dict):
             raise CloudError("Das Command-Ergebnis hat ein unbekanntes Datenformat.")

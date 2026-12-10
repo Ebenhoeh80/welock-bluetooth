@@ -4,8 +4,14 @@ import unittest
 
 from tools.welock_protocol import (
     BATTERY_REQUEST,
+    STATUS_REQUEST,
     BatteryResponse,
+    is_battery_response,
+    is_status_response,
     parse_battery_response,
+    parse_status_response,
+    validate_raw_unlock_command,
+    validate_unlock_command,
 )
 
 
@@ -57,6 +63,74 @@ class TestWeLockProtocol(unittest.TestCase):
         for length in (0, 1, 3, 5, 18, 20):
             with self.subTest(length=length), self.assertRaises(ValueError):
                 parse_battery_response(bytes((0x55, 0x30)) + bytes(length - 2))
+
+    def test_status_request_structure(self) -> None:
+        """Verify STATUS_REQUEST is the 30-byte app status/challenge request (55 44 ...)."""
+        self.assertEqual(len(STATUS_REQUEST), 30)
+        self.assertEqual(STATUS_REQUEST[:2], bytes((0x55, 0x44)))
+        self.assertEqual(STATUS_REQUEST[2:], bytes(28))
+
+    def test_parse_status_response_valid(self) -> None:
+        """Parse a challenge answer: type 0x11, challenge at byte 6, battery at byte 8."""
+        raw = bytes((0x55, 0x01, 0x11, 0x00, 0x01, 0x00, 0x2A, 0x00, 0x5F))
+        self.assertTrue(is_status_response(raw))
+        parsed = parse_status_response(raw)
+        self.assertEqual(parsed.random_factor, 0x2A)
+        self.assertEqual(parsed.battery, 0x5F)
+        self.assertEqual(parsed.random_factor_data, raw.hex())
+
+    def test_parse_status_response_accepts_known_type_codes(self) -> None:
+        for type_code in (0x11, 0x12, 0x13, 0x14):
+            with self.subTest(type_code=type_code):
+                raw = bytes((0x55, 0x00, type_code, 0, 0, 0, 7, 0, 80))
+                parsed = parse_status_response(raw)
+                self.assertEqual((parsed.random_factor, parsed.battery), (7, 80))
+
+    def test_parse_status_response_rejects_unknown_type_or_bad_header(self) -> None:
+        with self.assertRaises(ValueError):
+            parse_status_response(bytes((0x55, 0x00, 0x30, 0, 0, 0, 7, 0, 80)))
+        with self.assertRaises(ValueError):
+            parse_status_response(bytes((0x54, 0x00, 0x11, 0, 0, 0, 7, 0, 80)))
+
+    def test_parse_status_response_rejects_short_or_implausible_battery(self) -> None:
+        with self.assertRaises(ValueError):
+            parse_status_response(bytes((0x55, 0x00, 0x11, 0, 0, 0, 7, 0)))
+        with self.assertRaises(ValueError):
+            parse_status_response(bytes((0x55, 0x00, 0x11, 0, 0, 0, 7, 0, 101)))
+
+    def test_is_status_response_filters_non_candidates(self) -> None:
+        self.assertFalse(is_status_response(bytes((0x55, 0x30, 0x2A, 0x5F))))  # battery response
+        self.assertFalse(is_status_response(bytes((0x55, 0x00, 0x44, 0, 0, 0, 7, 0, 80))))
+        self.assertFalse(is_battery_response(b""))
+        # 19-byte 55 30 status frame must not be mistaken for an app challenge answer.
+        touca = bytes.fromhex("55303C79B76C8F3D920F265554CF36A3F6690D")
+        self.assertTrue(is_battery_response(touca))
+        self.assertFalse(is_status_response(touca))
+
+    def test_parse_status_response_keeps_full_frame_hex(self) -> None:
+        raw = bytes(range(20))
+        raw = bytes((0x55, 0x99, 0x12)) + raw[3:6] + bytes((0x01, 0x02, 64))
+        raw = raw + bytes(20 - len(raw))
+        parsed = parse_status_response(raw)
+        self.assertEqual(parsed.random_factor_data, raw.hex())
+        self.assertEqual(parsed.random_factor, 0x01)
+        self.assertEqual(parsed.battery, 64)
+
+    def test_validate_unlock_command_accepts_only_the_verified_form(self) -> None:
+        command = b"U1ABCDEFGHIJKLM"
+        self.assertEqual(validate_unlock_command(command), command)
+        for bad in (b"U1SHORT", b"X1ABCDEFGHIJKLM", b"U1ABCDEFGHIJK-M"):
+            with self.assertRaises(ValueError):
+                validate_unlock_command(bad)
+
+    def test_validate_raw_unlock_command_accepts_any_short_command(self) -> None:
+        # The app path takes the cloud command as-is; only the length the app can
+        # write per command is enforced.
+        for command in (b"U1ABCDEFGHIJKLM", bytes((0x02, 0x01, 0x06)), bytes(40)):
+            self.assertEqual(validate_raw_unlock_command(command), command)
+        for bad in (b"", bytes(41)):
+            with self.assertRaises(ValueError):
+                validate_raw_unlock_command(bad)
 
 
 if __name__ == "__main__":

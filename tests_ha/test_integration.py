@@ -14,7 +14,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.welock_ble.const import DOMAIN
+from custom_components.welock_ble.const import CONF_MODEL, DOMAIN
 from custom_components.welock_ble.coordinator import WeLockCoordinator
 from custom_components.welock_ble.diagnostics import async_get_config_entry_diagnostics
 
@@ -86,6 +86,34 @@ async def test_unlock_through_the_cloud_is_recorded_and_learned(
     assert coordinator.cache.get(7) == CLOUD_COMMAND  # learned from the cloud's answer
     # The teardown time is added after the connection has been closed in the background.
     assert coordinator.stats.latest.teardown_ms == 30
+
+
+async def test_an_app_path_model_asks_the_cloud_with_the_status_frame_and_never_caches(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    fake_lock: FakeLock,
+    cloud_command: MagicMock,
+) -> None:
+    """TOUCAEBL51 reads the challenge from 55 44 and always asks the cloud."""
+    fake_lock.random_factor_data = "5500110001022A055A"
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry, data={**config_entry.data, CONF_MODEL: "TOUCAEBL51"}
+    )
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator: WeLockCoordinator = config_entry.runtime_data
+
+    await coordinator.async_set_local_unlock(True)  # would learn on the verified path
+    await _unlock(hass)
+
+    assert fake_lock.status_requests[-1] == "app"
+    cloud_command.assert_called_once()
+    assert cloud_command.call_args.kwargs["random_factor_data"] == "5500110001022A055A"
+    assert fake_lock.commands_written == [CLOUD_COMMAND]
+    # The cache is not proven for this challenge layout, so nothing is learned.
+    assert coordinator.cache.count == 0
+    assert not coordinator.offline_unlock_supported
 
 
 async def test_a_failed_teardown_handoff_does_not_leave_the_lock_busy(

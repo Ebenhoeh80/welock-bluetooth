@@ -79,8 +79,10 @@ class FakeLock:
     def __init__(self) -> None:
         self.random_factor = 7
         self.battery = 80
+        self.random_factor_data: str | None = None
         self.fail_to_connect = False
         self.commands_written: list[bytes] = []
+        self.status_requests: list[str | None] = []
 
     async def exchange(
         self,
@@ -91,6 +93,7 @@ class FakeLock:
         report: Any = None,
         confirm_timeout: float = 3.0,
         teardown_runner: Callable[[Any], None] | None = None,
+        status_request: str | None = None,
     ) -> BatteryResponse:
         """Same contract as ``custom_components.welock_ble.ble.async_exchange``."""
         from custom_components.welock_ble.ble import WeLockBleError
@@ -99,7 +102,12 @@ class FakeLock:
             if report is not None:
                 report.connect_ms = 20000
             raise WeLockBleError("Could not connect")
-        state = BatteryResponse(random_factor=self.random_factor, battery=self.battery)
+        self.status_requests.append(status_request)
+        state = BatteryResponse(
+            random_factor=self.random_factor,
+            battery=self.battery,
+            random_factor_data=self.random_factor_data,
+        )
         if report is not None:
             report.connect_ms = 1500
             report.status_ms = 50

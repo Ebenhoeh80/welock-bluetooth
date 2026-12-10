@@ -44,6 +44,7 @@ from .const import (
     DOMAIN,
 )
 from .identity import lock_title
+from .models import model_for
 from .protocol import format_mac
 
 _LOGGER = logging.getLogger(__name__)
@@ -297,24 +298,27 @@ class WeLockOptionsFlowHandler(config_entries.OptionsFlow):
             return self.async_create_entry(title="", data=user_input)
 
         opts = self.config_entry.options
-        schema = vol.Schema(
-            {
-                vol.Optional(
-                    CONF_AUTO_RELOCK_DELAY,
-                    default=opts.get(CONF_AUTO_RELOCK_DELAY, DEFAULT_AUTO_RELOCK_DELAY),
-                ): vol.All(vol.Coerce(int), vol.Range(min=3, max=60)),
-                vol.Optional(
-                    CONF_BATTERY_INTERVAL,
-                    default=opts.get(CONF_BATTERY_INTERVAL, DEFAULT_BATTERY_INTERVAL),
-                ): vol.All(vol.Coerce(int), vol.Range(min=0, max=168)),
-                vol.Optional(
-                    CONF_SCAN_INTERVAL,
-                    default=opts.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-                ): vol.All(vol.Coerce(int), vol.Range(min=10, max=600)),
+        fields: dict[Any, Any] = {
+            vol.Optional(
+                CONF_AUTO_RELOCK_DELAY,
+                default=opts.get(CONF_AUTO_RELOCK_DELAY, DEFAULT_AUTO_RELOCK_DELAY),
+            ): vol.All(vol.Coerce(int), vol.Range(min=3, max=60)),
+            vol.Optional(
+                CONF_BATTERY_INTERVAL,
+                default=opts.get(CONF_BATTERY_INTERVAL, DEFAULT_BATTERY_INTERVAL),
+            ): vol.All(vol.Coerce(int), vol.Range(min=0, max=168)),
+            vol.Optional(
+                CONF_SCAN_INTERVAL,
+                default=opts.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+            ): vol.All(vol.Coerce(int), vol.Range(min=10, max=600)),
+        }
+        model = model_for(self.config_entry.data.get(CONF_MODEL))
+        # The local command cache is only proven for the verified 55 30 challenge.
+        if model is None or model.challenge_request != "status":
+            fields[
                 vol.Optional(
                     CONF_LOCAL_UNLOCK,
                     default=opts.get(CONF_LOCAL_UNLOCK, DEFAULT_LOCAL_UNLOCK),
-                ): bool,
-            }
-        )
-        return self.async_show_form(step_id="init", data_schema=schema)
+                )
+            ] = bool
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(fields))

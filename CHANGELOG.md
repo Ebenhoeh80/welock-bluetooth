@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Prepared, not yet released: an app-protocol unlock path for TOUCAEBL51. The exchange reads the
+  `55 30` battery answer, then asks the lock with `55 44`, takes challenge, battery and frame hex
+  from that reply, and sends the cloud command unchanged. The offline command table is hidden and
+  refused for this model, `unlock_supported` stays `False`, and the reply layout is not confirmed
+  on hardware yet, so nothing is enabled by these changes.
+
+### Changed
+- `tools/ble_battery.py --status` is read-only: it sends `55 30` and `55 44` and prints every
+  answer frame with the decoded fields. `tools/welock_command_probe.py --app-status` reads the
+  challenge through the app status request; it still writes no command in probe mode.
+
 ## [3.1.0] - 2026-12-09
 
 ### Added

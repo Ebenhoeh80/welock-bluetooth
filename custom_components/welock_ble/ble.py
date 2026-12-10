@@ -23,10 +23,14 @@ from .const import BLE_TIMEOUT, CONFIRM_TIMEOUT, TEARDOWN_TIMEOUT
 from .protocol import (
     BATTERY_REQUEST,
     NOTIFY_UUID,
+    STATUS_REQUEST,
     WRITE_UUID,
     BatteryResponse,
     is_battery_response,
+    is_status_response,
     parse_battery_response,
+    parse_status_response,
+    validate_raw_unlock_command,
     validate_unlock_command,
 )
 
@@ -47,6 +51,10 @@ class LockNotInRange(WeLockBleError):
 CommandProvider = Callable[[BatteryResponse], Awaitable[bytes]]
 # Receives the coroutine that closes the connection and runs it in the background.
 TeardownRunner = Callable[[Awaitable[None]], None]
+# ``None`` = keep the verified battery request (55 30) for models with a known challenge.
+# ``"app"`` = ask the app status request (55 44) after the battery answer and read the
+# challenge from its answer (0x11/0x12/0x13). The battery reading itself stays unchanged.
+ChallengeRequest = str | None
 
 
 @dataclass
@@ -109,23 +117,60 @@ def lock_in_range(hass: HomeAssistant, address: str) -> bool:
 class _Notifications:
     """What the lock sends back during one exchange: the status answer and the follow-up."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, status_request: ChallengeRequest = None) -> None:
         loop = asyncio.get_running_loop()
         self.status: asyncio.Future[BatteryResponse] = loop.create_future()
         self.followup: asyncio.Future[None] = loop.create_future()
         self.waiting_for_followup = False
+        self._status_request = status_request
+        self.battery_frame: bytes | None = None
+        # Set as soon as the 55 30 answer arrived; the app path waits for it before
+        # asking the separate 55 44 status, just like the app does.
+        self.battery_seen = asyncio.Event()
 
     def on_notify(self, _sender: object, data: bytearray) -> None:
         """Receive a notification from the lock."""
         if self.waiting_for_followup and not self.followup.done():
             self.followup.set_result(None)
             return
-        if self.status.done() or not is_battery_response(bytes(data)):
+        if self.status.done():
             return
+        raw = bytes(data)
+        if is_battery_response(raw):
+            self._handle_battery_answer(raw)
+        elif self._status_request == "app" and is_status_response(raw):
+            self._handle_challenge_answer(raw)
+
+    def _handle_battery_answer(self, raw: bytes) -> None:
+        """Keep the battery answer; on the verified path it is also the status answer."""
         try:
-            self.status.set_result(parse_battery_response(bytes(data)))
+            parsed = parse_battery_response(raw)
         except ValueError as err:
             self.status.set_exception(err)
+            return
+        self.battery_frame = parsed.status_frame
+        self.battery_seen.set()
+        # The app path waits for the separate 55 44 challenge answer (0x11..0x14);
+        # verified models and read-only battery checks finish on this answer.
+        if self._status_request != "app":
+            self.status.set_result(parsed)
+
+    def _handle_challenge_answer(self, raw: bytes) -> None:
+        """Take challenge and frame hex from the 55 44 answer of the app protocol."""
+        try:
+            parsed = parse_status_response(raw)
+        except ValueError:
+            return
+        # Keep the verified 55 30 frame for the battery sensor; the challenge and
+        # the frame hex for the cloud come from the 55 44 answer.
+        if parsed.status_frame is None and self.battery_frame is not None:
+            parsed = BatteryResponse(
+                random_factor=parsed.random_factor,
+                battery=parsed.battery,
+                status_frame=self.battery_frame,
+                random_factor_data=parsed.random_factor_data,
+            )
+        self.status.set_result(parsed)
 
 
 def _note_advertisement(hass: HomeAssistant, address: str, report: ExchangeReport | None) -> None:
@@ -178,11 +223,19 @@ async def _async_read_status(
     notifications: _Notifications,
     timeout: float,
     report: ExchangeReport | None,
+    *,
+    status_request: ChallengeRequest = None,
 ) -> BatteryResponse:
     """Ask the lock for its challenge and battery and wait for the answer."""
     phase = time.monotonic()
     await client.start_notify(NOTIFY_UUID, notifications.on_notify)
     await client.write_gatt_char(WRITE_UUID, BATTERY_REQUEST, response=False)
+    if status_request == "app":
+        # The app reads the battery, then asks for the status (55 44) that carries the
+        # challenge and the randomFactorData the cloud wants. Wait for the battery
+        # answer first so the lock is not sent two requests at once.
+        await asyncio.wait_for(notifications.battery_seen.wait(), timeout)
+        await client.write_gatt_char(WRITE_UUID, STATUS_REQUEST, response=False)
     state = await asyncio.wait_for(notifications.status, timeout)
     if report is not None:
         report.status_ms = _elapsed_ms(phase)
@@ -198,10 +251,16 @@ async def _async_send_command(
     confirm_timeout: float,
     report: ExchangeReport | None,
     address: str,
+    status_request: ChallengeRequest = None,
 ) -> None:
     """Get the unlock command for this challenge, write it once and wait for the lock's answer."""
     phase = time.monotonic()
-    command = validate_unlock_command(await command_provider(state))
+    command = await command_provider(state)
+    command = (
+        validate_raw_unlock_command(command)
+        if status_request == "app"
+        else validate_unlock_command(command)
+    )
     if report is not None:
         report.command_ms = _elapsed_ms(phase)
     notifications.waiting_for_followup = True
@@ -228,11 +287,15 @@ async def async_exchange(
     report: ExchangeReport | None = None,
     confirm_timeout: float = CONFIRM_TIMEOUT,
     teardown_runner: TeardownRunner | None = None,
+    status_request: ChallengeRequest = None,
 ) -> BatteryResponse:
     """Run the WeLock challenge exchange.
 
-    1. Write the status request ``55 30 00..`` and wait for ``55 30 <rf> <battery>``.
-    2. If ``command_provider`` is given, obtain the cloud unlock command for that
+    1. Read the battery answer (``55 30 ...``).
+    2. If ``status_request`` is ``"app"``, also ask ``55 44 ...`` and take the
+       challenge/battery from that answer (app protocol). Otherwise the battery
+       answer must already carry the challenge.
+    3. If ``command_provider`` is given, obtain the unlock command for that
        challenge and write it once to the lock.
 
     Without a ``command_provider`` this is a read-only status/battery check.
@@ -246,13 +309,15 @@ async def async_exchange(
     if ble_device is None:
         raise LockNotInRange(f"No connectable Bluetooth adapter or proxy sees {address}")
 
-    notifications = _Notifications()
+    notifications = _Notifications(status_request=status_request)
     _note_advertisement(hass, address, report)
     client = await _async_connect(hass, address, ble_device, report)
 
     handed_off = False
     try:
-        state = await _async_read_status(client, notifications, timeout, report)
+        state = await _async_read_status(
+            client, notifications, timeout, report, status_request=status_request
+        )
         if command_provider is not None:
             await _async_send_command(
                 client,
@@ -262,6 +327,7 @@ async def async_exchange(
                 confirm_timeout=confirm_timeout,
                 report=report,
                 address=address,
+                status_request=status_request,
             )
             if teardown_runner is not None:
                 teardown_runner(_async_teardown(client, report))

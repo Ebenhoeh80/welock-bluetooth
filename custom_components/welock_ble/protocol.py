@@ -18,6 +18,23 @@ EXTENDED_STATUS_RESPONSE_LENGTH = 19
 UNLOCK_COMMAND_LENGTH = 15
 UNLOCK_COMMAND_PREFIX = b"U1"
 
+# Challenge request of the app protocol (opcode 0x44, 30 bytes, on-wire 55 44 ...).
+# The app sends it to get the lock status and reads challenge and battery from the
+# answer; on some models the battery answer (55 30) carries no challenge at all.
+# (Blutter shows SMI-tagged values 170/136 = 0x55/0x44.)
+STATUS_REQUEST = bytes((0x55, 0x44)) + bytes(28)
+STATUS_RESPONSE_HEADER = 0x55
+# Frame type code (byte 2) -> challenge at byte 6, battery at byte 8, whole frame as
+# randomFactorData. Taken from the app (4.5.8): _setListenData handles 0x11..0x14 in
+# the same layout (challenge at byte 6, battery at byte 8) and ignores other type codes.
+STATUS_TYPES_WITH_CHALLENGE = frozenset({0x11, 0x12, 0x13, 0x14})
+STATUS_MIN_LENGTH = 9
+CHALLENGE_INDEX = 6
+STATUS_BATTERY_INDEX = 8
+# The app writes at most 40 bytes per chunk; a command from the cloud is not
+# required to have the 15-byte ``U1...`` form of the verified models.
+MAX_UNLOCK_COMMAND_LENGTH = 40
+
 
 @dataclass(frozen=True)
 class BatteryResponse:
@@ -33,6 +50,9 @@ class BatteryResponse:
     battery: int | None
     # The raw frame of an undecoded answer, kept for per-model battery reading only.
     status_frame: bytes | None = field(default=None, compare=False)
+    # Hex of the challenge answer frame. The cloud asks for it as ``randomFactorData``
+    # and it is only set by ``parse_status_response``.
+    random_factor_data: str | None = field(default=None, compare=False)
 
 
 def parse_battery_response(value: bytes) -> BatteryResponse:
@@ -58,6 +78,40 @@ def is_battery_response(value: bytes) -> bool:
     return len(value) >= 2 and value[:2] == BATTERY_RESPONSE_HEADER
 
 
+def is_status_response(value: bytes) -> bool:
+    """Return True if a notification is a challenge answer of the app protocol."""
+    return (
+        len(value) >= STATUS_MIN_LENGTH
+        and value[0] == STATUS_RESPONSE_HEADER
+        and value[:2] != BATTERY_RESPONSE_HEADER
+        and value[2] in STATUS_TYPES_WITH_CHALLENGE
+    )
+
+
+def parse_status_response(value: bytes) -> BatteryResponse:
+    """Parse a challenge answer of the app protocol.
+
+    Layout taken from the app (4.5.8, ``_setListenData``): ``55 <x> <type> ...`` with
+    the type code at byte 2, the challenge at byte 6 and the battery at byte 8. Only
+    the types in ``STATUS_TYPES_WITH_CHALLENGE`` are decoded; the whole frame is kept
+    as ``random_factor_data`` because the cloud asks for it.
+
+    ``ValueError`` for anything else, so a frame of another type is never guessed at.
+    """
+    if len(value) < STATUS_MIN_LENGTH or value[0] != STATUS_RESPONSE_HEADER:
+        raise ValueError("Unexpected status response header")
+    if value[2] not in STATUS_TYPES_WITH_CHALLENGE:
+        raise ValueError(f"Unsupported status answer type 0x{value[2]:02X}")
+    battery = value[STATUS_BATTERY_INDEX]
+    if battery > 100:
+        raise ValueError("Status answer has no plausible battery level")
+    return BatteryResponse(
+        random_factor=value[CHALLENGE_INDEX],
+        battery=battery,
+        random_factor_data=value.hex(),
+    )
+
+
 def validate_unlock_command(command: bytes) -> bytes:
     """Ensure the cloud command has the expected 15-byte ``U1...`` form."""
     if (
@@ -66,6 +120,18 @@ def validate_unlock_command(command: bytes) -> bytes:
         or not command.isalnum()
     ):
         raise ValueError("Cloud command does not have the expected 15-byte U1... form")
+    return command
+
+
+def validate_raw_unlock_command(command: bytes) -> bytes:
+    """Ensure a cloud command can be written as-is.
+
+    Used for the app protocol, where the command is not required to be the 15-byte
+    ``U1...`` form: nothing is guessed, only the length is checked against what the
+    app itself can write.
+    """
+    if not command or len(command) > MAX_UNLOCK_COMMAND_LENGTH:
+        raise ValueError("Cloud command has an unexpected length")
     return command
 
 
