@@ -130,7 +130,8 @@ async def probe(
         if app_status:
             # Battery answer first (as the app does), then the separate status request.
             await asyncio.wait_for(response, timeout)
-            await client.write_gatt_char(chars[WRITE_UUID], STATUS_REQUEST, response=False)
+            # The 30-byte app status request is sent with ATT acknowledgement.
+            await client.write_gatt_char(chars[WRITE_UUID], STATUS_REQUEST, response=True)
             try:
                 state = await asyncio.wait_for(status_response, timeout)
             except asyncio.TimeoutError as exc:

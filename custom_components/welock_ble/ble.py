@@ -235,7 +235,10 @@ async def _async_read_status(
         # challenge and the randomFactorData the cloud wants. Wait for the battery
         # answer first so the lock is not sent two requests at once.
         await asyncio.wait_for(notifications.battery_seen.wait(), timeout)
-        await client.write_gatt_char(WRITE_UUID, STATUS_REQUEST, response=False)
+        # The 30-byte app request exceeds the default ATT payload; use an acknowledged
+        # GATT write, as in the owner's read-only test. This is only transport-level
+        # confirmation; the status frame still has to pass the strict app parser.
+        await client.write_gatt_char(WRITE_UUID, STATUS_REQUEST, response=True)
     state = await asyncio.wait_for(notifications.status, timeout)
     if report is not None:
         report.status_ms = _elapsed_ms(phase)

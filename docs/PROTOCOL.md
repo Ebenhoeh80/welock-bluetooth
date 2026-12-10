@@ -36,15 +36,20 @@ The status request alone does **not** unlock; it is also used to read the batter
 
 Some locks answer the status request with 19 bytes that also start with `55 30`
 (seen on toucaebl51, see [issue #34](https://github.com/Ebenhoeh80/welock-bluetooth/issues/34)).
-Byte 2 of that answer carries the battery level, but it holds no challenge value. For these locks
-the integration does what the WeLock app does: after the battery answer it writes a second,
-30-byte **status/challenge request** (`55 44` followed by zeros) and reads the challenge value,
-the battery level and the whole answer frame from the reply. For reply types `0x11` to `0x14` the
-challenge is at byte 6, the battery at byte 8, and the frame is sent to the cloud as
-`randomFactorData`. This layout comes from the analysis of app version 4.5.8 and is not confirmed
-on hardware yet, so an unlock may still fail; the battery sensor keeps using byte 2 of the
-`55 30` answer. The local command table is hidden for these locks because the challenge layout is
-not proven to fit the 256-command assumption.
+Byte 2 of that answer carries the battery level, but it holds no challenge value. The integration
+then sends the app-derived 30-byte **status/challenge request** (`55 44` followed by zeros). The
+APK analysis says reply types `0x11` to `0x14` have the challenge at byte 6, battery at byte 8, and
+the whole frame is sent to the cloud as `randomFactorData`; this layout was not verified against
+this lock.
+
+**Hardware observation (owner, 10 Dec 2026):** three read-only runs returned 5-byte notifications
+with shape `55 44 00 <varying byte> 5E`. These are not among the app-derived types and are shorter
+than the parser's 9-byte minimum. The integration ignores them and times out before a cloud request
+or an unlock write. The meaning of the five bytes is unknown. A GATT write with response only
+acknowledges the write at the transport layer; it does not establish that the lock processed the
+request as a challenge query. Do not attempt an unlock until the response format is understood.
+The battery sensor continues to use byte 2 of the `55 30` answer, and the local command table stays
+hidden because the challenge layout is not proven to fit the 256-command assumption.
 
 ## Where the unlock command comes from
 
