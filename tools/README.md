@@ -186,6 +186,7 @@ Verbindet sich direkt über Bluetooth mit dem Schloss, sendet die WeLock-Statusa
   * `--address`, `-a` (str): Alternative zur Positionsangabe.
   * `--timeout`, `-t` (float, Standard `15.0`): Verbindungs-Timeout.
   * `--json`: JSON-Ausgabe (`{"address": "...", "battery": 85, "random_factor": 114}`).
+  * `--status`: Liest zusätzlich die App-Statusanfrage (`55 44`) und gibt jeden Antwortrahmen mit den dekodierten Feldern aus. Rein lesend, ohne Cloud-Aufruf und ohne Unlock-Befehl; für Modelle wie TOUCAEBL51, deren `55 30`-Antwort keine Challenge enthält.
 * **Aufrufbeispiele:**
   ```bash
   # Linux / macOS:
@@ -256,6 +257,7 @@ Führt den kompletten kryptografischen Vor-Ort-Ablauf durch:
   * `--timeout`, `-t` (float, Standard 15.0): Timeout.
   * `--yes`, `-y`: Bestätigungen automatisch mit JA beantworten.
   * `--show-command`: 15-Byte Hex-Command im Terminal anzeigen.
+  * `--app-status`: Nimmt die Challenge aus der App-Statusantwort (`55 44`, Antworttypen `0x11`–`0x14`) und sendet sie samt Frame-Hex als `randomFactorData` an die Cloud. Der Befehl wird im Probe-Modus weiterhin nicht geschrieben; die Bytelängen-Prüfung erlaubt auf diesem Pfad bis zu 40 Byte.
   * `--json`: Strukturierte JSON-Rückgabe.
 * **Aufrufbeispiele:**
   ```bash
@@ -267,7 +269,7 @@ Führt den kompletten kryptografischen Vor-Ort-Ablauf durch:
 ---
 
 ### 6. `welock_unlock.py` — Autorisierter Entriegelungstest
-Führt den vollständigen Entriegelungsvorgang vor Ort durch: Holt die BLE-Challenge, generiert den Cloud-Befehl und schreibt den 15-Byte-Befehl per BLE an das Schloss.
+Führt den vollständigen Entriegelungsvorgang vor Ort durch: Holt die BLE-Challenge, generiert den Cloud-Befehl und schreibt den Befehl per BLE an das Schloss. Mit `--app-status` gilt der zweistufige App-Ablauf (`55 30`, dann `55 44`), bei dem der Befehl bis zu 40 Byte lang sein darf.
 
 * **Sicherheit:** Erfordert ausdrückliche Bestätigung mit `JA` und `ENTRIEGELN` (sofern nicht `--yes` übergeben wurde).
 * **Parameter:** Unterstützt die gleichen Parameter wie `welock_command_probe.py`.

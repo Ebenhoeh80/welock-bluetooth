@@ -10,12 +10,14 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ## [Unreleased]
 
 ### Hinzugefügt
-- Vorbereitet, noch nicht veröffentlicht: ein App-Protokoll-Entsperrpfad für TOUCAEBL51. Der
-  Austausch liest die `55 30`-Akkantwort, fragt das Schloss dann mit `55 44`, übernimmt Challenge,
-  Akkustand und Frame-Hex aus dieser Antwort und sendet den Cloud-Befehl unverändert. Die lokale
-  Befehlstabelle ist für dieses Modell ausgeblendet und wird abgelehnt, `unlock_supported` bleibt
-  `False`, und das Antwortlayout ist am Gerät noch nicht bestätigt – durch diese Änderungen wird
-  daher nichts freigeschaltet.
+- Das Entsperren eines TOUCAEBL51 nutzt jetzt den zweistufigen Austausch der App: erst die
+  `55 30`-Akkantwort lesen, dann mit `55 44` nachfragen und Challenge, Akkustand und Frame-Hex aus
+  dieser Antwort für den Cloud-Befehl verwenden. Die lokale Befehlstabelle ist für dieses Modell
+  ausgeblendet und wird abgelehnt, weil es immer die Cloud fragt. Das Antwortlayout (Typen
+  `0x11`-`0x14`, Challenge an Byte 6, Akku an Byte 8) stammt aus der Analyse der App-Version 4.5.8
+  und ist am Gerät nicht bestätigt: Der Akkusensor nutzt weiter den verifizierten `55 30`-Rahmen,
+  und ein Entsperren kann fehlschlagen, bis ein Besitzer eine echte `55 44`-Antwort in Issue #34
+  meldet.
 
 ### Geändert
 - `tools/ble_battery.py --status` ist rein lesend: Es sendet `55 30` und `55 44` und gibt jeden

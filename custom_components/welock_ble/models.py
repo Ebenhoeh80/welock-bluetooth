@@ -23,6 +23,8 @@ class LockModel:
     challenge: Literal["u8", "u16le"] | None
     challenge_index: int | None
     battery_index: int | None
+    # Informational only (README, issues): True means an unlock was verified on hardware.
+    # The unlock path itself does not read this field; ``challenge_request`` decides it.
     unlock_supported: bool
     source: str
     # "battery" = the 55 30 answer carries the challenge (verified models);

@@ -354,6 +354,7 @@ optional access log.
   reason for slow unlocks (see [Troubleshooting](#-troubleshooting)).
 - Every cloud login ends other sessions of the account (for example the WeLock app).
 - Offline unlocking was verified on a single lock (one firmware) and only works for challenge values the integration has learned.
+- TOUCAEBL51 locks read challenge and battery with the app's second status request (`55 44`) after the battery answer. That reply layout comes from the app analysis and is not confirmed on hardware yet, so unlocking one of these locks may still fail.
 
 ## 🗑️ Removal
 

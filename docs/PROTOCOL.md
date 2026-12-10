@@ -26,8 +26,8 @@ An unlock takes these steps over one Bluetooth connection:
 2. It writes a 15-byte **status request** (`55 30` followed by zeros). The lock
    answers with four bytes: `55 30`, a one-byte **challenge value** (called
    `randomFactor`), and the **battery level**.
-3. It obtains the matching 15-byte **unlock command** (it starts with `U1`) and
-   writes it once to the lock. See below for where the command comes from.
+3. It obtains the matching **unlock command** (15 bytes starting with `U1` on the verified
+   models, see below) and writes it once to the lock. See below for where the command comes from.
 4. The lock usually answers with a notification, which counts as a confirmation.
    A missing answer is not an error in itself (the command may still have worked).
 5. The connection is closed.
@@ -36,19 +36,26 @@ The status request alone does **not** unlock; it is also used to read the batter
 
 Some locks answer the status request with 19 bytes that also start with `55 30`
 (seen on toucaebl51, see [issue #34](https://github.com/Ebenhoeh80/welock-bluetooth/issues/34)).
-The layout of that answer is not decoded yet. The integration accepts it as proof that the lock
-responds, so the setup can complete, but it reads neither a battery level nor a challenge value
-from it. Without a challenge value no unlock command can be requested, so the integration does not
-unlock with such a lock until the layout is known.
+Byte 2 of that answer carries the battery level, but it holds no challenge value. For these locks
+the integration does what the WeLock app does: after the battery answer it writes a second,
+30-byte **status/challenge request** (`55 44` followed by zeros) and reads the challenge value,
+the battery level and the whole answer frame from the reply. For reply types `0x11` to `0x14` the
+challenge is at byte 6, the battery at byte 8, and the frame is sent to the cloud as
+`randomFactorData`. This layout comes from the analysis of app version 4.5.8 and is not confirmed
+on hardware yet, so an unlock may still fail; the battery sensor keeps using byte 2 of the
+`55 30` answer. The local command table is hidden for these locks because the challenge layout is
+not proven to fit the 256-command assumption.
 
 ## Where the unlock command comes from
 
 - **Cloud (default):** the integration logs in to your WeLock account and asks the
   cloud's unlock endpoint (`/Command/UnLock`) for a command, passing the device
-  number, the device name, the challenge value and the battery level. A cloud login
-  ends other sessions of the same account, so the WeLock app is logged out.
-- **Local command table (optional, learned, verified on a single lock):** the command depends only on
-  the one-byte challenge value, so there are at most 256 different commands. With
+  number, the device name, the challenge value and the battery level (and, on the
+  app path, the whole status frame as `randomFactorData`). A cloud login ends other
+  sessions of the same account, so the WeLock app is logged out.
+- **Local command table (optional, learned, verified on a single lock):** on the verified models
+  the command depends only on the one-byte challenge value, so there are at most 256 different
+  commands. With
   the *Offline unlock* switch on, commands returned by the cloud are stored and a
   stored command for the current challenge value is used without a cloud request;
   a table can also be imported explicitly. With the switch off, nothing is learned
