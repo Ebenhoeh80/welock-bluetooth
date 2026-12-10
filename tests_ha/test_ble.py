@@ -11,13 +11,17 @@ from bleak.exc import BleakError
 from homeassistant.core import HomeAssistant
 
 from custom_components.welock_ble import ble
-from custom_components.welock_ble.protocol import BATTERY_REQUEST, WRITE_UUID
+from custom_components.welock_ble.protocol import BATTERY_REQUEST, STATUS_REQUEST, WRITE_UUID
 
 from .conftest import ADDRESS
 
 COMMAND = b"U1ABCDEFGHIJKLM"
 STATUS = bytes((0x55, 0x30, 7, 80))
 UNDECODED_STATUS = bytes.fromhex("55306484A60B6C5248B215E51427892A12DBAC")  # issue #34
+# Challenge answer of the app protocol: type 0x11 at byte 2, challenge at byte 6,
+# battery at byte 8 (layout from app 4.5.8, not verified against this lock yet).
+APP_STATUS = bytes((0x55, 0x00, 0x11, 0, 1, 2, 42, 5, 90)) + bytes(10)
+APP_COMMAND = bytes.fromhex("0201061AFF4C000215")
 
 
 class FakeClient:
@@ -72,6 +76,30 @@ class FakeClient:
         self.disconnected = True
 
 
+class AppClient(FakeClient):
+    """Plays a lock that follows the app protocol: battery first, then the 55 44 status."""
+
+    def __init__(
+        self,
+        *,
+        status: bytes = APP_STATUS,
+        battery_answer: bytes = UNDECODED_STATUS,
+        **kwargs,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.app_status = status
+        self.battery_answer = battery_answer
+
+    async def write_gatt_char(self, uuid: str, data: bytes, response: bool = False) -> None:
+        self.written.append(bytes(data))
+        if data == BATTERY_REQUEST:
+            self.callback(None, bytearray(self.battery_answer))
+        elif data == STATUS_REQUEST:
+            self.callback(None, bytearray(self.app_status))
+        elif self.confirm:
+            self.callback(None, bytearray(b"\x99\x99"))
+
+
 def _patches(client: FakeClient | Exception, device: object | None = MagicMock()):
     info = SimpleNamespace(time=0.0, rssi=-65, source="proxy-source-1")
     connect = (
@@ -123,6 +151,61 @@ async def test_an_undecoded_status_answer_passes_the_check_without_values(
     assert (state.random_factor, state.battery) == (None, None)
     assert client.written == [BATTERY_REQUEST]
     assert client.disconnected
+
+
+async def test_the_app_path_asks_55_44_and_takes_the_challenge_from_its_answer(
+    hass: HomeAssistant,
+) -> None:
+    client = AppClient()
+    report = ble.ExchangeReport()
+    state = await _run(hass, client, status_request="app", report=report)
+    assert client.written == [BATTERY_REQUEST, STATUS_REQUEST]
+    assert (state.random_factor, state.battery) == (42, 90)
+    assert state.random_factor_data == APP_STATUS.hex()
+    # The verified 55 30 frame is kept for the battery sensor.
+    assert state.status_frame == UNDECODED_STATUS
+    assert report.status_ms is not None and client.disconnected
+
+
+async def test_the_app_path_waits_for_the_battery_answer_before_the_status_request(
+    hass: HomeAssistant,
+) -> None:
+    """The app reads the battery first; 55 44 is written only after that answer."""
+    client = AppClient()
+    state = await _run(hass, client, status_request="app")
+    assert client.written == [BATTERY_REQUEST, STATUS_REQUEST]
+    assert (state.random_factor, state.battery) == (42, 90)
+
+
+async def test_the_app_path_does_not_take_a_battery_frame_as_the_challenge(
+    hass: HomeAssistant,
+) -> None:
+    # A 55 30 frame (even a 19-byte one) is no app status answer; the exchange must fail
+    # instead of building an unlock command from bytes of the wrong layout.
+    client = AppClient(status=UNDECODED_STATUS)
+    with pytest.raises(ble.WeLockBleError):
+        await _run(hass, client, status_request="app")
+
+
+async def test_the_app_path_writes_a_raw_cloud_command(hass: HomeAssistant) -> None:
+    client = AppClient()
+    report = ble.ExchangeReport()
+
+    async def provider(state):
+        assert state.random_factor_data == APP_STATUS.hex()
+        return APP_COMMAND
+
+    await _run(hass, client, command_provider=provider, status_request="app", report=report)
+    assert client.written == [BATTERY_REQUEST, STATUS_REQUEST, APP_COMMAND]
+    assert report.command_written and report.confirmed
+
+
+async def test_the_app_path_rejects_an_unexpectedly_long_command(hass: HomeAssistant) -> None:
+    async def provider(state):
+        return b"x" * 41  # more than the app ever writes per command
+
+    with pytest.raises(ble.WeLockBleError):
+        await _run(hass, AppClient(), command_provider=provider, status_request="app")
 
 
 async def test_an_unlock_writes_the_command_and_notes_the_confirmation(hass: HomeAssistant) -> None:

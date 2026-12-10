@@ -26,8 +26,9 @@ Eine Entsperrung läuft über eine Bluetooth-Verbindung in diesen Schritten ab:
 2. Es schreibt eine 15-Byte-**Statusanfrage** (`55 30`, gefolgt von Nullen). Das Schloss antwortet
    mit vier Bytes: `55 30`, einem ein Byte langen **Challenge-Wert** (genannt `randomFactor`) und
    dem **Batteriestand**.
-3. Es besorgt den passenden 15-Byte-**Entsperrbefehl** (er beginnt mit `U1`) und schreibt ihn
-   einmal an das Schloss. Woher der Befehl stammt, steht unten.
+3. Es besorgt den passenden **Entsperrbefehl** (bei den verifizierten Modellen 15 Byte, beginnend
+   mit `U1`; siehe unten) und schreibt ihn einmal an das Schloss. Woher der Befehl stammt, steht
+   unten.
 4. Das Schloss antwortet normalerweise mit einer Benachrichtigung, die als Bestätigung gilt. Eine
    fehlende Antwort ist an sich kein Fehler (der Befehl kann trotzdem gewirkt haben).
 5. Die Verbindung wird geschlossen.
@@ -36,23 +37,28 @@ Die Statusanfrage allein **entsperrt nicht**; sie dient auch zum Auslesen der Ba
 
 Manche Schlösser antworten auf die Statusanfrage mit 19 Bytes, die ebenfalls mit `55 30`
 beginnen (beobachtet bei toucaebl51, siehe [Issue #34](https://github.com/Ebenhoeh80/welock-bluetooth/issues/34)).
-Das Format dieser Antwort ist noch nicht entschlüsselt. Die Integration akzeptiert sie als Beleg,
-dass das Schloss antwortet, damit die Einrichtung abgeschlossen werden kann. Sie liest daraus aber
-weder einen Batteriestand noch einen Challenge-Wert. Ohne Challenge-Wert lässt sich kein
-Entsperrbefehl anfordern; bei solchen Schlössern entsperrt die Integration daher nicht, bis das
-Format bekannt ist.
+Byte 2 dieser Antwort enthält den Batteriestand, aber keinen Challenge-Wert. Bei solchen Schlössern
+macht die Integration, was die WeLock-App macht: Nach der Akkantwort schreibt sie eine zweite,
+30 Byte lange **Status-/Challenge-Anfrage** (`55 44`, gefolgt von Nullen) und liest Challenge-Wert,
+Batteriestand und den gesamten Antwortrahmen aus der Antwort. Bei den Antworttypen `0x11` bis `0x14`
+steht die Challenge an Byte 6, der Akkustand an Byte 8, und der Rahmen geht als `randomFactorData`
+an die Cloud. Dieses Format stammt aus der Analyse der App-Version 4.5.8 und ist am Gerät noch
+nicht bestätigt; ein Entsperren kann daher fehlschlagen. Der Akkusensor nutzt weiterhin Byte 2 der
+`55 30`-Antwort. Die lokale Befehlstabelle ist für diese Schlösser ausgeblendet, weil nicht belegt
+ist, dass das Challenge-Format zur Annahme von 256 Befehlen passt.
 
 ## Woher der Entsperrbefehl stammt
 
 - **Cloud (Standard):** die Integration meldet sich bei Ihrem WeLock-Konto an und fragt den
   Entsperr-Endpunkt der Cloud (`/Command/UnLock`) nach einem Befehl, wobei sie Gerätenummer,
-  Gerätename, Challenge-Wert und Batteriestand übermittelt. Eine Cloud-Anmeldung beendet andere
+  Gerätename, Challenge-Wert und Batteriestand (auf dem App-Pfad zusätzlich den gesamten
+  Statusrahmen als `randomFactorData`) übermittelt. Eine Cloud-Anmeldung beendet andere
   Sitzungen desselben Kontos, daher wird die WeLock-App abgemeldet.
-- **Lokale Befehlstabelle (optional, gelernt, an einem einzelnen Schloss verifiziert):** der
-  Befehl hängt nur vom ein Byte langen Challenge-Wert ab, es gibt also höchstens 256 verschiedene
-  Befehle. Mit aktiviertem Schalter *Offline unlock* werden von der Cloud zurückgegebene Befehle
-  gespeichert, und ein gespeicherter Befehl für den aktuellen Challenge-Wert wird ohne
-  Cloud-Anfrage verwendet; eine Tabelle kann auch ausdrücklich importiert werden. Bei
+- **Lokale Befehlstabelle (optional, gelernt, an einem einzelnen Schloss verifiziert):** bei den
+  verifizierten Modellen hängt der Befehl nur vom ein Byte langen Challenge-Wert ab, es gibt also
+  höchstens 256 verschiedene Befehle. Mit aktiviertem Schalter *Offline unlock* werden von der Cloud
+  zurückgegebene Befehle gespeichert, und ein gespeicherter Befehl für den aktuellen Challenge-Wert
+  wird ohne Cloud-Anfrage verwendet; eine Tabelle kann auch ausdrücklich importiert werden. Bei
   ausgeschaltetem Schalter wird nichts gelernt oder gespeichert. Schlägt das Schreiben eines
   gespeicherten Befehls fehl, wird er aus der Tabelle entfernt und der nächste Versuch fragt
   erneut die Cloud.

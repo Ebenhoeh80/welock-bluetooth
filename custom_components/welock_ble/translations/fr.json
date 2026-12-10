@@ -183,6 +183,9 @@
     },
     "import_wrong_lock": {
       "message": "La table de commandes appartient à une autre serrure ; aucune entrée WeLock chargée n'a ce numéro d'appareil."
+    },
+    "import_not_supported": {
+      "message": "Ce modèle de serrure demande toujours la commande de déverrouillage au cloud ; une table locale ne serait jamais utilisée, donc rien n'a été importé."
     }
   },
   "issues": {

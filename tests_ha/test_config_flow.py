@@ -24,6 +24,7 @@ from custom_components.welock_ble.const import (
     CONF_ADDRESS,
     CONF_BLE_NAME,
     CONF_DEVICE_NUMBER,
+    CONF_MODEL,
     CONF_PASSWORD,
     CONF_USERNAME,
     DOMAIN,
@@ -246,6 +247,21 @@ async def test_reauthentication_reports_what_went_wrong(
             result["flow_id"], {CONF_PASSWORD: "pw"}
         )
     assert result["type"] is FlowResultType.FORM and result["errors"] == {"base": key}
+
+
+async def test_the_offline_unlock_option_is_hidden_for_an_app_path_model(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """TOUCAEBL51 always asks the cloud, so a cache option would be misleading."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry, data={**config_entry.data, CONF_MODEL: "TOUCAEBL51"}
+    )
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    keys = {getattr(marker, "schema", marker) for marker in result["data_schema"].schema}
+    assert "local_unlock" not in keys
+    assert "auto_relock_delay" in keys
 
 
 async def test_the_options_can_be_changed(

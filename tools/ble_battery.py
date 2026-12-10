@@ -22,9 +22,12 @@ try:
         BATTERY_REQUEST,
         NOTIFY_UUID,
         SERVICE_UUID,
+        STATUS_REQUEST,
         WRITE_UUID,
         BatteryResponse,
+        is_status_response,
         parse_battery_response,
+        parse_status_response,
     )
 except ImportError:
     from tools.dependency_check import check_bleak_installed
@@ -32,9 +35,12 @@ except ImportError:
         BATTERY_REQUEST,
         NOTIFY_UUID,
         SERVICE_UUID,
+        STATUS_REQUEST,
         WRITE_UUID,
         BatteryResponse,
+        is_status_response,
         parse_battery_response,
+        parse_status_response,
     )
 
 
@@ -174,6 +180,127 @@ async def read_lock_battery(address: str, timeout: float = 15.0, as_json: bool =
         return 0
 
 
+async def read_lock_status(address: str, timeout: float = 15.0, as_json: bool = False) -> int:
+    """Sendet beide Status-Anfragen und gibt alle Antwortrahmen aus (nur lesend).
+
+    Reihenfolge wie in der App: zuerst ``55 30`` (Akkustand), dann ``55 44``
+    (Status/Challenge). Es wird nichts an das Schloss geschrieben außer diesen
+    beiden Anfragen; kein Cloud-Aufruf, kein Entriegeln.
+    """
+    if BleakScanner is None or BleakClient is None:
+        _, msg = check_bleak_installed()
+        print(f"Fehler: {msg}", file=sys.stderr)
+        return 1
+
+    if not as_json:
+        print(f"Suche nach WeLock-Schloss [{address}]...")
+
+    device = await BleakScanner.find_device_by_address(address, timeout=timeout)
+    if device is None:
+        if as_json:
+            print(json.dumps({"error": "device_not_found", "address": address}))
+        else:
+            print(f"Fehler: Gerät mit Adresse [{address}] nicht gefunden.", file=sys.stderr)
+        return 1
+
+    frames: list[bytes] = []
+    status_seen = asyncio.Event()
+
+    async with BleakClient(device, timeout=timeout) as client:
+        service = client.services.get_service(SERVICE_UUID)
+        if service is None:
+            msg = f"Der WeLock Nordic UART Service ({SERVICE_UUID}) fehlt auf diesem Gerät."
+            if as_json:
+                print(json.dumps({"error": "missing_service", "message": msg}))
+            else:
+                print(f"Fehler: {msg}", file=sys.stderr)
+            return 1
+
+        chars = {c.uuid.lower(): c for c in service.characteristics}
+        if WRITE_UUID not in chars or NOTIFY_UUID not in chars:
+            msg = "Erforderliche Schreib- (TX) oder Benachrichtigungs- (RX) Characteristic fehlt."
+            if as_json:
+                print(json.dumps({"error": "missing_characteristics", "message": msg}))
+            else:
+                print(f"Fehler: {msg}", file=sys.stderr)
+            return 1
+
+        def notification_handler(_sender: object, data: bytearray) -> None:
+            raw = bytes(data)
+            frames.append(raw)
+            if is_status_response(raw):
+                status_seen.set()
+
+        await client.start_notify(chars[NOTIFY_UUID], notification_handler)
+        if not as_json:
+            print("Sende 55 30 (Akkustand) ...")
+        await client.write_gatt_char(chars[WRITE_UUID], BATTERY_REQUEST, response=False)
+        await asyncio.sleep(0.4)
+        if not as_json:
+            print("Sende 55 44 (Status/Challenge) ...")
+        await client.write_gatt_char(chars[WRITE_UUID], STATUS_REQUEST, response=False)
+        try:
+            await asyncio.wait_for(status_seen.wait(), timeout=min(timeout, 6.0))
+        except asyncio.TimeoutError:
+            pass  # Alle empfangenen Rahmen werden trotzdem ausgegeben.
+        await asyncio.sleep(0.3)
+        await client.stop_notify(chars[NOTIFY_UUID])
+
+    if not frames:
+        if as_json:
+            print(json.dumps({"error": "no_answer", "address": address}))
+        else:
+            print("Fehler: Das Schloss hat nicht geantwortet.", file=sys.stderr)
+        return 1
+
+    decoded: list[dict[str, object]] = []
+    for raw in frames:
+        entry: dict[str, object] = {"hex": raw.hex(), "length": len(raw)}
+        if len(raw) >= 2 and raw[:2] == b"\x55\x30":
+            entry["kind"] = "battery_answer"
+            try:
+                parsed = parse_battery_response(raw)
+                entry["random_factor"] = parsed.random_factor
+                entry["battery"] = parsed.battery
+            except ValueError as exc:
+                entry["decode_error"] = str(exc)
+        elif is_status_response(raw):
+            entry["kind"] = "app_status_answer"
+            try:
+                parsed = parse_status_response(raw)
+                entry["random_factor"] = parsed.random_factor
+                entry["battery"] = parsed.battery
+                entry["random_factor_data"] = parsed.random_factor_data
+            except ValueError as exc:
+                entry["decode_error"] = str(exc)
+        else:
+            entry["kind"] = "other"
+        decoded.append(entry)
+
+    if as_json:
+        print(json.dumps({"address": address, "frames": decoded}, indent=2))
+        return 0
+
+    print("\n" + "=" * 60)
+    print(f"  Empfangene Rahmen von [{address}] (nur lesend)")
+    print("=" * 60)
+    for index, entry in enumerate(decoded, 1):
+        print(f"  [{index}] {entry['kind']}  ({entry['length']} Byte)")
+        print(f"      {entry['hex']}")
+        if entry.get("random_factor") is not None:
+            print(
+                f"      Challenge: {entry['random_factor']} (0x{int(entry['random_factor']):02X})"
+            )
+        if entry.get("battery") is not None:
+            print(f"      Akkustand: {entry['battery']}%")
+        if entry.get("decode_error"):
+            print(f"      Hinweis: {entry['decode_error']}")
+    print("=" * 60)
+    print("  Diese Bytes sind die Antwort des Schlosses, kein Schlüssel.")
+    print("  Zum Melden genügt ein Rahmen samt Modellname; keine Zugangsdaten mitsenden.")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Liest den Akkustand und Challenge-Faktor eines WeLock-Schlosses per BLE aus."
@@ -203,6 +330,14 @@ def main() -> int:
         action="store_true",
         help="Ausgabe als JSON-Objekt.",
     )
+    parser.add_argument(
+        "--status",
+        action="store_true",
+        help=(
+            "Nur lesend: sendet 55 30 und 55 44 und gibt alle Antwortrahmen aus "
+            "(für Modelle, deren 55 30-Format nicht entschlüsselt ist, z. B. TOUCAEBL51)."
+        ),
+    )
 
     args = parser.parse_args()
     target_address = args.address or args.positional_address
@@ -221,6 +356,14 @@ def main() -> int:
         parser.error("--timeout muss eine positive Zahl sein.")
 
     try:
+        if args.status:
+            return asyncio.run(
+                read_lock_status(
+                    address=target_address.strip(),
+                    timeout=args.timeout,
+                    as_json=args.json,
+                )
+            )
         return asyncio.run(
             read_lock_battery(
                 address=target_address.strip(),

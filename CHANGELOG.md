@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0-rc.1] - 2026-12-10
+
+Pre-release. Unlocking TOUCAEBL51 is an **experiment**: the reply layout is not confirmed on
+hardware, so an unlock may fail, and the cloud login ends the WeLock app session as usual.
+Other models are unchanged.
+
+### Added
+- Experimental unlock for TOUCAEBL51 with the app's two-step exchange: the `55 30` battery answer
+  is read first, then the lock is asked with `55 44`, and challenge, battery and frame hex from that
+  reply go to the cloud command (`randomFactorData`). The frame layout comes from the analysis of
+  app version 4.5.8 (reply types `0x11`-`0x14`, challenge at byte 6, battery at byte 8) and is not
+  confirmed on hardware yet. The battery sensor keeps using the verified `55 30` frame.
+- The local command table is not used for this model: it is hidden in the options and refused on
+  import, because the model always asks the cloud.
+
+### Changed
+- `tools/ble_battery.py --status` is read-only: it sends `55 30` and `55 44` and prints every
+  answer frame with the decoded fields. `tools/welock_command_probe.py --app-status` reads the
+  challenge through the app status request; it still writes no command in probe mode.
+
 ## [3.1.0] - 2026-12-09
 
 ### Added

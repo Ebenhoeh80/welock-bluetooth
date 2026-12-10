@@ -25,6 +25,7 @@ def main() -> int:
     try:
         return run_interactive(
             send_unlock=True,
+            app_status=args.app_status,
             address=target_address,
             account=args.account,
             number=args.number,

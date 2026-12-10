@@ -199,6 +199,9 @@
     },
     "import_wrong_lock": {
       "message": "Die Befehlstabelle gehört zu einem anderen Schloss; kein geladener WeLock-Eintrag hat diese Gerätenummer."
+    },
+    "import_not_supported": {
+      "message": "Dieses Schlossmodell fragt den Entsperrbefehl immer bei der Cloud an; eine lokale Befehlstabelle würde nie verwendet, daher wurde nichts importiert."
     }
   },
   "issues": {

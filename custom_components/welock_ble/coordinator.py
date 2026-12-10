@@ -24,7 +24,13 @@ from .api import (
     WeLockApiClient,
     WeLockApiError,
 )
-from .ble import ExchangeReport, LockNotInRange, WeLockBleError, async_exchange
+from .ble import (
+    ChallengeRequest,
+    ExchangeReport,
+    LockNotInRange,
+    WeLockBleError,
+    async_exchange,
+)
 from .cache import CommandCache
 from .const import (
     CONF_ADDRESS,
@@ -177,6 +183,24 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.battery: int | None = None
         # Access log, filled on demand by the fetch_access_log service (never polled).
         self.access_records: list[WeLockAccessRecord] = []
+
+    @property
+    def _status_request(self) -> ChallengeRequest:
+        """Which challenge request the model needs, or None for the verified path."""
+        if self._model is not None and self._model.challenge_request == "status":
+            return "app"
+        return None
+
+    @property
+    def offline_unlock_supported(self) -> bool:
+        """Whether the local command cache may be used for this model.
+
+        The 256-command cache is only proven for the one-byte challenge of the
+        ``55 30`` answer. Models that need the app's separate ``55 44`` status
+        request (challenge layout from the app, not verified on hardware) always
+        ask the cloud and must not import or show a table that would never be used.
+        """
+        return self._status_request is None
 
     @property
     def local_unlock(self) -> bool:
@@ -345,6 +369,18 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._ble_lock.locked():
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="lock_busy")
 
+    async def _cloud_command(self, state: BatteryResponse) -> bytes:
+        random_factor, battery = state.random_factor, state.battery
+        if random_factor is None or battery is None:
+            raise WeLockBleError(UNDECODED_STATUS_MESSAGE)
+        return await self.api.async_request_unlock_command(
+            self.device_number,
+            self.ble_name,
+            random_factor,
+            battery,
+            random_factor_data=state.random_factor_data,
+        )
+
     async def async_unlock(self) -> None:
         """Challenge -> cloud command -> BLE write. Raises HomeAssistantError."""
         self._ensure_unlock_possible()
@@ -353,19 +389,20 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         report = ExchangeReport()
         path = PATH_NONE
         random_factor: int | None = None
+        status_request = self._status_request
 
         async def _cloud(state: BatteryResponse) -> bytes:
             nonlocal path
             path = PATH_CLOUD  # recorded even if the cloud request itself fails
-            if state.random_factor is None or state.battery is None:
-                raise WeLockBleError(UNDECODED_STATUS_MESSAGE)
-            return await self.api.async_request_unlock_command(
-                self.device_number, self.ble_name, state.random_factor, state.battery
-            )
+            return await self._cloud_command(state)
 
         async def _command(state: BatteryResponse) -> bytes:
             nonlocal path, random_factor
             random_factor = state.random_factor
+            # The app-protocol challenge is not proven to be a pure 0..255 randomFactor,
+            # so the local cache is only used on the verified battery-challenge path.
+            if status_request == "app":
+                return await _cloud(state)
             path, command = await choose_unlock_command(
                 local_unlock=self._local_unlock,
                 cache=self.cache,
@@ -389,7 +426,12 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self._ble_lock.acquire()
         try:
             state = await async_exchange(
-                self.hass, self.address, _command, report=report, teardown_runner=_hand_off
+                self.hass,
+                self.address,
+                _command,
+                report=report,
+                teardown_runner=_hand_off,
+                status_request=status_request,
             )
         except Exception as err:  # noqa: BLE001 - recorded, then re-raised below
             error = err
@@ -416,7 +458,7 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         await self._async_record_successful_unlock(state, outcome)
         recorded.set()
-        self.async_set_updated_data({**(self.data or {}), "battery": state.battery})
+        self.async_set_updated_data({**(self.data or {}), "battery": self.battery})
 
     async def _async_record_failed_unlock(self, error: Exception, outcome: _UnlockOutcome) -> None:
         """Record a failed attempt; a stored command that failed while being written is dropped."""
@@ -451,7 +493,10 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     ) -> None:
         """Record a completed unlock and take over the battery level the lock reported."""
         self._last_unlock = time.monotonic()
-        self.battery = state.battery
+        # Prefer the battery from the model's verified status frame (TOUCAEBL51: byte 2
+        # of the 55 30 answer). Only fall back to the decoded answer value otherwise.
+        frame_battery = battery_from_status(self._model, state.status_frame)
+        self.battery = frame_battery if frame_battery is not None else state.battery
         self.issues.update_battery(self.battery)
         await self._async_record_unlock(
             UnlockAttempt(

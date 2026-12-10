@@ -1,8 +1,9 @@
 """Known WeLock lock models and the layout of their status answer.
 
 Only parsing rules live here. Nothing in this module talks to a lock or sends a command.
-The integration does not use these rules in the connection flow yet; they describe what is known
-per cloud model, with the source of each statement.
+The coordinator uses ``challenge_request`` to decide whether the challenge comes from the
+battery answer itself or from the separate status request of the app protocol; the rest of
+these rules describe what is known per cloud model, with the source of each statement.
 """
 
 from __future__ import annotations
@@ -22,8 +23,13 @@ class LockModel:
     challenge: Literal["u8", "u16le"] | None
     challenge_index: int | None
     battery_index: int | None
+    # Informational only (README, issues): True means an unlock was verified on hardware.
+    # The unlock path itself does not read this field; ``challenge_request`` decides it.
     unlock_supported: bool
     source: str
+    # "battery" = the 55 30 answer carries the challenge (verified models);
+    # "status" = ask with the app's status request (55 44) after the battery answer.
+    challenge_request: Literal["battery", "status"] = "battery"
 
 
 MODELS: dict[str, LockModel] = {
@@ -43,7 +49,14 @@ MODELS: dict[str, LockModel] = {
         challenge_index=None,
         battery_index=2,
         unlock_supported=False,
-        source="issue #34: byte 2 matches the cloud battery (60 % and 86 % measured); rest not decoded",
+        source=(
+            "issue #34: byte 2 matches the cloud battery (60 % and 86 % measured); rest not "
+            "decoded. App 4.5.8 asks for status/challenge with 55 44 (30 bytes); for response "
+            "types 0x11-0x14 it reads challenge at byte 6 and battery at byte 8 and passes the "
+            "frame hex as randomFactorData to Command/UnLock. Implemented as unverified app-path "
+            "(no hardware confirmation, no cache)."
+        ),
+        challenge_request="status",
     ),
     "TOUCHEBL63": LockModel(
         cloud_model="TOUCHEBL63",

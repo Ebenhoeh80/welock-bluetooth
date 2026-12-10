@@ -183,6 +183,9 @@
     },
     "import_wrong_lock": {
       "message": "La tabla de comandos pertenece a otra cerradura; ninguna entrada WeLock cargada tiene este número de dispositivo."
+    },
+    "import_not_supported": {
+      "message": "Este modelo de cerradura siempre pide el comando de desbloqueo a la nube; una tabla local de comandos nunca se usaría, así que no se importó nada."
     }
   },
   "issues": {

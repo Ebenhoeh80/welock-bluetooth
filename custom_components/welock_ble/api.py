@@ -390,7 +390,12 @@ class WeLockApiClient:
         return parse_access_records(data)
 
     async def async_request_unlock_command(
-        self, device_number: str, ble_name: str, random_factor: int, battery: int
+        self,
+        device_number: str,
+        ble_name: str,
+        random_factor: int,
+        battery: int,
+        random_factor_data: str | None = None,
     ) -> bytes:
         """Ask the cloud for a one-time unlock command for a fresh BLE challenge."""
         if not device_number.strip() or not ble_name.strip():
@@ -398,15 +403,15 @@ class WeLockApiClient:
         if not 0 <= random_factor <= 255 or not 0 <= battery <= 255:
             raise LockUnavailable("BLE challenge values are out of range")
         try:
-            data = await self._authorized(
-                ENDPOINT_UNLOCK,
-                {
-                    "deviceNumber": device_number,
-                    "deviceName": ble_name,
-                    "randomFactor": str(random_factor),
-                    "battery": str(battery),
-                },
-            )
+            form = {
+                "deviceNumber": device_number,
+                "deviceName": ble_name,
+                "randomFactor": str(random_factor),
+                "battery": str(battery),
+            }
+            if random_factor_data:
+                form["randomFactorData"] = random_factor_data
+            data = await self._authorized(ENDPOINT_UNLOCK, form)
         except InvalidAuth:
             raise
         except CannotConnect:
