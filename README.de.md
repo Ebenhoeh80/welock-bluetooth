@@ -363,7 +363,7 @@ WeLock-Cloud wird nur zum Entsperren, bei der Einrichtung und für das optionale
   schwaches Signal ist der übliche Grund für langsames Entsperren (siehe [Fehlerbehebung](#-fehlerbehebung)).
 - Jede Cloud-Anmeldung beendet andere Sitzungen des Kontos (zum Beispiel die WeLock-App).
 - Offline-Entsperren wurde an einem einzelnen Schloss (eine Firmware) geprüft und funktioniert nur für Challenge-Werte, die die Integration gelernt hat.
-- TOUCAEBL51-Schlösser lesen Challenge und Akkustand mit der zweiten Statusanfrage der App (`55 44`) nach der Akkantwort. Dieses Antwortlayout stammt aus der App-Analyse und ist am Gerät noch nicht bestätigt; ein Entsperren kann daher fehlschlagen.
+- TOUCAEBL51: Das aus der App abgeleitete Challenge-Layout der `55 44`-Antwort ist nicht bestätigt. In drei rein lesenden Durchläufen am 10. Dezember erhielt der Besitzer 5-Byte-Antworten vom Typ `0x00`, die nicht zum Parser passen (Typen `0x11`–`0x14`, mindestens 9 Byte). Die Integration ignoriert sie und läuft vor Cloud-Aufruf oder Schreiben eines Entsperrbefehls in einen Timeout. Bis das Antwortformat geklärt ist, keinen Unlock versuchen.
 
 ## 🗑️ Entfernen
 

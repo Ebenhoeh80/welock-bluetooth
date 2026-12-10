@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The 30-byte `55 44` app status request now uses a GATT write with response, matching the owner's successful read-only transmission. This is only a transport-level acknowledgement.
+
+### Fixed
+- Regression tests cover the owner's three read-only 5-byte `55 44` replies (`type 0x00`). They do not match the app-derived challenge parser; they are ignored, and the exchange times out before any cloud request or unlock command. Their fields remain unknown.
+
 ## [3.2.0-rc.1] - 2026-12-10
 
 Pre-release. Unlocking TOUCAEBL51 is an **experiment**: the reply layout is not confirmed on

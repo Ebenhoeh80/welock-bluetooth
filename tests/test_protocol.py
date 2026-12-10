@@ -107,6 +107,18 @@ class TestWeLockProtocol(unittest.TestCase):
         self.assertTrue(is_battery_response(touca))
         self.assertFalse(is_status_response(touca))
 
+    def test_owner_reported_shape_is_not_a_known_app_status_frame(self) -> None:
+        """The owner's 5-byte 55 44 / type-0x00 frames are deliberately not decoded."""
+        for raw in (
+            bytes.fromhex("554400a15e"),
+            bytes.fromhex("5544007f5e"),
+            bytes.fromhex("554400335e"),
+        ):
+            with self.subTest(raw=raw.hex()):
+                self.assertFalse(is_status_response(raw))
+                with self.assertRaises(ValueError):
+                    parse_status_response(raw)
+
     def test_parse_status_response_keeps_full_frame_hex(self) -> None:
         raw = bytes(range(20))
         raw = bytes((0x55, 0x99, 0x12)) + raw[3:6] + bytes((0x01, 0x02, 64))

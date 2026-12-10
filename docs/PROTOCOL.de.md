@@ -37,15 +37,21 @@ Die Statusanfrage allein **entsperrt nicht**; sie dient auch zum Auslesen der Ba
 
 Manche Schlösser antworten auf die Statusanfrage mit 19 Bytes, die ebenfalls mit `55 30`
 beginnen (beobachtet bei toucaebl51, siehe [Issue #34](https://github.com/Ebenhoeh80/welock-bluetooth/issues/34)).
-Byte 2 dieser Antwort enthält den Batteriestand, aber keinen Challenge-Wert. Bei solchen Schlössern
-macht die Integration, was die WeLock-App macht: Nach der Akkantwort schreibt sie eine zweite,
-30 Byte lange **Status-/Challenge-Anfrage** (`55 44`, gefolgt von Nullen) und liest Challenge-Wert,
-Batteriestand und den gesamten Antwortrahmen aus der Antwort. Bei den Antworttypen `0x11` bis `0x14`
-steht die Challenge an Byte 6, der Akkustand an Byte 8, und der Rahmen geht als `randomFactorData`
-an die Cloud. Dieses Format stammt aus der Analyse der App-Version 4.5.8 und ist am Gerät noch
-nicht bestätigt; ein Entsperren kann daher fehlschlagen. Der Akkusensor nutzt weiterhin Byte 2 der
-`55 30`-Antwort. Die lokale Befehlstabelle ist für diese Schlösser ausgeblendet, weil nicht belegt
-ist, dass das Challenge-Format zur Annahme von 256 Befehlen passt.
+Byte 2 dieser Antwort enthält den Batteriestand, aber keinen Challenge-Wert. Die Integration sendet
+anschließend die aus der App abgeleitete 30 Byte lange **Status-/Challenge-Anfrage** (`55 44`, gefolgt
+von Nullen). Laut APK-Analyse enthalten Antworten der Typen `0x11` bis `0x14` die Challenge an Byte 6,
+den Akkustand an Byte 8; der gesamte Rahmen geht als `randomFactorData` an die Cloud. Dieses Layout
+ist für dieses Schloss nicht bestätigt.
+
+**Hardwarebeobachtung (Besitzer, 10.12.2026):** Drei rein lesende Durchläufe lieferten 5-Byte-
+Benachrichtigungen der Form `55 44 00 <wechselndes Byte> 5E`. Sie gehören nicht zu den aus der App
+abgeleiteten Antworttypen und unterschreiten die Mindestlänge von 9 Byte. Die Integration ignoriert
+sie und läuft vor einem Cloud-Aufruf oder dem Schreiben eines Entsperrbefehls in einen Timeout. Die
+Bedeutung der fünf Bytes ist unbekannt. Ein GATT-Write mit Antwort bestätigt nur den Write auf
+Transportebene; er belegt nicht, dass das Schloss die Anfrage als Challenge-Abfrage verarbeitet hat.
+Bis das Antwortformat geklärt ist, keinen Unlock versuchen. Der Akkusensor nutzt weiterhin Byte 2 der
+`55 30`-Antwort. Die lokale Befehlstabelle bleibt ausgeblendet, weil nicht belegt ist, dass das
+Challenge-Format zur Annahme von 256 Befehlen passt.
 
 ## Woher der Entsperrbefehl stammt
 

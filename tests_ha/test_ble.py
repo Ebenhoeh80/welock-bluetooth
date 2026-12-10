@@ -89,9 +89,11 @@ class AppClient(FakeClient):
         super().__init__(**kwargs)
         self.app_status = status
         self.battery_answer = battery_answer
+        self.write_responses: list[bool] = []
 
     async def write_gatt_char(self, uuid: str, data: bytes, response: bool = False) -> None:
         self.written.append(bytes(data))
+        self.write_responses.append(response)
         if data == BATTERY_REQUEST:
             self.callback(None, bytearray(self.battery_answer))
         elif data == STATUS_REQUEST:
@@ -160,6 +162,7 @@ async def test_the_app_path_asks_55_44_and_takes_the_challenge_from_its_answer(
     report = ble.ExchangeReport()
     state = await _run(hass, client, status_request="app", report=report)
     assert client.written == [BATTERY_REQUEST, STATUS_REQUEST]
+    assert client.write_responses == [False, True]
     assert (state.random_factor, state.battery) == (42, 90)
     assert state.random_factor_data == APP_STATUS.hex()
     # The verified 55 30 frame is kept for the battery sensor.
@@ -174,6 +177,7 @@ async def test_the_app_path_waits_for_the_battery_answer_before_the_status_reque
     client = AppClient()
     state = await _run(hass, client, status_request="app")
     assert client.written == [BATTERY_REQUEST, STATUS_REQUEST]
+    assert client.write_responses == [False, True]
     assert (state.random_factor, state.battery) == (42, 90)
 
 
@@ -187,6 +191,30 @@ async def test_the_app_path_does_not_take_a_battery_frame_as_the_challenge(
         await _run(hass, client, status_request="app")
 
 
+@pytest.mark.parametrize(
+    "short_status",
+    [bytes.fromhex("554400a15e"), bytes.fromhex("5544007f5e"), bytes.fromhex("554400335e")],
+)
+async def test_the_app_path_ignores_short_unknown_status_frames_without_cloud_request(
+    hass: HomeAssistant, short_status: bytes
+) -> None:
+    """A 5-byte type-0x00 notification is not a challenge and must fail closed."""
+    client = AppClient(status=short_status)
+    provider_calls = 0
+
+    async def provider(_state):
+        nonlocal provider_calls
+        provider_calls += 1
+        return APP_COMMAND
+
+    with pytest.raises(ble.WeLockBleError):
+        await _run(hass, client, command_provider=provider, status_request="app")
+
+    assert client.written == [BATTERY_REQUEST, STATUS_REQUEST]
+    assert client.write_responses == [False, True]
+    assert provider_calls == 0
+
+
 async def test_the_app_path_writes_a_raw_cloud_command(hass: HomeAssistant) -> None:
     client = AppClient()
     report = ble.ExchangeReport()
@@ -197,6 +225,7 @@ async def test_the_app_path_writes_a_raw_cloud_command(hass: HomeAssistant) -> N
 
     await _run(hass, client, command_provider=provider, status_request="app", report=report)
     assert client.written == [BATTERY_REQUEST, STATUS_REQUEST, APP_COMMAND]
+    assert client.write_responses == [False, True, False]
     assert report.command_written and report.confirmed
 
 

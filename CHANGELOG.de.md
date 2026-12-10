@@ -9,6 +9,12 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Geändert
+- Die 30 Byte lange App-Statusanfrage `55 44` wird jetzt mit bestätigtem GATT-Write gesendet, passend zur erfolgreichen rein lesenden Übertragung des Besitzers. Das bestätigt nur den Transport.
+
+### Behoben
+- Regressionstests decken die drei rein lesenden 5-Byte-Antworten des Besitzers auf `55 44` (Typ `0x00`) ab. Sie passen nicht zum aus der App abgeleiteten Challenge-Parser und werden ignoriert; der Austausch läuft vor Cloud-Aufruf oder Unlock-Befehl in einen Timeout. Die Feldbedeutungen bleiben unbekannt.
+
 ## [3.2.0-rc.1] - 2026-12-10
 
 Pre-Release. Das Entsperren eines TOUCAEBL51 ist ein **Experiment**: Das Antwortlayout ist am

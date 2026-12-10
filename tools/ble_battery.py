@@ -238,7 +238,8 @@ async def read_lock_status(address: str, timeout: float = 15.0, as_json: bool = 
         await asyncio.sleep(0.4)
         if not as_json:
             print("Sende 55 44 (Status/Challenge) ...")
-        await client.write_gatt_char(chars[WRITE_UUID], STATUS_REQUEST, response=False)
+        # The app status request is 30 bytes; use a write request with ATT acknowledgement.
+        await client.write_gatt_char(chars[WRITE_UUID], STATUS_REQUEST, response=True)
         try:
             await asyncio.wait_for(status_seen.wait(), timeout=min(timeout, 6.0))
         except asyncio.TimeoutError:
