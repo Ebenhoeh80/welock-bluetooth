@@ -9,15 +9,21 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [3.2.0-rc.1] - 2026-12-10
+
+Pre-Release. Das Entsperren eines TOUCAEBL51 ist ein **Experiment**: Das Antwortlayout ist am
+Gerät nicht bestätigt, ein Entsperren kann daher fehlschlagen, und die Cloud-Anmeldung beendet
+wie bisher die WeLock-App-Sitzung. Andere Modelle bleiben unverändert.
+
 ### Hinzugefügt
-- Das Entsperren eines TOUCAEBL51 nutzt jetzt den zweistufigen Austausch der App: erst die
-  `55 30`-Akkantwort lesen, dann mit `55 44` nachfragen und Challenge, Akkustand und Frame-Hex aus
-  dieser Antwort für den Cloud-Befehl verwenden. Die lokale Befehlstabelle ist für dieses Modell
-  ausgeblendet und wird abgelehnt, weil es immer die Cloud fragt. Das Antwortlayout (Typen
-  `0x11`-`0x14`, Challenge an Byte 6, Akku an Byte 8) stammt aus der Analyse der App-Version 4.5.8
-  und ist am Gerät nicht bestätigt: Der Akkusensor nutzt weiter den verifizierten `55 30`-Rahmen,
-  und ein Entsperren kann fehlschlagen, bis ein Besitzer eine echte `55 44`-Antwort in Issue #34
-  meldet.
+- Experimentelles Entsperren für TOUCAEBL51 mit dem zweistufigen Austausch der App: Zuerst wird die
+  `55 30`-Akkantwort gelesen, dann wird das Schloss mit `55 44` nachgefragt, und Challenge, Akkustand
+  und Frame-Hex aus dieser Antwort gehen an den Cloud-Befehl (`randomFactorData`). Das Rahmenlayout
+  stammt aus der Analyse der App-Version 4.5.8 (Antworttypen `0x11`-`0x14`, Challenge an Byte 6,
+  Akku an Byte 8) und ist am Gerät noch nicht bestätigt. Der Akkusensor nutzt weiter den verifizierten
+  `55 30`-Rahmen.
+- Die lokale Befehlstabelle wird für dieses Modell nicht genutzt: Sie ist in den Optionen ausgeblendet
+  und wird beim Import abgelehnt, weil das Modell immer die Cloud fragt.
 
 ### Geändert
 - `tools/ble_battery.py --status` ist rein lesend: Es sendet `55 30` und `55 44` und gibt jeden
