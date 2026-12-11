@@ -9,11 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0-rc.2] - 2026-12-11
+
+Pre-release. TOUCAEBL51 unlocking remains experimental and has **not** been confirmed on hardware.
+The existing app-derived path only accepts status types `0x11`–`0x14` (at least 9 bytes). The owner's
+three observed 5-byte `55 44` replies have type `0x00`; they are ignored and the attempt stops before
+any cloud request or unlock-command write. Their meaning is unknown. Other models are unchanged.
+
 ### Changed
-- The 30-byte `55 44` app status request now uses a GATT write with response, matching the owner's successful read-only transmission. This is only a transport-level acknowledgement.
+- The 30-byte `55 44` app status request uses a GATT write with response, matching the owner's
+  successful read-only transmission. This confirms only ATT transport, not lock-level processing.
+- Clarified in the documentation that the APK's separate `55 44` status operation is not proven to
+  be the TOUCAEBL51 unlock challenge path.
 
 ### Fixed
-- Regression tests cover the owner's three read-only 5-byte `55 44` replies (`type 0x00`). They do not match the app-derived challenge parser; they are ignored, and the exchange times out before any cloud request or unlock command. Their fields remain unknown.
+- Regression tests cover the owner's three read-only 5-byte `55 44` replies (`type 0x00`). They do
+  not match the app-derived parser; they are ignored, and the exchange fails closed before any cloud
+  request or unlock command. Their fields remain unknown.
 
 ## [3.2.0-rc.1] - 2026-12-10
 

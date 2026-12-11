@@ -52,8 +52,9 @@ CommandProvider = Callable[[BatteryResponse], Awaitable[bytes]]
 # Receives the coroutine that closes the connection and runs it in the background.
 TeardownRunner = Callable[[Awaitable[None]], None]
 # ``None`` = keep the verified battery request (55 30) for models with a known challenge.
-# ``"app"`` = ask the app status request (55 44) after the battery answer and read the
-# challenge from its answer (0x11/0x12/0x13). The battery reading itself stays unchanged.
+# ``"app"`` = experimental: also issue the app's separate 55 44 status request after the
+# battery answer, then parse only the known app response types. Its role in _sendOpen and the
+# TOUCAEBL51 response layout are not hardware-verified. The battery reading stays unchanged.
 ChallengeRequest = str | None
 
 
@@ -124,8 +125,8 @@ class _Notifications:
         self.waiting_for_followup = False
         self._status_request = status_request
         self.battery_frame: bytes | None = None
-        # Set as soon as the 55 30 answer arrived; the app path waits for it before
-        # asking the separate 55 44 status, just like the app does.
+        # Set as soon as the 55 30 answer arrived; the experimental path waits for it
+        # before asking the APK's separate 55 44 status operation.
         self.battery_seen = asyncio.Event()
 
     def on_notify(self, _sender: object, data: bytearray) -> None:
@@ -150,8 +151,9 @@ class _Notifications:
             return
         self.battery_frame = parsed.status_frame
         self.battery_seen.set()
-        # The app path waits for the separate 55 44 challenge answer (0x11..0x14);
-        # verified models and read-only battery checks finish on this answer.
+        # The experimental path waits for a separate 55 44 answer matching the
+        # app-derived parser (0x11..0x14); verified models and read-only battery checks
+        # finish on this answer.
         if self._status_request != "app":
             self.status.set_result(parsed)
 
@@ -231,9 +233,9 @@ async def _async_read_status(
     await client.start_notify(NOTIFY_UUID, notifications.on_notify)
     await client.write_gatt_char(WRITE_UUID, BATTERY_REQUEST, response=False)
     if status_request == "app":
-        # The app reads the battery, then asks for the status (55 44) that carries the
-        # challenge and the randomFactorData the cloud wants. Wait for the battery
-        # answer first so the lock is not sent two requests at once.
+        # Experimental app-derived sequence: read 55 30 first, then issue the separate
+        # 55 44 status request. Only replies matching the known parser are passed onward;
+        # their role in the TOUCAEBL51 unlock has not been confirmed on hardware.
         await asyncio.wait_for(notifications.battery_seen.wait(), timeout)
         # The 30-byte app request exceeds the default ATT payload; use an acknowledged
         # GATT write, as in the owner's read-only test. This is only transport-level
@@ -295,9 +297,9 @@ async def async_exchange(
     """Run the WeLock challenge exchange.
 
     1. Read the battery answer (``55 30 ...``).
-    2. If ``status_request`` is ``"app"``, also ask ``55 44 ...`` and take the
-       challenge/battery from that answer (app protocol). Otherwise the battery
-       answer must already carry the challenge.
+    2. If ``status_request`` is ``"app"``, also issue the app's separate ``55 44 ...``
+       status request and parse only known reply types. This is an experimental, unverified
+       TOUCAEBL51 path. Otherwise the battery answer must already carry the challenge.
     3. If ``command_provider`` is given, obtain the unlock command for that
        challenge and write it once to the lock.
 
