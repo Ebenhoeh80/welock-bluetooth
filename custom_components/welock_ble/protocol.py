@@ -18,15 +18,17 @@ EXTENDED_STATUS_RESPONSE_LENGTH = 19
 UNLOCK_COMMAND_LENGTH = 15
 UNLOCK_COMMAND_PREFIX = b"U1"
 
-# Challenge request of the app protocol (opcode 0x44, 30 bytes, on-wire 55 44 ...).
-# The app sends it to get the lock status and reads challenge and battery from the
-# answer; on some models the battery answer (55 30) carries no challenge at all.
+# Status request found in the app (opcode 0x44, 30 bytes, on-wire 55 44 ...).
+# APK 4.5.8 builds it for a separate _sendGetDeviceStatus operation. Its parser handles
+# challenge-like fields in some replies, but a direct link to _sendOpen is not established.
+# The TOUCAEBL51 integration path is experimental and accepts only known parser types.
 # (Blutter shows SMI-tagged values 170/136 = 0x55/0x44.)
 STATUS_REQUEST = bytes((0x55, 0x44)) + bytes(28)
 STATUS_RESPONSE_HEADER = 0x55
-# Frame type code (byte 2) -> challenge at byte 6, battery at byte 8, whole frame as
-# randomFactorData. Taken from the app (4.5.8): _setListenData handles 0x11..0x14 in
-# the same layout (challenge at byte 6, battery at byte 8) and ignores other type codes.
+# Experimental app-derived parser: for frame types 0x11..0x14, _setListenData handles
+# challenge at byte 6 and battery at byte 8; the whole frame is sent as randomFactorData.
+# Type 0x00 / short replies are not decoded. This parsing is not hardware-verified for
+# TOUCAEBL51, and the APK call graph does not establish that 55 44 feeds _sendOpen.
 STATUS_TYPES_WITH_CHALLENGE = frozenset({0x11, 0x12, 0x13, 0x14})
 STATUS_MIN_LENGTH = 9
 CHALLENGE_INDEX = 6

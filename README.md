@@ -354,7 +354,7 @@ optional access log.
   reason for slow unlocks (see [Troubleshooting](#-troubleshooting)).
 - Every cloud login ends other sessions of the account (for example the WeLock app).
 - Offline unlocking was verified on a single lock (one firmware) and only works for challenge values the integration has learned.
-- TOUCAEBL51: the app-derived `55 44` challenge layout is not confirmed. In three read-only runs on 10 December, the owner received 5-byte replies with type `0x00`, which do not match the parser (types `0x11`–`0x14`, at least 9 bytes). The integration ignores them and times out before contacting the cloud or writing an unlock command. Do not attempt an unlock until the response format is understood.
+- TOUCAEBL51 (experimental pre-release): the APK builds `55 44` for a separate status operation; that it supplies the unlock challenge is not established. The experimental parser accepts only types `0x11`–`0x14` (at least 9 bytes). In three read-only runs on 10 December, the owner received 5-byte type-`0x00` replies, which are ignored; an attempt stops before contacting the cloud or writing an unlock command. No TOUCAEBL51 unlock has been confirmed. Do not rely on this experimental path for access.
 
 ## 🗑️ Removal
 

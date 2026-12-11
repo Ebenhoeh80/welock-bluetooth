@@ -9,11 +9,25 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [3.2.0-rc.2] - 2026-12-11
+
+Pre-Release. Das Entsperren eines TOUCAEBL51 bleibt experimentell und ist **nicht** an Hardware
+bestätigt. Der bestehende, aus der App abgeleitete Pfad akzeptiert nur Statustypen `0x11`–`0x14`
+(mindestens 9 Byte). Die drei beobachteten 5-Byte-Antworten des Besitzers auf `55 44` haben Typ
+`0x00`; sie werden ignoriert und der Versuch endet vor Cloud-Aufruf oder Schreiben eines
+Entsperrbefehls. Ihre Bedeutung ist unbekannt. Andere Modelle bleiben unverändert.
+
 ### Geändert
-- Die 30 Byte lange App-Statusanfrage `55 44` wird jetzt mit bestätigtem GATT-Write gesendet, passend zur erfolgreichen rein lesenden Übertragung des Besitzers. Das bestätigt nur den Transport.
+- Die 30 Byte lange App-Statusanfrage `55 44` wird mit bestätigtem GATT-Write gesendet, passend zur
+  erfolgreichen rein lesenden Übertragung des Besitzers. Das bestätigt nur den ATT-Transport, nicht
+  die Verarbeitung durch das Schloss.
+- Die Dokumentation stellt klar, dass nicht belegt ist, ob der separate `55 44`-Statusvorgang der APK
+  den TOUCAEBL51-Unlock-Challenge-Pfad bildet.
 
 ### Behoben
-- Regressionstests decken die drei rein lesenden 5-Byte-Antworten des Besitzers auf `55 44` (Typ `0x00`) ab. Sie passen nicht zum aus der App abgeleiteten Challenge-Parser und werden ignoriert; der Austausch läuft vor Cloud-Aufruf oder Unlock-Befehl in einen Timeout. Die Feldbedeutungen bleiben unbekannt.
+- Regressionstests decken die drei rein lesenden 5-Byte-Antworten des Besitzers auf `55 44` (Typ
+  `0x00`) ab. Sie passen nicht zum aus der App abgeleiteten Parser und werden ignoriert; der Austausch
+  bricht fail-closed vor Cloud-Aufruf oder Unlock-Befehl ab. Die Feldbedeutungen bleiben unbekannt.
 
 ## [3.2.0-rc.1] - 2026-12-10
 
