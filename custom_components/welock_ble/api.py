@@ -285,6 +285,16 @@ def _record_int(value: Any) -> int | None:
     return _as_int(value) if type(value) is int or isinstance(value, str) else None
 
 
+def _validate_access_page(data: Any, page_size: int) -> None:
+    """Reject malformed pages instead of mistaking them for an empty history."""
+    if not isinstance(data, list) or len(data) > page_size:
+        raise WeLockApiError("Access log has an invalid format")
+    known_fields = {"id", "unlockingTime", "operatingState", "unlockResult"}
+    for item in data:
+        if not isinstance(item, dict) or not known_fields.intersection(item):
+            raise WeLockApiError("Access log has an invalid format")
+
+
 def parse_access_records(data: Any) -> list[WeLockAccessRecord]:
     """Parse the ``data`` list of ``/device/GetUnlockRecord``."""
     if not isinstance(data, list):
@@ -536,18 +546,7 @@ class WeLockApiClient:
                 "pageSize": str(page_size),
             },
         )
-        if (
-            not isinstance(data, list)
-            or len(data) > page_size
-            or any(
-                not isinstance(item, dict)
-                or not any(
-                    key in item for key in ("id", "unlockingTime", "operatingState", "unlockResult")
-                )
-                for item in data
-            )
-        ):
-            raise WeLockApiError("Access log has an invalid format")
+        _validate_access_page(data, page_size)
         return parse_access_records(data)
 
     async def async_get_permissions(self, device_number: str) -> list[WeLockPermission]:

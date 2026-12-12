@@ -167,7 +167,7 @@ class HistoryTests(unittest.IsolatedAsyncioTestCase):
             seen.append((path, token))
             return 200, {"code": 0, "data": []}
 
-        client.async_authenticate = auth
+        client._authenticate_unlocked = auth
         client._post = post
         await asyncio.gather(client._authorized("first", {}), client._authorized("second", {}))
         self.assertEqual(seen, [("first", "1"), ("second", "2")])

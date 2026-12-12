@@ -18,6 +18,14 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _valid_page_key(key: object) -> bool:
+    return isinstance(key, str) and len(key) <= 4 and key.isdecimal() and 1 <= int(key) <= 1000
+
+
+def _valid_saved_id(value: object) -> bool:
+    return isinstance(value, str) and 0 < len(value) <= 130
+
+
 class AccessHistory:
     """Store snapshots and an ID-only baseline separately from unlock attempts."""
 
@@ -50,30 +58,31 @@ class AccessHistory:
         data = await self._store.async_load()
         if not isinstance(data, dict):
             return
-        pages = data.get("pages")
-        if isinstance(pages, dict):
-            remaining = LIMIT
-            for key, value in list(pages.items())[:LIMIT]:
-                if (
-                    isinstance(key, str)
-                    and len(key) <= 4
-                    and key.isdecimal()
-                    and 1 <= int(key) <= 1000
-                ):
-                    page = access_records_from_attributes({"records": value})[:remaining]
-                    if page:
-                        self.pages[int(key)] = page
-                        remaining -= len(page)
-                    if not remaining:
-                        break
+        self._load_pages(data.get("pages"))
+        self._load_metadata(data)
+
+    def _load_pages(self, pages: object) -> None:
+        """Restore no more than the maximum number of valid stored records."""
+        if not isinstance(pages, dict):
+            return
+        remaining = LIMIT
+        for key, value in list(pages.items())[:LIMIT]:
+            if not _valid_page_key(key):
+                continue
+            page = access_records_from_attributes({"records": value})[:remaining]
+            if page:
+                self.pages[int(key)] = page
+                remaining -= len(page)
+            if not remaining:
+                break
+
+    def _load_metadata(self, data: dict) -> None:
         baseline = data.get("baseline")
-        if isinstance(baseline, list) and all(
-            isinstance(x, str) and 0 < len(x) <= 130 for x in baseline
-        ):
+        if isinstance(baseline, list) and all(_valid_saved_id(x) for x in baseline):
             self.baseline = baseline[:LIMIT]
         seen = data.get("seen")
         if isinstance(seen, list):
-            self.seen = [x for x in seen if isinstance(x, str) and 0 < len(x) <= 130][:LIMIT]
+            self.seen = [x for x in seen if _valid_saved_id(x)][:LIMIT]
         for key in ("last_success", "last_attempt", "error"):
             value = data.get(key)
             if isinstance(value, str) and len(value) <= 64:
@@ -98,45 +107,51 @@ class AccessHistory:
         self.error = type(error).__name__
         await self._save()
 
-    async def async_accept(
-        self, page: int, records: list[WeLockAccessRecord]
+    def _novel_prefix(
+        self, records: list[WeLockAccessRecord], current: list[str]
     ) -> list[WeLockAccessRecord]:
-        """Save before publishing; only new IDs before an overlapping first-page anchor qualify."""
-        new: list[WeLockAccessRecord] = []
-        if page == 1:
-            ids = [r.record_id for r in records]
-            # Missing/duplicate IDs or a lost anchor make novelty unprovable.
-            reliable = all(x is not None for x in ids) and len(set(ids)) == len(ids)
-            if reliable:
-                current = [x for x in ids if x is not None]
-                if self.baseline is not None:
-                    if not self.baseline:
-                        prefix = records
-                    else:
-                        anchor = next(
-                            (i for i, x in enumerate(current) if x in self.baseline), None
-                        )
-                        prefix = records[:anchor] if anchor is not None else []
-                    new = [r for r in prefix if r.record_id not in self.seen]
-                self.baseline = current
-                self.seen = list(dict.fromkeys(current + self.seen))[:LIMIT]
-            else:
-                self.baseline = None
-                known_ids = [x for x in ids if x is not None]
-                self.seen = list(dict.fromkeys(known_ids + self.seen))[:LIMIT]
-            self.pages = {}
-        else:
-            # Older pages can contain IDs later seen on page 1; never announce them as new.
-            older_ids = [r.record_id for r in records if r.record_id is not None]
-            self.seen = list(dict.fromkeys(older_ids + self.seen))[:LIMIT]
-        self.pages[page] = records[:LIMIT]
-        # Bound stored records as well as exposed records, even with many page requests.
+        if self.baseline is None:
+            return []
+        if not self.baseline:
+            return [record for record in records if record.record_id not in self.seen]
+        anchor = next((i for i, item in enumerate(current) if item in self.baseline), None)
+        if anchor is None:
+            return []
+        return [record for record in records[:anchor] if record.record_id not in self.seen]
+
+    def _first_page_events(self, records: list[WeLockAccessRecord]) -> list[WeLockAccessRecord]:
+        """Identify new entries only when the previous page has a reliable anchor."""
+        ids = [r.record_id for r in records]
+        reliable = all(x is not None for x in ids) and len(set(ids)) == len(ids)
+        current = [x for x in ids if x is not None]
+        new = self._novel_prefix(records, current) if reliable else []
+        self.baseline = current if reliable else None
+        self.seen = list(dict.fromkeys(current + self.seen))[:LIMIT]
+        return new
+
+    def _bound_pages(self) -> None:
+        """Limit retained records even after many separate page requests."""
         remaining = LIMIT
         for key in sorted(self.pages):
             self.pages[key] = self.pages[key][:remaining]
             remaining -= len(self.pages[key])
             if not self.pages[key]:
                 del self.pages[key]
+
+    async def async_accept(
+        self, page: int, records: list[WeLockAccessRecord]
+    ) -> list[WeLockAccessRecord]:
+        """Save before publishing; only new IDs before an overlapping first-page anchor qualify."""
+        new: list[WeLockAccessRecord] = []
+        if page == 1:
+            new = self._first_page_events(records)
+            self.pages = {}
+        else:
+            # Older pages can contain IDs later seen on page 1; never announce them as new.
+            older_ids = [r.record_id for r in records if r.record_id is not None]
+            self.seen = list(dict.fromkeys(older_ids + self.seen))[:LIMIT]
+        self.pages[page] = records[:LIMIT]
+        self._bound_pages()
         self.last_attempt = self.last_success = _now()
         self.error = None
         await self._save()
