@@ -138,6 +138,14 @@ After step 3, HA creates the device with all entities.
 
 The exact entity IDs depend on the BLE name and the HA language.
 
+The diagnostic **Battery last read** timestamp shows the age of the last usable battery
+reading accepted by the integration. The battery sensor's `source` attribute is `bluetooth`
+once a value has been read. The value is retained after failed or undecodable reads; it is
+not a live measurement and may be old. Both value and timestamp start unknown after an
+integration reload or HA restart. Reads use the existing schedule or an unlock attempt;
+this diagnostic adds no BLE connections or cloud logins. On the experimental app path,
+a battery answer is recorded only once its challenge answer is also available.
+
 ### Repairs hints and services
 
 - **Repairs issues** (Settings → System → Repairs) appear when the lock has been out of Bluetooth range

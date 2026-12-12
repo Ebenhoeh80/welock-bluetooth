@@ -54,6 +54,7 @@ async def test_setup_creates_all_entities(
         ("event", "unlock"),
         ("binary_sensor", "reachable"),
         ("sensor", "battery"),
+        ("sensor", "battery_last_read"),
         ("sensor", "rssi"),
         ("sensor", "learned_commands"),
         ("sensor", "last_access"),

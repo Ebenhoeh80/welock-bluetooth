@@ -9,6 +9,12 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Ein Zeitstempel der letzten Batterielesung und die Bluetooth-Herkunft zeigen Alter und Quelle
+  des letzten brauchbaren Werts ohne zusätzliche Verbindungen. Wert und Zeitstempel sind nach
+  Neuladen oder Neustart zunächst unbekannt; fehlgeschlagene und nicht dekodierbare Lesungen
+  erhalten den vorherigen Wert.
+
 ## [3.2.0-rc.2] - 2026-12-11
 
 Pre-Release. Das Entsperren eines TOUCAEBL51 bleibt experimentell und ist **nicht** an Hardware

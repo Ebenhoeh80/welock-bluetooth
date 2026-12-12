@@ -132,6 +132,14 @@ Tras el paso 3, HA crea el dispositivo con todas sus entidades.
 
 Los ID de entidad exactos dependen del nombre BLE y del idioma de HA.
 
+El diagnóstico **Última lectura de batería** indica la antigüedad de la última lectura útil
+aceptada por la integración. El atributo `source` del sensor de batería es `bluetooth` tras
+una lectura. El valor se conserva ante lecturas fallidas o no decodificables; no es una
+medición en directo y puede estar desactualizado. El valor y la fecha son desconocidos tras
+recargar la integración o reiniciar HA. Se usa el horario existente o un intento de desbloqueo;
+el diagnóstico no añade conexiones BLE ni inicios de sesión en la nube. En la ruta experimental
+de la app, la batería se registra solo cuando también está disponible la respuesta al challenge.
+
 ### Consejos de reparación y servicios
 
 - **Avisos de reparación** (Ajustes → Sistema → Reparaciones) aparecen cuando la cerradura ha estado fuera del alcance Bluetooth durante más de 6 horas, cuando su batería está por debajo del 20 % (desaparecen por encima del 25 %) y cuando la conexión es claramente mala (al menos cinco intentos con un tiempo mediano de conexión de 15 s o más, o dos fallos). Desaparecen solos cuando cesa la causa.

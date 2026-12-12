@@ -34,6 +34,7 @@ async def async_setup_entry(
     async_add_entities(
         [
             WeLockBatterySensor(coordinator, entry),
+            WeLockBatteryLastReadSensor(coordinator, entry),
             WeLockSignalSensor(coordinator, entry),
             WeLockLearnedCommandsSensor(coordinator, entry),
             WeLockLastAccessSensor(coordinator, entry),
@@ -62,6 +63,28 @@ class WeLockBatterySensor(WeLockEntity, SensorEntity):
     def native_value(self) -> int | None:
         """Return the last known battery percentage."""
         return (self.coordinator.data or {}).get("battery")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """The value is a retained BLE reading, not a live or cloud value."""
+        return {"source": "bluetooth" if self.coordinator.battery_last_read else None}
+
+
+class WeLockBatteryLastReadSensor(WeLockEntity, SensorEntity):
+    """Time of the last usable battery reading during this coordinator's lifetime."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "battery_last_read"
+
+    def __init__(self, coordinator: WeLockCoordinator, entry: ConfigEntry) -> None:
+        """Initialize the last battery read sensor."""
+        super().__init__(coordinator, entry, "battery_last_read")
+
+    @property
+    def native_value(self) -> datetime | None:
+        """Return when the last battery percentage was read over Bluetooth."""
+        return self.coordinator.battery_last_read
 
 
 class WeLockSignalSensor(WeLockEntity, SensorEntity):

@@ -136,6 +136,15 @@ Nach Schritt 3 legt HA das Gerät mit allen Entitäten an.
 
 Die genauen Entity-IDs hängen vom BLE-Namen und von der HA-Sprache ab.
 
+Der Diagnose-Zeitstempel **Batterie zuletzt gelesen** zeigt das Alter des letzten von der
+Integration übernommenen brauchbaren Batteriewerts. Das Attribut `source` des Batteriesensors
+ist nach einer Lesung `bluetooth`. Bei fehlgeschlagenen oder nicht dekodierbaren Lesungen
+bleibt der Wert erhalten; er ist kein Live-Messwert und kann veraltet sein. Wert und
+Zeitstempel sind nach einem Neuladen der Integration oder HA-Neustart zunächst unbekannt.
+Gelesen wird nach dem bestehenden Zeitplan oder bei einem Entsperrversuch; die Diagnose
+verursacht keine zusätzlichen BLE-Verbindungen oder Cloud-Logins. Beim experimentellen
+App-Pfad wird die Batterieantwort erst übernommen, wenn auch die Challenge-Antwort vorliegt.
+
 ### Reparatur-Hinweise und Dienste
 
 - **Reparatur-Hinweise** (Einstellungen → System → Reparaturen) erscheinen, wenn das Schloss mehr als 6 Stunden

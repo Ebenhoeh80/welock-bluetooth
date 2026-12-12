@@ -74,6 +74,9 @@
       "battery": {
         "name": "Batería"
       },
+      "battery_last_read": {
+        "name": "Última lectura de batería"
+      },
       "signal_strength": {
         "name": "Intensidad de señal"
       },

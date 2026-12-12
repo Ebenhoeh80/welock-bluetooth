@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A battery last-read timestamp and Bluetooth source identify the age and origin of the last
+  usable reading without extra connections. The value and timestamp start unknown after reload
+  or restart; failed and undecodable reads retain the previous reading.
+
 ## [3.2.0-rc.2] - 2026-12-11
 
 Pre-release. TOUCAEBL51 unlocking remains experimental and has **not** been confirmed on hardware.

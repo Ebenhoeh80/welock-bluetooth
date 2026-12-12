@@ -90,6 +90,9 @@
       "battery": {
         "name": "Batterie"
       },
+      "battery_last_read": {
+        "name": "Batterie zuletzt gelesen"
+      },
       "signal_strength": {
         "name": "Signalstärke"
       },
