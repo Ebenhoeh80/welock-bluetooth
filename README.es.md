@@ -31,6 +31,7 @@ Una suite para **cerraduras de puerta inteligentes WeLock** (p. ej. Touch41, SEC
 - [Opciones](#-opciones)
 - [Desbloqueo offline local](#-desbloqueo-offline-local)
 - [Registro de accesos (servicio)](#-registro-de-accesos-servicio)
+- [Permisos de la nube (servicio para administradores)](#-permisos-de-la-nube-servicio-para-administradores)
 - [Funcionamiento y comportamiento](#-funcionamiento-y-comportamiento)
 - [Solución de problemas](#-solución-de-problemas)
 - [Privacidad y seguridad](#-privacidad-y-seguridad)
@@ -54,7 +55,7 @@ Home Assistant                          Cerradura (BLE)            Nube de WeLoc
      │  3. escribir el comando  ────────────▶│  el pomo se acopla ~10 s   │
 ```
 
-* La nube solo se contacta durante la configuración, la nueva autenticación y el desbloqueo. **No hay sondeo** de la nube.
+* La nube se contacta durante la configuración, la nueva autenticación, el desbloqueo y las consultas opcionales del registro o de permisos bajo demanda. **No hay sondeo** de la nube.
 * La accesibilidad y la intensidad de señal proceden de la pila Bluetooth de Home Assistant; el nivel de batería se lee directamente de la cerradura.
 * Cada comando de desbloqueo está ligado al challenge de un byte de la cerradura (`randomFactor`), que solo tiene **256** valores posibles; por eso, un comando capturado puede volver a funcionar siempre que reaparezca el mismo valor de challenge: el tráfico BLE **no** es resistente a repeticiones (replay). Los comandos aprendidos también se guardan en caché localmente, en el almacenamiento de Home Assistant.
 
@@ -208,6 +209,14 @@ Por eso el sensor muestra `unknown` hasta que ejecute el servicio una vez. Nunca
 
 ---
 
+## 🔐 Permisos de la nube (servicio para administradores)
+
+Un administrador puede ejecutar `welock_ble.fetch_permissions` en Herramientas de desarrollador → Acciones y seleccionar exactamente un dispositivo WeLock configurado. La respuesta contiene `cloud_permissions` con los campos seleccionados `nickname`, `account`, `role_id` numérico, `begin_time` y `end_time` (los ausentes son `null`). Los significados de roles y vigencia no están completamente establecidos y no se interpretan. La respuesta de la nube puede ser incompleta; una lista vacía solo describe la lista recibida. `local_profiles` siempre es `null` (desconocido), no una prueba de ausencia de usuarios locales, huellas, PIN o tarjetas. Los formatos incompatibles o incorrectos producen un error, no una lista vacía.
+
+La consulta es de solo lectura y nunca es automática. Cada llamada inicia sesión y puede cerrar la aplicación WeLock u otras sesiones. El servicio no crea sensores, estados de entidad ni historial en Recorder; la respuesta contiene datos personales visibles para quien la solicita. Las trazas de automatización de HA, scripts, notificaciones u otros consumidores aún podrían guardarla o divulgarla: evite copiarla en estados, registros, notificaciones u otro almacenamiento persistente.
+
+---
+
 ## 🔄 Funcionamiento y comportamiento
 
 * **Desbloquear a través de la nube cierra la sesión de la aplicación WeLock.** Para el comando se necesita entonces un nuevo inicio de sesión en la nube, una propiedad de la nube de WeLock. Si hay un acierto en la [caché local de comandos](#-desbloqueo-offline-local), se omite el inicio de sesión en la nube (y, con ello, el cierre de sesión).
@@ -257,11 +266,11 @@ Los **diagnósticos** (Dispositivo → Descargar diagnósticos) no contienen ni 
 | Cerraduras WeLock sin módulo Bluetooth | no |
 | Cerraduras de otros fabricantes | no |
 
-**Funciones:** desbloqueo (BLE, con el comando de la nube de WeLock o, opcionalmente, de la tabla local), visualización del estado «desbloqueada» durante el retardo de rebloqueo, nivel de batería, accesibilidad y calidad de conexión, intensidad de señal, estadísticas e historial de desbloqueos, registro de accesos (servicio). **No compatible:** bloquear desde Home Assistant (la cerradura se bloquea sola), cambiar ajustes de la cerradura, gestionar usuarios o llaves, cerraduras de otros fabricantes.
+**Funciones:** desbloqueo (BLE, con el comando de la nube de WeLock o, opcionalmente, de la tabla local), visualización del estado «desbloqueada» durante el retardo de rebloqueo, nivel de batería, accesibilidad y calidad de conexión, intensidad de señal, estadísticas e historial de desbloqueos, registro de accesos y permisos de la nube de solo lectura (servicios). **No compatible:** bloquear desde Home Assistant (la cerradura se bloquea sola), cambiar ajustes de la cerradura, gestionar usuarios o llaves, cerraduras de otros fabricantes.
 
 ## 🔄 Actualización de datos
 
-Home Assistant no mantiene una conexión Bluetooth permanente (agotaría la batería). La cerradura se lee bajo demanda y según un calendario: batería cada 24 horas por defecto y comprobación de accesibilidad cada 60 segundos (esta última usa solo la caché Bluetooth y no genera tráfico de radio; véase [Opciones](#-opciones)). Un desbloqueo se conecta, lee el challenge de la cerradura, pide a la nube el comando (o usa el guardado), lo envía y se desconecta. La nube de WeLock solo se consulta para el desbloqueo, la configuración y el registro de accesos opcional.
+Home Assistant no mantiene una conexión Bluetooth permanente (agotaría la batería). La cerradura se lee bajo demanda y según un calendario: batería cada 24 horas por defecto y comprobación de accesibilidad cada 60 segundos (esta última usa solo la caché Bluetooth y no genera tráfico de radio; véase [Opciones](#-opciones)). Un desbloqueo se conecta, lee el challenge de la cerradura, pide a la nube el comando (o usa el guardado), lo envía y se desconecta. La nube de WeLock se consulta para el desbloqueo, la configuración, la nueva autenticación y los servicios opcionales del registro de accesos y de permisos bajo demanda.
 
 ## ⚠️ Limitaciones conocidas
 

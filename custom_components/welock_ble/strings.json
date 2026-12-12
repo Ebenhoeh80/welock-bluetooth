@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Step 1/3: WeLock cloud login",
-        "description": "Log in with your WeLock app account. The cloud is only used to load your locks and, when unlocking, to compute the one-time unlock command.\n\n**Note:** every login ends other sessions of this account, e.g. the WeLock app on your phone. Make sure the app is not in use right now.",
+        "description": "Log in with your WeLock app account. The cloud loads your locks, computes unlock commands and supports optional on-demand read-only services.\n\n**Note:** every login ends other sessions of this account, e.g. the WeLock app on your phone. Make sure the app is not in use right now.",
         "data": {
           "username": "Email / WeLock account",
           "password": "Password"
@@ -157,6 +157,16 @@
         }
       }
     },
+    "fetch_permissions": {
+      "name": "Fetch cloud permissions",
+      "description": "Admin only. Read one lock's cloud permissions on demand. Login may end other sessions, including the WeLock app. Local profiles are unknown; the response contains personal data.",
+      "fields": {
+        "device_id": {
+          "name": "Lock",
+          "description": "The configured WeLock device to query."
+        }
+      }
+    },
     "import_commands": {
       "name": "Import command table",
       "description": "Add unlock commands from a JSON table file to the lock's local command cache. Existing commands are never overwritten. This does not switch offline unlocking on.",
@@ -173,6 +183,12 @@
     }
   },
   "exceptions": {
+    "permissions_device": {
+      "message": "Select exactly one loaded WeLock device."
+    },
+    "permissions_failed": {
+      "message": "Could not fetch cloud permissions. Check the connection and account."
+    },
     "unlock_too_soon": {
       "message": "Please wait {wait} s: at least {min_interval} s must pass between two unlocks."
     },

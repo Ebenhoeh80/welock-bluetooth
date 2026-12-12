@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import asdict
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -16,11 +17,12 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service import async_register_admin_service
 
-from .api import WeLockApiClient
+from .api import WeLockApiClient, WeLockApiError
 from .cache import CommandCache, parse_command_table
 from .const import (
     CONF_ADDRESS,
@@ -34,6 +36,7 @@ from .const import (
     MAX_IMPORT_FILE_BYTES,
     SERVICE_CLEAR_COMMANDS,
     SERVICE_FETCH_ACCESS_LOG,
+    SERVICE_FETCH_PERMISSIONS,
     SERVICE_IMPORT_COMMANDS,
 )
 from .coordinator import WeLockConfigEntry, WeLockCoordinator
@@ -90,6 +93,38 @@ async def _async_fetch_access_log(hass: HomeAssistant, call: ServiceCall) -> Non
         coordinator = entry.runtime_data
         count = await coordinator.async_fetch_access_log(page_size)
         _LOGGER.debug("Fetched %d access-log entries for %s", count, coordinator.device_number)
+
+
+async def _async_fetch_permissions(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any]:
+    """Return a filtered snapshot for exactly one selected, loaded device."""
+    device = dr.async_get(hass).async_get(call.data["device_id"])
+    matches = [
+        entry
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+        if device is not None
+        and entry.entry_id in device.config_entries
+        and (DOMAIN, entry.data[CONF_ADDRESS]) in device.identifiers
+    ]
+    if len(matches) != 1:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="permissions_device"
+        )
+    entry = matches[0]
+    # A separate client prevents this request from sharing an in-flight token with unlocks.
+    api = WeLockApiClient(
+        entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD], async_get_clientsession(hass)
+    )
+    try:
+        permissions = await api.async_get_permissions(entry.data[CONF_DEVICE_NUMBER])
+    except WeLockApiError:
+        # Never pass cloud messages or response contents into logs or service errors.
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="permissions_failed"
+        ) from None
+    return {
+        "cloud_permissions": [asdict(permission) for permission in permissions],
+        "local_profiles": None,
+    }
 
 
 async def _async_import_commands(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any]:
@@ -156,6 +191,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         SERVICE_FETCH_ACCESS_LOG,
         partial(_async_fetch_access_log, hass),
         schema=_FETCH_ACCESS_LOG_SCHEMA,
+    )
+    # Permission data identifies people and is only returned to an administrator.
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_FETCH_PERMISSIONS,
+        partial(_async_fetch_permissions, hass),
+        schema=vol.Schema({vol.Required("device_id"): vol.All(str, vol.Length(min=1, max=64))}),
+        supports_response=SupportsResponse.ONLY,
     )
     # Both services change the table of stored unlock commands, i.e. credentials for a
     # physical lock. Only administrators may import or wipe them.

@@ -44,6 +44,7 @@ from custom_components.welock_ble.api import (  # noqa: E402
     parse_access_records,
     parse_device_list,
     parse_envelope,
+    parse_permissions,
     parse_unlock_command,
 )
 from custom_components.welock_ble.protocol import (  # noqa: E402
@@ -410,6 +411,53 @@ class TestAccountSerialization(unittest.IsolatedAsyncioTestCase):
         await asyncio.to_thread(
             lambda: asyncio.run(ControlledClient("user", "later", calls).async_get_devices())
         )
+
+
+class PermissionParsingTests(unittest.TestCase):
+    def test_only_allowlisted_fields_survive(self) -> None:
+        from dataclasses import asdict
+
+        raw = [
+            {
+                "nickName": "Alice",
+                "account": "alice@example.test",
+                "roleID": 7,
+                "beginTime": "start",
+                "endTime": "end",
+                "password": "hidden",
+                "access_token": "secret",
+                "mobile": "private",
+                "remark": "private",
+            }
+        ]
+        result = asdict(parse_permissions(raw)[0])
+        self.assertEqual(
+            result,
+            {
+                "nickname": "Alice",
+                "account": "alice@example.test",
+                "role_id": 7,
+                "begin_time": "start",
+                "end_time": "end",
+            },
+        )
+        self.assertEqual(parse_permissions([]), [])
+        self.assertIsNone(parse_permissions([{"account": None}])[0].account)
+
+    def test_bad_shapes_are_errors_not_empty_lists(self) -> None:
+        for data in (
+            None,
+            {},
+            [None],
+            [{}],
+            [{"roleID": True}],
+            [{"roleID": "1"}],
+            [{"account": []}],
+            [{"account": "x\nsecret"}],
+            [{"nickName": "x" * 257}],
+        ):
+            with self.subTest(data=data), self.assertRaises(WeLockApiError):
+                parse_permissions(data)
 
 
 if __name__ == "__main__":

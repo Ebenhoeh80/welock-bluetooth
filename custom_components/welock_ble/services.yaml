@@ -16,6 +16,22 @@ fetch_access_log:
           max: 100
           mode: box
 
+fetch_permissions:
+  name: Fetch cloud permissions
+  description: >-
+    Admin only. Fetch a filtered cloud permission snapshot for one selected lock.
+    This logs in and may end other sessions, including the WeLock app. Local
+    profiles are unknown. The response may contain personal data; do not save it
+    in entity states or automation logs unless you accept the privacy risks.
+  fields:
+    device_id:
+      name: Lock
+      description: The configured WeLock device to query.
+      required: true
+      selector:
+        device:
+          integration: welock_ble
+
 import_commands:
   name: Import command table
   description: >-

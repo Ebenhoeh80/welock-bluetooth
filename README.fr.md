@@ -31,6 +31,7 @@ Une suite pour les **serrures de porte intelligentes WeLock** (p. ex. Touch41, S
 - [Options](#-options)
 - [Déverrouillage hors ligne local](#-déverrouillage-hors-ligne-local)
 - [Journal des accès (service)](#-journal-des-accès-service)
+- [Autorisations cloud (service administrateur)](#-autorisations-cloud-service-administrateur)
 - [Fonctionnement et comportement](#-fonctionnement-et-comportement)
 - [Dépannage](#-dépannage)
 - [Confidentialité et sécurité](#-confidentialité-et-sécurité)
@@ -54,7 +55,7 @@ Home Assistant                          Serrure (BLE)              Cloud WeLock
      │  3. écrire la commande  ─────────────▶│  le bouton s'enclenche ~10 s │
 ```
 
-* Le cloud n'est contacté **que** lors de la configuration, de la réauthentification et du déverrouillage. Il n'y a **aucune interrogation** du cloud.
+* Le cloud est contacté lors de la configuration, de la réauthentification, du déverrouillage et des consultations facultatives du journal ou des autorisations à la demande. Il n'y a **aucune interrogation périodique** du cloud.
 * La joignabilité et la puissance du signal proviennent de la pile Bluetooth de Home Assistant ; le niveau de batterie est lu directement sur la serrure.
 * Chaque commande de déverrouillage est liée au challenge d'un octet de la serrure (`randomFactor`), qui ne compte que **256** valeurs possibles : une commande interceptée peut donc refonctionner dès que la même valeur de challenge réapparaît — le trafic BLE n'est **pas** protégé contre le rejeu. Les commandes apprises sont en outre mises en cache localement dans le stockage de Home Assistant.
 
@@ -209,6 +210,14 @@ Le capteur affiche donc « inconnu » tant que vous n'avez pas exécuté le serv
 
 ---
 
+## 🔐 Autorisations cloud (service administrateur)
+
+Un administrateur peut exécuter `welock_ble.fetch_permissions` dans Outils de développement → Actions et sélectionner exactement un appareil WeLock configuré. La réponse contient `cloud_permissions` avec les champs sélectionnés `nickname`, `account`, `role_id` numérique, `begin_time` et `end_time` (les champs absents valent `null`). La signification des rôles et des périodes de validité n'est pas entièrement établie et n'est pas interprétée. La réponse cloud peut être incomplète ; une liste vide ne décrit que la liste renvoyée. `local_profiles` vaut toujours `null` (inconnu), ce qui ne prouve pas l'absence d'utilisateurs locaux, empreintes, codes PIN ou cartes. Les formats non pris en charge ou incorrects produisent une erreur plutôt qu'une liste vide.
+
+La consultation est en lecture seule et jamais automatique. Chaque appel se connecte et peut déconnecter l'application WeLock ou d'autres sessions. Le service ne crée ni capteur, ni état d'entité, ni historique Recorder ; la réponse contient des données personnelles visibles par l'appelant. Les traces d'automatisation HA, scripts, notifications ou autres consommateurs peuvent néanmoins les conserver ou les divulguer : évitez de les copier dans des états, journaux, notifications ou tout autre stockage persistant.
+
+---
+
 ## 🔄 Fonctionnement et comportement
 
 * **Le déverrouillage via le cloud déconnecte l'application WeLock.** Une nouvelle connexion au cloud est alors nécessaire pour obtenir la commande — une propriété du cloud WeLock. En cas de correspondance dans le [cache local de commandes](#-déverrouillage-hors-ligne-local), la connexion au cloud (et donc la déconnexion) est évitée.
@@ -258,11 +267,11 @@ Les **diagnostics** (Appareil → Télécharger les diagnostics) ne contiennent 
 | Serrures WeLock sans module Bluetooth | non |
 | Serrures d'autres marques | non |
 
-**Fonctions :** déverrouillage (BLE, avec la commande du cloud WeLock ou, en option, de la table locale), affichage de l'état « déverrouillée » pendant le délai de reverrouillage, niveau de batterie, accessibilité et qualité de la connexion, puissance du signal, statistiques et historique des déverrouillages, journal des accès (service). **Non pris en charge :** le verrouillage depuis Home Assistant (la serrure se reverrouille d'elle-même), la modification des réglages de la serrure, la gestion des utilisateurs ou des clés, les serrures d'autres fabricants.
+**Fonctions :** déverrouillage (BLE, avec la commande du cloud WeLock ou, en option, de la table locale), affichage de l'état « déverrouillée » pendant le délai de reverrouillage, niveau de batterie, accessibilité et qualité de la connexion, puissance du signal, statistiques et historique des déverrouillages, journal des accès et autorisations cloud en lecture seule (services). **Non pris en charge :** le verrouillage depuis Home Assistant (la serrure se reverrouille d'elle-même), la modification des réglages de la serrure, la gestion des utilisateurs ou des clés, les serrures d'autres fabricants.
 
 ## 🔄 Mise à jour des données
 
-Home Assistant ne maintient pas de connexion Bluetooth permanente (cela viderait la batterie). La serrure est lue à la demande et selon un planning : batterie toutes les 24 heures par défaut et contrôle de l'accessibilité toutes les 60 secondes (ce dernier n'utilise que le cache Bluetooth et ne génère aucun trafic radio ; voir [Options](#-options)). Un déverrouillage se connecte, lit le challenge de la serrure, demande la commande au cloud (ou utilise celle enregistrée), l'envoie puis se déconnecte. Le cloud WeLock n'est sollicité que pour le déverrouillage, la configuration et le journal des accès facultatif.
+Home Assistant ne maintient pas de connexion Bluetooth permanente (cela viderait la batterie). La serrure est lue à la demande et selon un planning : batterie toutes les 24 heures par défaut et contrôle de l'accessibilité toutes les 60 secondes (ce dernier n'utilise que le cache Bluetooth et ne génère aucun trafic radio ; voir [Options](#-options)). Un déverrouillage se connecte, lit le challenge de la serrure, demande la commande au cloud (ou utilise celle enregistrée), l'envoie puis se déconnecte. Le cloud WeLock est sollicité pour le déverrouillage, la configuration, la réauthentification et les services facultatifs de journal des accès et d'autorisations à la demande.
 
 ## ⚠️ Limitations connues
 

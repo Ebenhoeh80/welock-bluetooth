@@ -31,6 +31,7 @@ A suite for **WeLock smart door locks** (e.g. Touch41, SECBN51, PCB41, SECBREBL0
 - [Options](#-options)
 - [Local offline unlock](#-local-offline-unlock)
 - [Access log (service)](#-access-log-service)
+- [Cloud permissions (admin service)](#-cloud-permissions-admin-service)
 - [Operation & behaviour](#-operation--behaviour)
 - [Troubleshooting](#-troubleshooting)
 - [Privacy & security](#-privacy--security)
@@ -54,7 +55,7 @@ Home Assistant                          Lock (BLE)                 WeLock cloud
      │  3. write command  ──────────────────▶│  knob engages for ~10 s    │
 ```
 
-* The cloud is contacted **only** during setup, re-authentication and unlocking. There is **no cloud polling**.
+* The cloud is contacted during setup, re-authentication, unlocking and optional on-demand access-log or permissions requests. There is **no cloud polling**.
 * Reachability and signal strength come from the Home Assistant Bluetooth stack; the battery level is read directly from the lock.
 * Each unlock command is tied to the lock's one-byte challenge (`randomFactor`), which has only **256** possible values, so a captured command can work again whenever the same challenge value recurs — the BLE traffic is **not** replay-proof. Learned commands are also cached locally in Home Assistant's storage.
 
@@ -281,6 +282,25 @@ example from a script or an automation that you trigger yourself.
 
 ---
 
+## 🔐 Cloud permissions (admin service)
+
+Call `welock_ble.fetch_permissions` from Developer Tools → Actions as an administrator,
+selecting exactly one configured WeLock device. Request the action response: it contains
+`cloud_permissions` with the allowlisted `nickname`, `account`, numeric `role_id`,
+`begin_time` and `end_time` (missing fields are `null`). Role meanings and validity
+semantics are not fully established; values are not interpreted. The cloud response
+may be incomplete, and an empty list only describes the returned cloud list. The separate
+`local_profiles` value is always `null` (unknown), not evidence of no local users,
+fingerprints, PINs or cards. Unsupported or malformed responses fail instead of appearing empty.
+
+This is read-only and never runs automatically. Every invocation logs in and may log out
+the WeLock app or other account sessions. No sensor, entity state or Recorder history is
+created by this service; the response is personal data and is visible to the caller. HA
+automation traces, scripts, notifications or other consumers can still retain or expose it:
+avoid copying it into states, logs, notifications or other persistent storage.
+
+---
+
 ## 🔄 Operation & behaviour
 
 * **Unlocking via the cloud logs the WeLock app out.** A fresh cloud login is then needed for the command — a property of the WeLock cloud. On a hit in the [local command cache](#-local-offline-unlock), the cloud login (and thus the logout) is skipped.
@@ -343,7 +363,7 @@ The **diagnostics** (Device → Download diagnostics) contain neither the accoun
 
 **Functions:** unlock (BLE, with the command from the WeLock cloud or, optionally, from the local table), display of the
 unlocked state for the relock delay, battery level, connection reachability and quality, signal strength, unlock
-statistics and history, access log (service). **Not supported:** locking from Home Assistant (the lock relocks by
+statistics and history, access log and read-only cloud permissions (services). **Not supported:** locking from Home Assistant (the lock relocks by
 itself), changing lock settings, managing users or keys, locks of other makers.
 
 ## 🔄 Data updates
@@ -351,8 +371,8 @@ itself), changing lock settings, managing users or keys, locks of other makers.
 Home Assistant does not hold a permanent Bluetooth connection (it would drain the battery). The lock is read on
 demand and on a schedule: battery every 24 hours by default and a reachability check every 60 seconds (the latter uses the Bluetooth cache only and creates no radio traffic; see
 [Options](#-options)). An unlock connects, reads the lock's challenge, asks the cloud for the command (or uses the
-stored one), sends it and disconnects. The WeLock cloud is contacted only for unlocking, for the setup and for the
-optional access log.
+stored one), sends it and disconnects. The WeLock cloud is contacted for unlocking, setup and re-authentication,
+and for the optional on-demand access-log and permissions services.
 
 ## ⚠️ Known limitations
 

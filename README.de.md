@@ -29,6 +29,7 @@ Suite für **WeLock Smart Door Locks** (z. B. Touch41, SECBN51, PCB41, SECBREBL0
 - [Einrichtung in Home Assistant](#-einrichtung-in-home-assistant)
 - [Entitäten](#-entitäten)
 - [Optionen](#-optionen)
+- [Cloud-Berechtigungen (Admin-Dienst)](#-cloud-berechtigungen-admin-dienst)
 - [Betrieb & Verhalten](#-betrieb--verhalten)
 - [Fehlerbehebung](#-fehlerbehebung)
 - [Datenschutz & Sicherheit](#-datenschutz--sicherheit)
@@ -52,7 +53,7 @@ Home Assistant                          Schloss (BLE)              WeLock-Cloud
      │  3. Befehl schreiben  ───────────────▶│  Knauf kuppelt ~10 s ein  │
 ```
 
-* Die Cloud wird **nur** bei Einrichtung, erneuter Anmeldung und beim Entriegeln kontaktiert. Es gibt **kein Cloud-Polling**.
+* Die Cloud wird bei Einrichtung, erneuter Anmeldung, beim Entriegeln und für optionale Zugriffsprotokoll- oder Berechtigungsabfragen auf Abruf kontaktiert. Es gibt **kein Cloud-Polling**.
 * Erreichbarkeit und Signalstärke kommen aus dem Home-Assistant-Bluetooth-Stack, der Akkustand direkt vom Schloss.
 * Jeder Entriegelungsbefehl hängt am Ein-Byte-Challenge-Wert (`randomFactor`) des Schlosses, der nur **256** mögliche Werte hat. Ein abgefangener Befehl kann daher erneut funktionieren, wenn derselbe Wert wieder auftritt — der BLE-Verkehr ist **nicht** replay-sicher. Gelernte Befehle werden zudem lokal im Home-Assistant-Speicher zwischengespeichert.
 
@@ -289,6 +290,27 @@ du selbst auslöst.
 
 ---
 
+## 🔐 Cloud-Berechtigungen (Admin-Dienst)
+
+`welock_ble.fetch_permissions` in Entwicklerwerkzeuge → Aktionen als Administrator
+aufrufen und genau ein konfiguriertes WeLock-Gerät auswählen. Die Aktionsantwort enthält
+`cloud_permissions` mit den ausgewählten Feldern `nickname`, `account`, numerischem
+`role_id`, `begin_time` und `end_time` (fehlende Felder sind `null`). Rollen- und
+Gültigkeitsbedeutungen sind nicht vollständig geklärt und werden nicht interpretiert.
+Die Cloud-Antwort kann unvollständig sein; eine leere Liste beschreibt nur die gelieferte
+Cloud-Liste. `local_profiles` ist stets `null` (unbekannt), kein Nachweis für fehlende
+lokale Nutzer, Fingerabdrücke, PINs oder Karten. Nicht unterstützte oder fehlerhafte
+Antwortformate führen zu einem Fehler statt zu einer leeren Liste.
+
+Der Abruf ist lesend und erfolgt nie automatisch. Jeder Aufruf meldet sich an und kann
+die WeLock-App oder andere Sitzungen abmelden. Der Dienst erzeugt keinen Sensor, keinen
+Entitätszustand und keinen Recorder-Verlauf; die personenbezogene Antwort ist für den
+Aufrufenden sichtbar. HA-Automations-Traces, Skripte, Benachrichtigungen oder andere
+Verbraucher können sie dennoch speichern oder offenlegen: nicht in Zustände, Logs,
+Benachrichtigungen oder anderen dauerhaften Speicher kopieren.
+
+---
+
 ## 🔄 Betrieb & Verhalten
 
 * **Entriegeln über die Cloud meldet die WeLock-App ab.** Für den Befehl ist dann ein frischer Cloud-Login nötig – eine Eigenschaft der WeLock-Cloud. Bei einem Treffer im [lokalen Befehls-Cache](#-lokaler-offline-unlock) entfällt der Cloud-Login (und damit die Abmeldung).
@@ -352,7 +374,7 @@ Die **Diagnosedaten** (Gerät → Diagnose herunterladen) enthalten weder Konto 
 
 **Funktionen:** Entsperren (BLE, mit dem Befehl aus der WeLock-Cloud oder optional aus der lokalen Tabelle),
 Anzeige „entsperrt“ für die Verriegelungs-Verzögerung, Batteriestand, Erreichbarkeit und Verbindungsqualität,
-Signalstärke, Entsperr-Statistik und -Verlauf, Zutrittsprotokoll (Dienst). **Nicht unterstützt:** Verriegeln aus
+Signalstärke, Entsperr-Statistik und -Verlauf, Zutrittsprotokoll und lesende Cloud-Berechtigungen (Dienste). **Nicht unterstützt:** Verriegeln aus
 Home Assistant (das Schloss verriegelt von selbst), Schlosseinstellungen ändern, Benutzer oder Schlüssel verwalten,
 Schlösser anderer Hersteller.
 
@@ -362,7 +384,7 @@ Home Assistant hält keine dauerhafte Bluetooth-Verbindung (das würde die Batte
 Bedarf und nach Zeitplan gelesen: Batterie standardmäßig alle 24 Stunden und eine Erreichbarkeitsprüfung alle 60 Sekunden (diese nutzt nur den
 Bluetooth-Cache und erzeugt keinen Funkverkehr; siehe [Optionen](#-optionen)). Beim Entsperren verbindet sich die Integration, liest die Challenge des
 Schlosses, holt den Befehl aus der Cloud (oder nimmt den gespeicherten), sendet ihn und trennt wieder. Die
-WeLock-Cloud wird nur zum Entsperren, bei der Einrichtung und für das optionale Zutrittsprotokoll gefragt.
+WeLock-Cloud wird zum Entsperren, bei Einrichtung und erneuter Anmeldung sowie für die optionalen Dienste für Zutrittsprotokoll und Berechtigungen auf Abruf gefragt.
 
 ## ⚠️ Bekannte Einschränkungen
 

@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Paso 1/3: Inicio de sesión en la nube WeLock",
-        "description": "Inicie sesión con su cuenta de la app WeLock. La nube solo se usa para cargar sus cerraduras y, al abrir, para calcular el comando de apertura de un solo uso.\n\n**Nota:** cada inicio de sesión cierra otras sesiones de la cuenta, p. ej. la app WeLock del móvil. Asegúrese de que la app no se esté usando ahora.",
+        "description": "Inicie sesión con su cuenta de la app WeLock. La nube carga sus cerraduras, calcula comandos de apertura y permite servicios opcionales de solo lectura bajo demanda.\n\n**Nota:** cada inicio de sesión cierra otras sesiones de la cuenta, p. ej. la app WeLock del móvil. Asegúrese de que la app no se esté usando ahora.",
         "data": {
           "username": "Correo / cuenta WeLock",
           "password": "Contraseña"
@@ -141,6 +141,16 @@
         }
       }
     },
+    "fetch_permissions": {
+      "name": "Consultar permisos de la nube",
+      "description": "Solo administradores. Consulta los permisos en la nube de una cerradura a petición. El inicio de sesión puede cerrar otras sesiones, incluida la aplicación WeLock. Los perfiles locales son desconocidos; la respuesta contiene datos personales.",
+      "fields": {
+        "device_id": {
+          "name": "Cerradura",
+          "description": "El dispositivo WeLock configurado que se consultará."
+        }
+      }
+    },
     "import_commands": {
       "name": "Importar tabla de comandos",
       "description": "Añade comandos de desbloqueo de un archivo de tabla JSON a la caché local de comandos de la cerradura. Los comandos existentes nunca se sobrescriben. Esto no activa el desbloqueo sin conexión.",
@@ -157,6 +167,12 @@
     }
   },
   "exceptions": {
+    "permissions_device": {
+      "message": "Seleccione exactamente un dispositivo WeLock cargado."
+    },
+    "permissions_failed": {
+      "message": "No se pudieron consultar los permisos de la nube. Compruebe la conexión y la cuenta."
+    },
     "unlock_too_soon": {
       "message": "Espere {wait} s: deben pasar al menos {min_interval} s entre dos aperturas."
     },

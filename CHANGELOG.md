@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A battery last-read timestamp and Bluetooth source identify the age and origin of the last
   usable reading without extra connections. The value and timestamp start unknown after reload
   or restart; failed and undecodable reads retain the previous reading.
+- Admin-only `welock_ble.fetch_permissions` returns a filtered, on-demand cloud permission snapshot for one selected device. Local profiles remain unknown; the action creates no sensor or Recorder state. A cloud login may end the WeLock app session.
 
 ### Fixed
 - Serialize cloud login and request together per account across integration clients, including setup

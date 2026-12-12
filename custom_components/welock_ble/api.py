@@ -1,11 +1,8 @@
 """API client for the WeLock mobile cloud (clientapi.welock.com.cn).
 
-The cloud is only used for two things:
-- listing the locks / BLE modules of the account (during setup and reauth),
-- turning a fresh BLE challenge into a one-time 15-byte unlock command.
-
-Every login ends other sessions of the account (e.g. the WeLock app), so the
-client never polls; it logs in only when one of the two calls above is needed.
+The cloud is used for setup, unlock commands, and on-demand read-only queries.
+Every login can end other sessions of the account (e.g. the WeLock app), so the
+client never polls; it logs in only when a cloud call is needed.
 """
 
 from __future__ import annotations
@@ -32,6 +29,7 @@ from .const import (
     DEFAULT_ACCESS_LOG_PAGE_SIZE,
     ENDPOINT_AUTH,
     ENDPOINT_DEVICES,
+    ENDPOINT_PERMISSION_LIST,
     ENDPOINT_UNLOCK,
     ENDPOINT_UNLOCK_RECORD,
 )
@@ -300,6 +298,51 @@ def access_records_from_attributes(attributes: Any) -> list[WeLockAccessRecord]:
     return [record for record in records if record is not None]
 
 
+@dataclass(frozen=True)
+class WeLockPermission:
+    """Allowlisted fields from a cloud permission; local profiles are not represented."""
+
+    nickname: str | None
+    account: str | None
+    role_id: int | None
+    begin_time: str | None
+    end_time: str | None
+
+
+def _permission_text(item: dict[str, Any], key: str) -> str | None:
+    value = item.get(key)
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or len(value) > 256 or any(ord(c) < 32 for c in value):
+        raise WeLockApiError("Invalid permission field")
+    return value
+
+
+def parse_permissions(data: Any) -> list[WeLockPermission]:
+    """Parse only known fields; reject unknown list shapes rather than reporting empty."""
+    if not isinstance(data, list):
+        raise WeLockApiError("Invalid permission list")
+    permissions = []
+    for item in data:
+        if not isinstance(item, dict) or not any(
+            key in item for key in ("nickName", "account", "roleID", "beginTime", "endTime")
+        ):
+            raise WeLockApiError("Invalid permission entry")
+        role = item.get("roleID")
+        if role is not None and type(role) is not int:
+            raise WeLockApiError("Invalid permission role")
+        permissions.append(
+            WeLockPermission(
+                nickname=_permission_text(item, "nickName"),
+                account=_permission_text(item, "account"),
+                role_id=role,
+                begin_time=_permission_text(item, "beginTime"),
+                end_time=_permission_text(item, "endTime"),
+            )
+        )
+    return permissions
+
+
 def parse_unlock_command(data: Any) -> bytes:
     """Turn the ``data`` of ``/Command/UnLock`` into the raw command bytes."""
     if not isinstance(data, dict):
@@ -446,6 +489,13 @@ class WeLockApiClient:
             },
         )
         return parse_access_records(data)
+
+    async def async_get_permissions(self, device_number: str) -> list[WeLockPermission]:
+        """Fetch cloud permissions for one lock, only when explicitly requested."""
+        if not device_number.strip():
+            raise WeLockApiError("Device number is required")
+        data = await self._authorized(ENDPOINT_PERMISSION_LIST, {"deviceNumber": device_number})
+        return parse_permissions(data)
 
     async def async_request_unlock_command(
         self,

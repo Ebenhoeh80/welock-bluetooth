@@ -14,6 +14,7 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   des letzten brauchbaren Werts ohne zusätzliche Verbindungen. Wert und Zeitstempel sind nach
   Neuladen oder Neustart zunächst unbekannt; fehlgeschlagene und nicht dekodierbare Lesungen
   erhalten den vorherigen Wert.
+- Der Admin-Dienst `welock_ble.fetch_permissions` liefert auf Abruf eine gefilterte Cloud-Berechtigungsübersicht für ein ausgewähltes Gerät. Lokale Profile bleiben unbekannt; die Aktion erzeugt keinen Sensor oder Recorder-Zustand. Die Cloud-Anmeldung kann die WeLock-App abmelden.
 
 ### Behoben
 - Cloud-Anmeldung und Anfrage werden kontobezogen über alle Integrations-Clients einschließlich
