@@ -35,6 +35,7 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   werden sicher abgewiesen, statt ein nicht loop-sicheres Lock zu teilen.
 - Fehlerhafte Cloud-Zutrittsantworten erscheinen nicht mehr als erfolgreiches leeres
   Protokoll.
+- Eine nicht dekodierbare oder ungültige Batterielesung löst jetzt wie ein BLE-Fehler einen kurzen Wiederholungsversuch aus.
 
 ## [3.2.0-rc.2] - 2026-12-11
 

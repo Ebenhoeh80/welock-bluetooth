@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cancellation, the cloud might still finish an earlier request; its outcome is unknown. Simultaneous
   use of the same account on different event loops fails closed rather than sharing an unsafe lock.
 - Malformed cloud access-log responses no longer appear as successful empty histories.
+- An undecodable or out-of-range battery reading now schedules the same short retry as a BLE error.
 
 ## [3.2.0-rc.2] - 2026-12-11
 

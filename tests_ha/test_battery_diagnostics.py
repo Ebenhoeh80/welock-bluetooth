@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -12,6 +13,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.welock_ble.ble import WeLockBleError
 from custom_components.welock_ble.const import CONF_MODEL
+from custom_components.welock_ble.coordinator import BATTERY_RETRY_INTERVAL
 from custom_components.welock_ble.protocol import BatteryResponse
 
 from .conftest import FakeLock
@@ -47,8 +49,11 @@ async def test_scheduled_reads_preserve_last_usable_value_and_time(
             if isinstance(answer, Exception)
             else AsyncMock(return_value=answer)
         )
+        before = time.monotonic()
         with patch("custom_components.welock_ble.coordinator.async_exchange", exchange):
             await coordinator.async_refresh()
+        retry = min(BATTERY_RETRY_INTERVAL, coordinator._battery_interval)
+        assert before + retry <= coordinator._next_battery_read <= time.monotonic() + retry
         assert coordinator.battery == 80
         assert coordinator.battery_last_read == stamp
         assert hass.states.get(battery_id).state == "80"

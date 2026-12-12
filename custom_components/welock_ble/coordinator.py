@@ -336,6 +336,12 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.issues.update_battery(battery)
         return True
 
+    def _schedule_battery_retry(self) -> None:
+        """Retry a failed or undecodable battery read before the normal interval."""
+        self._next_battery_read = time.monotonic() + min(
+            BATTERY_RETRY_INTERVAL, self._battery_interval
+        )
+
     async def _async_update_data(self) -> dict[str, Any]:
         info = bluetooth.async_last_service_info(self.hass, self.address, connectable=False)
         present = bluetooth.async_address_present(self.hass, self.address, connectable=True)
@@ -349,13 +355,10 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             try:
                 async with self._ble_lock:
                     state = await async_exchange(self.hass, self.address)
-                self._record_battery(state)
+                if not self._record_battery(state):
+                    self._schedule_battery_retry()
             except WeLockBleError as err:
-                # Do not leave the battery unknown for a whole interval (hours):
-                # retry after a short delay instead.
-                self._next_battery_read = time.monotonic() + min(
-                    BATTERY_RETRY_INTERVAL, self._battery_interval
-                )
+                self._schedule_battery_retry()
                 _LOGGER.debug("Battery read from %s failed: %s", self.address, err)
         self.issues.update_presence(present)
         self.issues.update_battery(self.battery)
