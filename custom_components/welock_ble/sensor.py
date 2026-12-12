@@ -162,7 +162,7 @@ class WeLockLastAccessSensor(WeLockEntity, RestoreEntity, SensorEntity):
     async def async_added_to_hass(self) -> None:
         """Restore the last fetched entries after a restart or reload."""
         await super().async_added_to_hass()
-        if self.coordinator.access_records:
+        if self.coordinator.access_records or self.coordinator.access_history.last_success:
             return
         last_state = await self.async_get_last_state()
         if last_state is None:
@@ -179,23 +179,33 @@ class WeLockLastAccessSensor(WeLockEntity, RestoreEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return details of the latest entry and the most recent entries."""
         records = self.coordinator.access_records
-        if not records:
-            return {"records": []}
-        latest = records[0]
-        return {
-            "user": latest.user,
-            "method": latest.method,
-            "success": latest.success,
+        history = self.coordinator.access_history
+        attributes: dict[str, Any] = {
+            "source": "cloud_access_log",
+            "last_success": history.last_success,
+            "last_attempt": history.last_attempt,
+            "last_error": history.error,
             "records": [
                 {
                     "time": record.time,
                     "user": record.user,
                     "method": record.method,
+                    "method_detail": record.method_detail,
+                    "operating_state": record.operating_state,
                     "success": record.success,
                 }
                 for record in records[:20]
             ],
         }
+        if records:
+            latest = records[0]
+            attributes.update(
+                user=latest.user,
+                method=latest.method,
+                method_detail=latest.method_detail,
+                success=latest.success,
+            )
+        return attributes
 
 
 class WeLockUnlockCountSensor(WeLockEntity, SensorEntity):

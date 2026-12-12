@@ -137,7 +137,15 @@
       "fields": {
         "page_size": {
           "name": "Nombre d'entrées",
-          "description": "Combien des entrées de journal les plus récentes récupérer."
+          "description": "Nombre maximal d'entrées par page."
+        },
+        "device_id": {
+          "name": "Serrure",
+          "description": "Sélectionnez un appareil WeLock. Sans sélection, toutes les serrures chargées sont consultées."
+        },
+        "page_no": {
+          "name": "Page",
+          "description": "Numéro de page à partir de 1. Seule la page 1 peut produire des événements de nouvelles entrées."
         }
       }
     },
@@ -205,6 +213,9 @@
     },
     "import_not_supported": {
       "message": "Ce modèle de serrure demande toujours la commande de déverrouillage au cloud ; une table locale ne serait jamais utilisée, donc rien n'a été importé."
+    },
+    "access_wrong_device": {
+      "message": "L’appareil sélectionné n’est pas un appareil WeLock chargé."
     }
   },
   "issues": {

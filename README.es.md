@@ -207,6 +207,12 @@ Por eso el sensor muestra `unknown` hasta que ejecute el servicio una vez. Nunca
 
 > ⚠️ Cada descarga **cierra las demás sesiones de la cuenta** (p. ej. la aplicación WeLock), porque se necesita un inicio de sesión en la nube. Por eso se carga **solo bajo demanda**, no automáticamente. El número de teléfono del registro original **no** se guarda a propósito.
 
+Seleccione un dispositivo con `device_id`; sin selección se consultan como antes **todas** las cerraduras cargadas (un inicio de sesión por cerradura). `page_no` (1 por defecto, 1–1000) y `page_size` (20 por defecto, 1–100) solicitan una página por llamada. La página 1 inicia una nueva instantánea y se pueden añadir páginas posteriores. Se guardan como máximo 100 registros por configuración, deduplicados solo por `id` válida; los registros sin ID no se fusionan. El sensor muestra hasta 20. `last_attempt`, `last_success` (UTC, cualquier página), `last_error` (clase de excepción o null) y `source` permiten identificar datos antiguos o errores; los estados antiguos restaurados no tienen fecha de consulta conocida.
+
+El evento de bus HA `welock_ble_access` es independiente de los intentos de apertura de HA. La primera consulta correcta de la página 1 establece una línea base sin eventos. Después solo generan eventos las ID nuevas **anteriores a una ID de la línea base compartida** en la página 1. ID ausentes o duplicadas, falta de coincidencia, páginas antiguas o ID fuera de la ventana limitada pueden impedir la detección. Se presuponen ID de nube tipadas, estables y únicas y orden de más reciente a más antiguo; no es una auditoría completa ni de entrega exactamente una vez. La línea base se guarda antes de emitir, por lo que una interrupción puede perder eventos. Campos: `config_entry_id`, `source`, `time`, `method`, `method_detail`, `success`, `position`; sin nombre, teléfono ni ID. `method` conserva `local`/`app`/`unknown`. La app clasifica el estado 1 como `FP1`, expuesto además como `method_detail: fingerprint`; es una clasificación de la app, no una prueba física independiente. No se adivinan códigos desconocidos.
+
+Los nombres y horarios son sensibles: el almacenamiento local limitado y el recorder de HA, si el sensor está activo, pueden conservarlos. Restrinja acceso y retención; al eliminar la configuración se borra el almacenamiento de la integración, no el historial del recorder. No se añaden llamadas automáticas a la nube.
+
 ---
 
 ## 🔐 Permisos de la nube (servicio para administradores)

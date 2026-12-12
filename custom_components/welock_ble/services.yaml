@@ -6,9 +6,24 @@ fetch_access_log:
     and therefore ends other sessions of the account (for example the WeLock
     app on your phone), so use it only when you need it.
   fields:
+    device_id:
+      name: Lock
+      description: Select one WeLock device. If omitted, all configured locks are fetched.
+      selector:
+        device:
+          integration: welock_ble
+    page_no:
+      name: Page
+      description: Page to fetch, starting at 1. Only page 1 can produce new-entry events.
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 1000
+          mode: box
     page_size:
       name: Number of entries
-      description: How many of the most recent access-log entries to fetch.
+      description: Maximum entries per page.
       default: 20
       selector:
         number:

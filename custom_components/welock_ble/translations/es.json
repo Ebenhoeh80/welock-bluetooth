@@ -137,7 +137,15 @@
       "fields": {
         "page_size": {
           "name": "Número de entradas",
-          "description": "Cuántas de las entradas más recientes del registro obtener."
+          "description": "Número máximo de entradas por página."
+        },
+        "device_id": {
+          "name": "Cerradura",
+          "description": "Seleccione un dispositivo WeLock. Sin selección se consultan todas las cerraduras cargadas."
+        },
+        "page_no": {
+          "name": "Página",
+          "description": "Número de página desde 1. Solo la página 1 puede generar eventos de entradas nuevas."
         }
       }
     },
@@ -205,6 +213,9 @@
     },
     "import_not_supported": {
       "message": "Este modelo de cerradura siempre pide el comando de desbloqueo a la nube; una tabla local de comandos nunca se usaría, así que no se importó nada."
+    },
+    "access_wrong_device": {
+      "message": "El dispositivo seleccionado no es un dispositivo WeLock cargado."
     }
   },
   "issues": {

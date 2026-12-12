@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   usable reading without extra connections. The value and timestamp start unknown after reload
   or restart; failed and undecodable reads retain the previous reading.
 - Admin-only `welock_ble.fetch_permissions` returns a filtered, on-demand cloud permission snapshot for one selected device. Local profiles remain unknown; the action creates no sensor or Recorder state. A cloud login may end the WeLock app session.
+- On-demand cloud access history supports device selection and pages, bounded persistent
+  snapshots, freshness/errors and conservative `welock_ble_access` events. Existing calls
+  without a device still fetch every loaded lock. First-page baselines never emit events;
+  missing IDs or overlap can suppress detection. Cloud login still ends app sessions.
+- The app's state-1 `FP1` classification is exposed as additional `method_detail`; the
+  existing `method` remains `local`. This is not hardware verification.
 
 ### Fixed
 - Serialize cloud login and request together per account across integration clients, including setup
@@ -23,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prevent logins from the app, other processes, or unrecognized account aliases. After a timeout or
   cancellation, the cloud might still finish an earlier request; its outcome is unknown. Simultaneous
   use of the same account on different event loops fails closed rather than sharing an unsafe lock.
+- Malformed cloud access-log responses no longer appear as successful empty histories.
 
 ## [3.2.0-rc.2] - 2026-12-11
 

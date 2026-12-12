@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
+from .access_history import AccessHistory
 from .api import (
     CannotConnect,
     InvalidAuth,
@@ -184,6 +185,8 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.battery_last_read: datetime | None = None
         # Access log, filled on demand by the fetch_access_log service (never polled).
         self.access_records: list[WeLockAccessRecord] = []
+        self.access_history = AccessHistory(hass, entry.entry_id)
+        self._access_lock = asyncio.Lock()
 
     @property
     def _status_request(self) -> ChallengeRequest:
@@ -514,26 +517,41 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         )
 
-    async def async_fetch_access_log(self, page_size: int) -> int:
-        """Fetch the lock's access log from the cloud (on demand only).
+    async def async_fetch_access_log(self, page_size: int, page_no: int = 1) -> int:
+        """Fetch one cloud page on demand, serialising baseline and event updates."""
+        async with self._access_lock:
+            try:
+                records = await self.api.async_get_access_log(
+                    self.device_number, page_no=page_no, page_size=page_size
+                )
+            except WeLockApiError as err:
+                await self.access_history.async_failure(err)
+                self.async_update_listeners()
+                if isinstance(err, InvalidAuth):
+                    self._entry.async_start_reauth(self.hass)
+                    raise HomeAssistantError(
+                        translation_domain=DOMAIN, translation_key="reauth_required"
+                    ) from err
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="cloud_error",
+                    translation_placeholders={"error": str(err)},
+                ) from err
 
-        Returns the number of records fetched. Logs in and therefore ends other
-        sessions of the account, so this runs only when the user triggers it.
-        """
-        try:
-            records = await self.api.async_get_access_log(self.device_number, page_size=page_size)
-        except InvalidAuth as err:
-            self._entry.async_start_reauth(self.hass)
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="reauth_required"
-            ) from err
-        except (CannotConnect, WeLockApiError) as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="cloud_error",
-                translation_placeholders={"error": str(err)},
-            ) from err
-
-        self.access_records = records
-        self.async_update_listeners()
-        return len(records)
+            new = await self.access_history.async_accept(page_no, records)
+            self.access_records = self.access_history.records
+            self.async_update_listeners()
+            for record in reversed(new):
+                self.hass.bus.async_fire(
+                    f"{DOMAIN}_access",
+                    {
+                        "config_entry_id": self._entry.entry_id,
+                        "source": "cloud_access_log",
+                        "time": record.time,
+                        "method": record.method,
+                        "method_detail": record.method_detail,
+                        "success": record.success,
+                        "position": record.position,
+                    },
+                )
+            return len(records)

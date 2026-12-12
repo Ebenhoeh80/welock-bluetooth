@@ -153,7 +153,15 @@
       "fields": {
         "page_size": {
           "name": "Anzahl der Einträge",
-          "description": "Wie viele der neuesten Protokolleinträge abgerufen werden."
+          "description": "Höchstzahl der Einträge pro Seite."
+        },
+        "device_id": {
+          "name": "Schloss",
+          "description": "Ein WeLock-Gerät auswählen. Ohne Auswahl werden alle geladenen Schlösser abgerufen."
+        },
+        "page_no": {
+          "name": "Seite",
+          "description": "Seitennummer ab 1. Nur Seite 1 kann Ereignisse für neue Einträge erzeugen."
         }
       }
     },
@@ -221,6 +229,9 @@
     },
     "import_not_supported": {
       "message": "Dieses Schlossmodell fragt den Entsperrbefehl immer bei der Cloud an; eine lokale Befehlstabelle würde nie verwendet, daher wurde nichts importiert."
+    },
+    "access_wrong_device": {
+      "message": "Das ausgewählte Gerät ist kein geladenes WeLock-Gerät."
     }
   },
   "issues": {

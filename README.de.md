@@ -288,6 +288,35 @@ du selbst auslöst.
 > automatisch. Die Telefonnummer aus dem Rohdatensatz wird bewusst **nicht**
 > übernommen.
 
+Mit `device_id` ein WeLock-Gerät auswählen; ohne Auswahl werden wie bisher
+**alle** geladenen Schlösser abgefragt (je ein Login). `page_no` (Standard 1,
+1–1000) und `page_size` (Standard 20, 1–100) rufen je Aufruf eine Seite ab.
+Seite 1 beginnt einen neuen Schnappschuss; weitere Seiten können ergänzt werden.
+Pro Konfiguration werden höchstens 100 Einträge gespeichert, nur anhand einer
+verwendbaren Cloud-`id` dedupliziert; Einträge ohne ID bleiben getrennt. Der
+Sensor zeigt höchstens 20. `last_attempt`, `last_success` (UTC, für jede Seite),
+`last_error` (Ausnahmeklasse oder null) und `source` unterscheiden alte Daten von
+Fehlern. Bei alten wiederhergestellten Sensorzuständen ist die Abrufzeit unbekannt.
+
+Das HA-Busereignis `welock_ble_access` ist vom HA-Entriegelungsversuch getrennt.
+Der erste erfolgreiche Abruf von Seite 1 bildet eine Baseline ohne Ereignisse.
+Danach erzeugen nur bisher ungesehene IDs **vor einer überlappenden Baseline-ID**
+auf Seite 1 Ereignisse. Fehlende/doppelte IDs, fehlende Überlappung, ältere Seiten
+und IDs außerhalb des begrenzten Fensters können die Erkennung verhindern. Das
+setzt stabile, eindeutige typisierte Cloud-IDs und neueste Einträge zuerst voraus
+und ist kein vollständiges oder garantiert exakt einmaliges Auditprotokoll. Die Baseline wird vor der Ausgabe gespeichert;
+bei einer Unterbrechung können Ereignisse verloren gehen. Felder: `config_entry_id`,
+`source`, `time`, `method`, `method_detail`, `success`, `position`; ohne Namen,
+Telefonnummer oder Datensatz-ID. `method` behält `local`/`app`/`unknown`. Die
+App ordnet Zustand 1 `FP1` zu; dies erscheint zusätzlich als `method_detail:
+fingerprint`. Das ist die App-Klassifikation, kein unabhängiger Nachweis eines
+physischen Fingerabdrucks. Unbekannte Zustände werden nicht geraten.
+
+Namen und Zeiten sind sensibel: Der begrenzte lokale Speicher und bei aktiviertem
+Sensor der HA-Recorder können sie aufbewahren. Zugriff und Aufbewahrung begrenzen;
+das Entfernen des Eintrags löscht den Integrationsspeicher, nicht die Recorder-Historie.
+Es kommen keine automatischen Cloud-Aufrufe hinzu.
+
 ---
 
 ## 🔐 Cloud-Berechtigungen (Admin-Dienst)

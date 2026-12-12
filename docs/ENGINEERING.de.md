@@ -7,6 +7,22 @@ dabei. Zuletzt aktualisiert: 2026-11-23 (Version 2.6.1).
 
 Englische Fassung: [ENGINEERING.md](ENGINEERING.md).
 
+## Beleg für die Klassifikation von Cloud-Zutrittseinträgen
+
+Statische Prüfung der vorhandenen Blutter-Ausgabe für ARM64-`libapp.so`, SHA-256
+`32f26edb675bd0c7e70d5cdd4d5f4513d97a67e92cf1b26b471cf62e9bf3a106`:
+`OpenRecordModel.fromJson` liest `operatingState` bei `0x83fe8c` und ordnet Wert 1
+bei `0x83fef8` dem Objekt `OpenType@b07041` zu; der Objektpool nennt es `FP1`
+(`pp+0x11670`), Wert 6 dagegen `BLE_APP6` (`pp+0x11698`). Die Icon-Auswahl der
+App verknüpft das erste Objekt zusätzlich mit `pv_f_s_btn.svg`. Das stützt die
+Fingerabdruck-**Klassifikation der App**, nicht den physischen Nachweis, wodurch
+ein Servereintrag entstanden ist. Der früher beobachtete Wert 1 bei einem lokalen
+Knauf-Eintrag passt zum bisherigen breiten Feld `local`, beweist aber die
+physische Methode nicht unabhängig. Es erfolgte keine neue Cloud- oder
+Gerätebeobachtung. Die gespeicherten Blutter-Assemblies sind generierte Analyse,
+kein originaler Dart-Quelltext. Eine neue REA-Android-Prüfung war mangels
+konfiguriertem JADX-Provider nicht möglich; hierfür wird keine REA-Evidenz behauptet.
+
 ## 1. Architektur und Datenfluss
 
 ```

@@ -7,6 +7,22 @@ recovers, what is checked automatically, and which options were rejected and why
 measured, with date and method; where something was not measured, it says so.
 Last updated: 2026-11-23 (version 2.6.1).
 
+## Cloud access record classification evidence
+
+Static inspection of the existing Blutter output for ARM64 `libapp.so`, SHA-256
+`32f26edb675bd0c7e70d5cdd4d5f4513d97a67e92cf1b26b471cf62e9bf3a106`:
+`OpenRecordModel.fromJson` reads `operatingState` at `0x83fe8c` and maps value 1
+at `0x83fef8` to object `OpenType@b07041`; the object pool names it `FP1`
+(`pp+0x11670`), while value 6 maps to `BLE_APP6` (`pp+0x11698`). The app's
+record-icon selection also associates the first object with `pv_f_s_btn.svg`.
+This supports the **app's** fingerprint classification, not a physical test of
+what produced a server record. Previously observed state 1 on a local/knob entry
+is compatible with the legacy broad `local` field; it does not independently
+prove the physical method. No new cloud or device observation was performed.
+The retained Blutter assembly is generated analysis, not original Dart source.
+A fresh REA Android inspection could not run because its JADX provider was not
+configured; no REA evidence is claimed for this mapping.
+
 ## 1. Architecture and data flow
 
 ```

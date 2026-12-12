@@ -226,8 +226,9 @@ def parse_device_list(data: Any) -> list[WeLockDevice]:
     return [device for device in devices if device is not None]
 
 
-# Observed, not exhaustively confirmed meanings (app 4.5.x, model SECBREBL01).
-_OPERATING_STATE = {1: "local", 6: "app"}  # 1 = knob/keypad, 6 = BLE/app (cloud)
+# Legacy broad labels; the app classifies state 1 as FP1 (see ENGINEERING.md).
+# Neither label independently proves the physical operation at the lock.
+_OPERATING_STATE = {1: "local", 6: "app"}
 
 
 @dataclass(frozen=True)
@@ -243,6 +244,45 @@ class WeLockAccessRecord:
     method: str  # "local" | "app" | "unknown" (from operatingState)
     success: bool | None  # unlockResult == 1
     position: int | None
+    record_id: str | None = None  # cloud id, when present and safe to retain
+    operating_state: int | None = None
+
+    @property
+    def method_detail(self) -> str | None:
+        """App's classification, not independent proof of the physical method."""
+        return "fingerprint" if self.operating_state == 1 else None
+
+
+def _record_id(value: Any) -> str | None:
+    """Accept only bounded scalar cloud IDs; do not invent an identity."""
+    if type(value) is int:
+        value = str(value)
+        return f"i:{value}" if len(value) <= 128 else None
+    if not isinstance(value, str) or not value.strip() or len(value) > 128:
+        return None
+    return f"s:{value}"
+
+
+def _stored_record_id(value: Any) -> str | None:
+    """Restore only the typed identity created from an API response."""
+    if not isinstance(value, str) or len(value) > 130:
+        return None
+    if value.startswith("s:") and value[2:].strip():
+        return value
+    if value.startswith("i:") and value[2:].lstrip("-").isdigit():
+        return value
+    return None
+
+
+def _record_text(value: Any) -> str | None:
+    """Keep cloud-provided access text bounded, without logging raw values."""
+    value = _non_blank(value)
+    return value.strip()[:256] if value else None
+
+
+def _record_int(value: Any) -> int | None:
+    """Do not interpret booleans or fractional numbers as cloud status codes."""
+    return _as_int(value) if type(value) is int or isinstance(value, str) else None
 
 
 def parse_access_records(data: Any) -> list[WeLockAccessRecord]:
@@ -253,16 +293,18 @@ def parse_access_records(data: Any) -> list[WeLockAccessRecord]:
     for item in data:
         if not isinstance(item, dict):
             continue
-        state = _as_int(item.get("operatingState"))
-        result = _as_int(item.get("unlockResult"))
-        user = _non_blank(item.get("nickName") or item.get("userName"))
+        state = _record_int(item.get("operatingState"))
+        result = _record_int(item.get("unlockResult"))
+        user = _record_text(item.get("nickName") or item.get("userName"))
         records.append(
             WeLockAccessRecord(
-                time=_non_blank(item.get("unlockingTime")),
+                time=_record_text(item.get("unlockingTime")),
                 user=user.strip() if user else None,
                 method=_OPERATING_STATE.get(state, "unknown") if state is not None else "unknown",
-                success=(result == 1) if result is not None else None,
-                position=_as_int(item.get("position")),
+                success=(result == 1) if result in (0, 1) else None,
+                position=_record_int(item.get("position")),
+                record_id=_record_id(item.get("id")),
+                operating_state=state,
             )
         )
     return records
@@ -275,11 +317,13 @@ def _record_from_attributes(item: Any) -> WeLockAccessRecord | None:
     method = item.get("method")
     success = item.get("success")
     return WeLockAccessRecord(
-        time=_non_blank(item.get("time")),
-        user=_non_blank(item.get("user")),
-        method=method if isinstance(method, str) and method else "unknown",
+        time=_record_text(item.get("time")),
+        user=_record_text(item.get("user")),
+        method=_record_text(method) or "unknown",
         success=success if isinstance(success, bool) else None,
-        position=None,
+        position=_record_int(item.get("position")),
+        record_id=_stored_record_id(item.get("record_id")),
+        operating_state=_record_int(item.get("operating_state")),
     )
 
 
@@ -478,8 +522,12 @@ class WeLockApiClient:
         Read-only. Like every cloud call this logs in and therefore ends other
         sessions of the account; it is meant to be used sparingly, on demand.
         """
-        if not device_number.strip():
+        if not isinstance(device_number, str) or not device_number.strip():
             raise WeLockApiError("Device number is required")
+        if type(page_no) is not int or not 1 <= page_no <= 1000:
+            raise WeLockApiError("Page number must be between 1 and 1000")
+        if type(page_size) is not int or not 1 <= page_size <= 100:
+            raise WeLockApiError("Page size must be between 1 and 100")
         data = await self._authorized(
             ENDPOINT_UNLOCK_RECORD,
             {
@@ -488,6 +536,18 @@ class WeLockApiClient:
                 "pageSize": str(page_size),
             },
         )
+        if (
+            not isinstance(data, list)
+            or len(data) > page_size
+            or any(
+                not isinstance(item, dict)
+                or not any(
+                    key in item for key in ("id", "unlockingTime", "operatingState", "unlockResult")
+                )
+                for item in data
+            )
+        ):
+            raise WeLockApiError("Access log has an invalid format")
         return parse_access_records(data)
 
     async def async_get_permissions(self, device_number: str) -> list[WeLockPermission]:

@@ -280,6 +280,35 @@ example from a script or an automation that you trigger yourself.
 > not automatically. The phone number in the raw record is intentionally **not**
 > kept.
 
+Choose a WeLock device with `device_id`, or omit it to retain the original
+behaviour of fetching **all** loaded locks (one login per lock). `page_no`
+(default 1, range 1–1000) and `page_size` (default 20, range 1–100) request one
+page per call. Fetching page 1 starts a new snapshot; later pages can be added.
+At most 100 records are stored per config entry, deduplicated only by a usable
+cloud `id`; entries without an ID are not collapsed. The sensor shows at most
+20. The sensor's `last_attempt`, `last_success` (UTC, for any page), `last_error`
+(exception class or null) and `source` distinguish old data from a failed fetch.
+Old restored sensor states have unknown fetch times.
+
+The `welock_ble_access` HA bus event is separate from HA's unlock-attempt event.
+A first successful page-1 fetch establishes a baseline without events. Later,
+only previously unseen IDs **before an overlapping baseline ID** on page 1 emit;
+missing/duplicate IDs, a missing overlap, older pages and IDs outside the bounded
+window can prevent detection. This assumes stable, unique typed cloud IDs and
+that the cloud orders page 1 newest first; it is not a complete or exactly-once
+audit trail. The baseline is saved before
+publishing, so interruption can lose events. Payload: `config_entry_id`,
+`source`, `time`, `method`, `method_detail`, `success`, `position`; no name,
+phone or record ID. `method` retains the existing `local`/`app`/`unknown` values.
+The app classifies state 1 as `FP1`, exposed additionally as `method_detail:
+fingerprint`; this is app classification, not independent proof of a physical
+fingerprint. Unknown states are not guessed.
+
+Access names and times are sensitive: the bounded local store and, if enabled,
+the sensor/HA recorder can retain them. Restrict access and recorder retention;
+removing the config entry deletes the integration's store, not recorder history.
+No automatic cloud call is introduced.
+
 ---
 
 ## 🔐 Cloud permissions (admin service)

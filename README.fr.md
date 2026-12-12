@@ -208,6 +208,12 @@ Le capteur affiche donc « inconnu » tant que vous n'avez pas exécuté le serv
 
 > ⚠️ Chaque récupération **déconnecte les autres sessions du compte** (par ex. l'application WeLock), car une connexion au cloud est nécessaire. Elle n'est donc chargée **que sur demande**, et non automatiquement. Le numéro de téléphone figurant dans l'enregistrement brut n'est volontairement **pas** conservé.
 
+Sélectionnez un appareil avec `device_id` ; sans sélection, **toutes** les serrures chargées sont consultées comme auparavant (une connexion par serrure). `page_no` (1 par défaut, 1–1000) et `page_size` (20 par défaut, 1–100) demandent une page par appel. La page 1 commence un nouvel instantané ; les pages suivantes peuvent être ajoutées. Au plus 100 entrées sont stockées par configuration, dédupliquées seulement par `id` valide ; les entrées sans ID restent distinctes. Le capteur en montre au plus 20. `last_attempt`, `last_success` (UTC, toute page), `last_error` (classe d'exception ou null) et `source` indiquent les données anciennes ou les erreurs ; la date des anciens états restaurés est inconnue.
+
+L'événement de bus HA `welock_ble_access` est distinct des tentatives de déverrouillage HA. La première récupération réussie de la page 1 établit une référence sans événement. Ensuite, seules les ID inédites **avant une ID commune avec la référence** sur la page 1 déclenchent un événement. Les ID absentes ou dupliquées, l'absence de recouvrement, les pages anciennes et les ID hors de la fenêtre limitée peuvent empêcher la détection. Des ID cloud typées, stables et uniques et l'ordre du plus récent au plus ancien sont supposés ; ce n'est pas un audit complet ni une livraison garantie exactement une fois. La référence est enregistrée avant l'émission : une interruption peut perdre des événements. Champs : `config_entry_id`, `source`, `time`, `method`, `method_detail`, `success`, `position` ; sans nom, téléphone ni ID. `method` conserve `local`/`app`/`unknown`. L'application classe l'état 1 comme `FP1`, également exposé en `method_detail: fingerprint` ; c'est une classification de l'application, pas une preuve physique indépendante. Les codes inconnus ne sont pas devinés.
+
+Les noms et les heures sont sensibles : le stockage local limité et, si le capteur est activé, l'historique HA peuvent les conserver. Limitez l'accès et la durée de conservation ; supprimer la configuration efface le stockage de l'intégration, pas l'historique HA. Aucun appel cloud automatique n'est ajouté.
+
 ---
 
 ## 🔐 Autorisations cloud (service administrateur)

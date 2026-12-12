@@ -153,7 +153,15 @@
       "fields": {
         "page_size": {
           "name": "Number of entries",
-          "description": "How many of the most recent access-log entries to fetch."
+          "description": "Maximum number of entries per page."
+        },
+        "device_id": {
+          "name": "Lock",
+          "description": "Select one WeLock device. If omitted, all loaded locks are fetched."
+        },
+        "page_no": {
+          "name": "Page",
+          "description": "Page number starting at 1. Only page 1 can produce new-entry events."
         }
       }
     },
@@ -221,6 +229,9 @@
     },
     "import_not_supported": {
       "message": "This lock model always asks the cloud for its unlock command; a local command table would never be used, so nothing was imported."
+    },
+    "access_wrong_device": {
+      "message": "The selected device is not a loaded WeLock device."
     }
   },
   "issues": {
