@@ -13,10 +13,14 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import hmac
 import logging
 import secrets
+import threading
 import time
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -95,6 +99,49 @@ class InvalidAuth(WeLockApiError):
 
 class LockUnavailable(WeLockApiError):
     """The cloud refused to issue an unlock command."""
+
+
+@dataclass
+class _AccountGate:
+    """A lock and its active and waiting users, confined to one event loop."""
+
+    loop: asyncio.AbstractEventLoop
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    users: int = 0
+
+
+# Entries exist only while a request is active or waiting. A process-local keyed
+# digest avoids retaining account names in the registry; credentials are never keys.
+_GATE_KEY = secrets.token_bytes(32)
+_ACCOUNT_GATES: dict[bytes, _AccountGate] = {}
+_GATE_GUARD = threading.Lock()
+
+
+@asynccontextmanager
+async def _account_gate(username: str) -> AsyncIterator[None]:
+    """Serialize an account in this process, failing closed across event loops.
+
+    Case-folding conservatively groups common email case variants; other aliases
+    of the same cloud account cannot be recognized without server support.
+    """
+    key = hmac.digest(_GATE_KEY, username.casefold().encode("utf-8"), "sha256")
+    loop = asyncio.get_running_loop()
+    with _GATE_GUARD:
+        gate = _ACCOUNT_GATES.get(key)
+        if gate is None:
+            gate = _AccountGate(loop)
+            _ACCOUNT_GATES[key] = gate
+        elif gate.loop is not loop:
+            raise CannotConnect("Account is in use on another event loop")
+        gate.users += 1
+    try:
+        async with gate.lock:
+            yield
+    finally:
+        with _GATE_GUARD:
+            gate.users -= 1
+            if gate.users == 0:
+                del _ACCOUNT_GATES[key]
 
 
 @dataclass(frozen=True)
@@ -321,12 +368,22 @@ class WeLockApiClient:
             raise CannotConnect("WeLock Cloud returned invalid JSON") from err
 
     async def async_authenticate(self) -> None:
-        """Log in and keep the access token in memory only."""
+        """Log in and keep the access token in memory only.
+
+        This standalone login is serialized too, but the retained token can be
+        invalidated by a later login, including one from another client or app.
+        Normal API requests always perform their own fresh login.
+        """
+        async with _account_gate(self._username):
+            await self._authenticate_unlocked()
+
+    async def _authenticate_unlocked(self) -> None:
+        """Log in while holding the account gate."""
+        self._access_token = None
         if not self._username or not self._password:
             raise InvalidAuth("Email and password must not be empty")
         offset = datetime.now().astimezone().utcoffset()
         time_offset = int(offset.total_seconds()) if offset else 0
-        self._access_token = None
         status, payload = await self._post(
             ENDPOINT_AUTH,
             build_login_form(self._username, self._password, self._device_id, time_offset),
@@ -350,16 +407,17 @@ class WeLockApiClient:
 
         The token is treated as single-use: any app login invalidates it anyway.
         """
-        await self.async_authenticate()
-        try:
-            status, payload = await self._post(path, form, self._access_token)
-        finally:
-            self._access_token = None
-        if status in (401, 403):
-            raise InvalidAuth(f"WeLock Cloud rejected the token (HTTP {status})")
-        if status != 200:
-            raise CannotConnect(f"Unexpected HTTP status {status}")
-        return parse_envelope(payload)
+        async with _account_gate(self._username):
+            try:
+                await self._authenticate_unlocked()
+                status, payload = await self._post(path, form, self._access_token)
+            finally:
+                self._access_token = None
+            if status in (401, 403):
+                raise InvalidAuth(f"WeLock Cloud rejected the token (HTTP {status})")
+            if status != 200:
+                raise CannotConnect(f"Unexpected HTTP status {status}")
+            return parse_envelope(payload)
 
     async def async_get_devices(self) -> list[WeLockDevice]:
         """Return the locks of the account including their BLE modules."""

@@ -14,6 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   usable reading without extra connections. The value and timestamp start unknown after reload
   or restart; failed and undecodable reads retain the previous reading.
 
+### Fixed
+- Serialize cloud login and request together per account across integration clients, including setup
+  and reauthentication, so concurrent operations do not invalidate each other's tokens. Tokens are
+  cleared on request failure or cancellation; unlock requests are never automatically retried.
+  This coordination is process-local, groups trimmed case-insensitive account names, and cannot
+  prevent logins from the app, other processes, or unrecognized account aliases. After a timeout or
+  cancellation, the cloud might still finish an earlier request; its outcome is unknown. Simultaneous
+  use of the same account on different event loops fails closed rather than sharing an unsafe lock.
+
 ## [3.2.0-rc.2] - 2026-12-11
 
 Pre-release. TOUCAEBL51 unlocking remains experimental and has **not** been confirmed on hardware.

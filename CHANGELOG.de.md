@@ -15,6 +15,17 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   Neuladen oder Neustart zunächst unbekannt; fehlgeschlagene und nicht dekodierbare Lesungen
   erhalten den vorherigen Wert.
 
+### Behoben
+- Cloud-Anmeldung und Anfrage werden kontobezogen über alle Integrations-Clients einschließlich
+  Einrichtung und Neuanmeldung serialisiert, damit parallele Vorgänge ihre Tokens nicht gegenseitig
+  ungültig machen. Bei Fehlern oder Abbruch wird das Token der Anfrage gelöscht; Unlock-Anfragen
+  werden nicht automatisch wiederholt. Die Abstimmung gilt nur innerhalb des Prozesses, fasst
+  Kontonamen nach Entfernen äußerer Leerzeichen und ohne Beachtung der Groß-/Kleinschreibung
+  zusammen und kann Anmeldungen durch die App, andere Prozesse oder unbekannte Konto-Aliase nicht
+  verhindern. Nach Timeout oder Abbruch kann die Cloud eine frühere Anfrage noch abschließen; deren
+  Ausgang ist unbekannt. Gleichzeitige Zugriffe auf dasselbe Konto aus verschiedenen Eventloops
+  werden sicher abgewiesen, statt ein nicht loop-sicheres Lock zu teilen.
+
 ## [3.2.0-rc.2] - 2026-12-11
 
 Pre-Release. Das Entsperren eines TOUCAEBL51 bleibt experimentell und ist **nicht** an Hardware
