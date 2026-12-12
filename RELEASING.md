@@ -52,8 +52,9 @@ The tag starts `.github/workflows/release-zip.yml`, which calls the shared workf
 manifest version, builds `welock_ble.zip` (integration files at the zip root, as HACS expects with
 `zip_release`), and creates or updates the GitHub release with the matching changelog section and
 the zip attached. If the tag and the version differ, the workflow fails and nothing is published.
-A second step reads the German section from `CHANGELOG.de.md` and appends it to the release notes,
-so the release page is bilingual.
+A second step reads the German section from `CHANGELOG.de.md` and appends it in a collapsible
+`<details>` block; English remains directly visible. `tests/test_release_notes.py` checks the
+section selection and idempotent bilingual formatting.
 
 ## 6. Verify the release
 

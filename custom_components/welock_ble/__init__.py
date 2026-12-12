@@ -22,7 +22,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service import async_register_admin_service
 
-from .api import WeLockApiClient, WeLockApiError
+from .api import InvalidAuth, WeLockApiClient, WeLockApiError
 from .cache import CommandCache, parse_command_table
 from .const import (
     CONF_ADDRESS,
@@ -116,6 +116,11 @@ async def _async_fetch_permissions(hass: HomeAssistant, call: ServiceCall) -> di
     )
     try:
         permissions = await api.async_get_permissions(entry.data[CONF_DEVICE_NUMBER])
+    except InvalidAuth:
+        entry.async_start_reauth(hass)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="reauth_required"
+        ) from None
     except WeLockApiError:
         # Never pass cloud messages or response contents into logs or service errors.
         raise HomeAssistantError(

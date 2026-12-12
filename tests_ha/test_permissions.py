@@ -11,7 +11,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry, MockUser
 
-from custom_components.welock_ble.api import WeLockApiError, WeLockPermission
+from custom_components.welock_ble.api import InvalidAuth, WeLockApiError, WeLockPermission
 from custom_components.welock_ble.const import CONF_ADDRESS, CONF_DEVICE_NUMBER, DOMAIN
 
 from .conftest import DEVICE_NUMBER, FakeLock
@@ -174,3 +174,25 @@ async def test_cloud_failure_does_not_expose_exception_text(
             context=Context(user_id=admin.id),
         )
     assert "secret-cloud-data" not in str(exc.value)
+
+
+async def test_invalid_auth_starts_reauthentication(
+    hass: HomeAssistant, config_entry: MockConfigEntry, fake_lock: FakeLock
+) -> None:
+    await _setup(hass, config_entry)
+    admin = MockUser(is_owner=True).add_to_hass(hass)
+    with (
+        patch(FETCH, side_effect=InvalidAuth("sensitive")),
+        patch.object(type(config_entry), "async_start_reauth") as reauth,
+        pytest.raises(HomeAssistantError) as exc,
+    ):
+        await hass.services.async_call(
+            DOMAIN,
+            "fetch_permissions",
+            {"device_id": _device_id(hass)},
+            blocking=True,
+            return_response=True,
+            context=Context(user_id=admin.id),
+        )
+    reauth.assert_called_once_with(hass)
+    assert "sensitive" not in str(exc.value)
