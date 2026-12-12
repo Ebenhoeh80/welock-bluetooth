@@ -60,7 +60,8 @@ Manifest-Version passt, baut `welock_ble.zip` (Integrationsdateien Zip-Wurzel, w
 `zip_release` erwartet) und erstellt oder aktualisiert das GitHub-Release mit dem passenden
 Changelog-Abschnitt und dem Zip-Anhang. Weichen Tag und Version ab, schlägt der Workflow fehl und
 nichts wird veröffentlicht. Ein zweiter Schritt liest den deutschen Abschnitt aus
-`CHANGELOG.de.md` und hängt ihn an die Release-Notes, sodass die Release-Seite zweisprachig ist.
+`CHANGELOG.de.md` und hängt ihn als ausklappbaren `<details>`-Block an; Englisch bleibt direkt
+sichtbar. `tests/test_release_notes.py` prüft Abschnittsauswahl und wiederholbare Formatierung.
 
 ## 6. Release prüfen
 

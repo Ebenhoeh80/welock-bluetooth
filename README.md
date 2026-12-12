@@ -31,6 +31,7 @@ A suite for **WeLock smart door locks** (e.g. Touch41, SECBN51, PCB41, SECBREBL0
 - [Options](#-options)
 - [Local offline unlock](#-local-offline-unlock)
 - [Access log (service)](#-access-log-service)
+- [Cloud permissions (admin service)](#-cloud-permissions-admin-service)
 - [Operation & behaviour](#-operation--behaviour)
 - [Troubleshooting](#-troubleshooting)
 - [Privacy & security](#-privacy--security)
@@ -54,7 +55,7 @@ Home Assistant                          Lock (BLE)                 WeLock cloud
      │  3. write command  ──────────────────▶│  knob engages for ~10 s    │
 ```
 
-* The cloud is contacted **only** during setup, re-authentication and unlocking. There is **no cloud polling**.
+* The cloud is contacted during setup, re-authentication, unlocking and optional on-demand access-log or permissions requests. There is **no cloud polling**.
 * Reachability and signal strength come from the Home Assistant Bluetooth stack; the battery level is read directly from the lock.
 * Each unlock command is tied to the lock's one-byte challenge (`randomFactor`), which has only **256** possible values, so a captured command can work again whenever the same challenge value recurs — the BLE traffic is **not** replay-proof. Learned commands are also cached locally in Home Assistant's storage.
 
@@ -137,6 +138,14 @@ After step 3, HA creates the device with all entities.
 | `sensor.<name>_last_access` | Sensor (diagnostic, disabled by default) | Last entry of the access log (who, when, how). Stays `unknown` until the `welock_ble.fetch_access_log` service has been run once; the last fetched entries are kept across restarts. |
 
 The exact entity IDs depend on the BLE name and the HA language.
+
+The diagnostic **Battery last read** timestamp shows the age of the last usable battery
+reading accepted by the integration. The battery sensor's `source` attribute is `bluetooth`
+once a value has been read. The value is retained after failed or undecodable reads; it is
+not a live measurement and may be old. Both value and timestamp start unknown after an
+integration reload or HA restart. Reads use the existing schedule or an unlock attempt;
+this diagnostic adds no BLE connections or cloud logins. On the experimental app path,
+a battery answer is recorded only once its challenge answer is also available.
 
 ### Repairs hints and services
 
@@ -271,6 +280,54 @@ example from a script or an automation that you trigger yourself.
 > not automatically. The phone number in the raw record is intentionally **not**
 > kept.
 
+Choose a WeLock device with `device_id`, or omit it to retain the original
+behaviour of fetching **all** loaded locks (one login per lock). `page_no`
+(default 1, range 1–1000) and `page_size` (default 20, range 1–100) request one
+page per call. Fetching page 1 starts a new snapshot; later pages can be added.
+At most 100 records are stored per config entry, deduplicated only by a usable
+cloud `id`; entries without an ID are not collapsed. The sensor shows at most
+20. The sensor's `last_attempt`, `last_success` (UTC, for any page), `last_error`
+(exception class or null) and `source` distinguish old data from a failed fetch.
+Old restored sensor states have unknown fetch times.
+
+The `welock_ble_access` HA bus event is separate from HA's unlock-attempt event.
+A first successful page-1 fetch establishes a baseline without events. Later,
+only previously unseen IDs **before an overlapping baseline ID** on page 1 emit;
+missing/duplicate IDs, a missing overlap, older pages and IDs outside the bounded
+window can prevent detection. This assumes stable, unique typed cloud IDs and
+that the cloud orders page 1 newest first; it is not a complete or exactly-once
+audit trail. The baseline is saved before
+publishing, so interruption can lose events. Payload: `config_entry_id`,
+`source`, `time`, `method`, `method_detail`, `success`, `position`; no name,
+phone or record ID. `method` retains the existing `local`/`app`/`unknown` values.
+The app classifies state 1 as `FP1`, exposed additionally as `method_detail:
+fingerprint`; this is app classification, not independent proof of a physical
+fingerprint. Unknown states are not guessed.
+
+Access names and times are sensitive: the bounded local store and, if enabled,
+the sensor/HA recorder can retain them. Restrict access and recorder retention;
+removing the config entry deletes the integration's store, not recorder history.
+No automatic cloud call is introduced.
+
+---
+
+## 🔐 Cloud permissions (admin service)
+
+Call `welock_ble.fetch_permissions` from Developer Tools → Actions as an administrator,
+selecting exactly one configured WeLock device. Request the action response: it contains
+`cloud_permissions` with the allowlisted `nickname`, `account`, numeric `role_id`,
+`begin_time` and `end_time` (missing fields are `null`). Role meanings and validity
+semantics are not fully established; values are not interpreted. The cloud response
+may be incomplete, and an empty list only describes the returned cloud list. The separate
+`local_profiles` value is always `null` (unknown), not evidence of no local users,
+fingerprints, PINs or cards. Unsupported or malformed responses fail instead of appearing empty.
+
+This is read-only and never runs automatically. Every invocation logs in and may log out
+the WeLock app or other account sessions. No sensor, entity state or Recorder history is
+created by this service; the response is personal data and is visible to the caller. HA
+automation traces, scripts, notifications or other consumers can still retain or expose it:
+avoid copying it into states, logs, notifications or other persistent storage.
+
 ---
 
 ## 🔄 Operation & behaviour
@@ -335,7 +392,7 @@ The **diagnostics** (Device → Download diagnostics) contain neither the accoun
 
 **Functions:** unlock (BLE, with the command from the WeLock cloud or, optionally, from the local table), display of the
 unlocked state for the relock delay, battery level, connection reachability and quality, signal strength, unlock
-statistics and history, access log (service). **Not supported:** locking from Home Assistant (the lock relocks by
+statistics and history, access log and read-only cloud permissions (services). **Not supported:** locking from Home Assistant (the lock relocks by
 itself), changing lock settings, managing users or keys, locks of other makers.
 
 ## 🔄 Data updates
@@ -343,8 +400,8 @@ itself), changing lock settings, managing users or keys, locks of other makers.
 Home Assistant does not hold a permanent Bluetooth connection (it would drain the battery). The lock is read on
 demand and on a schedule: battery every 24 hours by default and a reachability check every 60 seconds (the latter uses the Bluetooth cache only and creates no radio traffic; see
 [Options](#-options)). An unlock connects, reads the lock's challenge, asks the cloud for the command (or uses the
-stored one), sends it and disconnects. The WeLock cloud is contacted only for unlocking, for the setup and for the
-optional access log.
+stored one), sends it and disconnects. The WeLock cloud is contacted for unlocking, setup and re-authentication,
+and for the optional on-demand access-log and permissions services.
 
 ## ⚠️ Known limitations
 

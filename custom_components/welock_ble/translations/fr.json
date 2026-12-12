@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Étape 1/3 : Connexion au cloud WeLock",
-        "description": "Connectez-vous avec votre compte de l'app WeLock. Le cloud sert uniquement à charger vos serrures et, lors du déverrouillage, à calculer la commande à usage unique.\n\n**Remarque :** chaque connexion met fin aux autres sessions du compte, p. ex. l'app WeLock du téléphone. Assurez-vous que l'app n'est pas utilisée en ce moment.",
+        "description": "Connectez-vous avec votre compte de l'app WeLock. Le cloud charge vos serrures, calcule les commandes de déverrouillage et permet des services facultatifs en lecture seule à la demande.\n\n**Remarque :** chaque connexion met fin aux autres sessions du compte, p. ex. l'app WeLock du téléphone. Assurez-vous que l'app n'est pas utilisée en ce moment.",
         "data": {
           "username": "E-mail / compte WeLock",
           "password": "Mot de passe"
@@ -74,6 +74,9 @@
       "battery": {
         "name": "Batterie"
       },
+      "battery_last_read": {
+        "name": "Dernière lecture de la batterie"
+      },
       "signal_strength": {
         "name": "Force du signal"
       },
@@ -134,7 +137,25 @@
       "fields": {
         "page_size": {
           "name": "Nombre d'entrées",
-          "description": "Combien des entrées de journal les plus récentes récupérer."
+          "description": "Nombre maximal d'entrées par page."
+        },
+        "device_id": {
+          "name": "Serrure",
+          "description": "Sélectionnez un appareil WeLock. Sans sélection, toutes les serrures chargées sont consultées."
+        },
+        "page_no": {
+          "name": "Page",
+          "description": "Numéro de page à partir de 1. Seule la page 1 peut produire des événements de nouvelles entrées."
+        }
+      }
+    },
+    "fetch_permissions": {
+      "name": "Consulter les autorisations cloud",
+      "description": "Administrateurs uniquement. Consulte à la demande les autorisations cloud d'une serrure. La connexion peut fermer d'autres sessions, notamment l'application WeLock. Les profils locaux sont inconnus ; la réponse contient des données personnelles.",
+      "fields": {
+        "device_id": {
+          "name": "Serrure",
+          "description": "L'appareil WeLock configuré à consulter."
         }
       }
     },
@@ -154,6 +175,12 @@
     }
   },
   "exceptions": {
+    "permissions_device": {
+      "message": "Sélectionnez exactement un appareil WeLock chargé."
+    },
+    "permissions_failed": {
+      "message": "Impossible de consulter les autorisations cloud. Vérifiez la connexion et le compte."
+    },
     "unlock_too_soon": {
       "message": "Veuillez patienter {wait} s : au moins {min_interval} s doivent s'écouler entre deux déverrouillages."
     },
@@ -186,6 +213,9 @@
     },
     "import_not_supported": {
       "message": "Ce modèle de serrure demande toujours la commande de déverrouillage au cloud ; une table locale ne serait jamais utilisée, donc rien n'a été importé."
+    },
+    "access_wrong_device": {
+      "message": "L’appareil sélectionné n’est pas un appareil WeLock chargé."
     }
   },
   "issues": {

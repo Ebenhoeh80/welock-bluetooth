@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Schritt 1/3: WeLock-Cloud-Anmeldung",
-        "description": "Melde dich mit deinem Konto der WeLock-App an. Die Cloud wird nur genutzt, um deine Schlösser zu laden und beim Entriegeln den einmaligen Befehl zu berechnen.\n\n**Hinweis:** Jede Anmeldung beendet andere Sitzungen dieses Kontos, z. B. die WeLock-App auf dem Handy. Stelle sicher, dass die App gerade nicht benutzt wird.",
+        "description": "Melde dich mit deinem Konto der WeLock-App an. Die Cloud lädt deine Schlösser, berechnet Entsperrbefehle und ermöglicht optionale lesende Dienste auf Abruf.\n\n**Hinweis:** Jede Anmeldung beendet andere Sitzungen dieses Kontos, z. B. die WeLock-App auf dem Handy. Stelle sicher, dass die App gerade nicht benutzt wird.",
         "data": {
           "username": "E-Mail / WeLock-Konto",
           "password": "Passwort"
@@ -90,6 +90,9 @@
       "battery": {
         "name": "Batterie"
       },
+      "battery_last_read": {
+        "name": "Batterie zuletzt gelesen"
+      },
       "signal_strength": {
         "name": "Signalstärke"
       },
@@ -150,7 +153,25 @@
       "fields": {
         "page_size": {
           "name": "Anzahl der Einträge",
-          "description": "Wie viele der neuesten Protokolleinträge abgerufen werden."
+          "description": "Höchstzahl der Einträge pro Seite."
+        },
+        "device_id": {
+          "name": "Schloss",
+          "description": "Ein WeLock-Gerät auswählen. Ohne Auswahl werden alle geladenen Schlösser abgerufen."
+        },
+        "page_no": {
+          "name": "Seite",
+          "description": "Seitennummer ab 1. Nur Seite 1 kann Ereignisse für neue Einträge erzeugen."
+        }
+      }
+    },
+    "fetch_permissions": {
+      "name": "Cloud-Berechtigungen abrufen",
+      "description": "Nur für Admins. Ruft die Cloud-Berechtigungen eines Schlosses bei Bedarf ab. Die Anmeldung kann andere Sitzungen einschließlich der WeLock-App abmelden. Lokale Profile sind unbekannt; die Antwort enthält personenbezogene Daten.",
+      "fields": {
+        "device_id": {
+          "name": "Schloss",
+          "description": "Das konfigurierte WeLock-Gerät, das abgefragt werden soll."
         }
       }
     },
@@ -170,6 +191,12 @@
     }
   },
   "exceptions": {
+    "permissions_device": {
+      "message": "Bitte genau ein geladenes WeLock-Gerät auswählen."
+    },
+    "permissions_failed": {
+      "message": "Cloud-Berechtigungen konnten nicht abgerufen werden. Verbindung und Konto prüfen."
+    },
     "unlock_too_soon": {
       "message": "Bitte {wait} s warten: zwischen zwei Entriegelungen müssen mindestens {min_interval} s liegen."
     },
@@ -202,6 +229,9 @@
     },
     "import_not_supported": {
       "message": "Dieses Schlossmodell fragt den Entsperrbefehl immer bei der Cloud an; eine lokale Befehlstabelle würde nie verwendet, daher wurde nichts importiert."
+    },
+    "access_wrong_device": {
+      "message": "Das ausgewählte Gerät ist kein geladenes WeLock-Gerät."
     }
   },
   "issues": {

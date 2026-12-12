@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import sys
 import unittest
+from typing import Any
 from unittest.mock import MagicMock
 
 # The integration package imports Home Assistant in __init__; stub it for pure-logic tests.
@@ -29,6 +31,10 @@ for mod in [
     sys.modules.setdefault(mod, MagicMock())
 
 from custom_components.welock_ble.api import (  # noqa: E402
+    _ACCOUNT_GATES,
+    ENDPOINT_AUTH,
+    ENDPOINT_DEVICES,
+    ENDPOINT_UNLOCK,
     CannotConnect,
     InvalidAuth,
     LockUnavailable,
@@ -38,6 +44,7 @@ from custom_components.welock_ble.api import (  # noqa: E402
     parse_access_records,
     parse_device_list,
     parse_envelope,
+    parse_permissions,
     parse_unlock_command,
 )
 from custom_components.welock_ble.protocol import (  # noqa: E402
@@ -218,6 +225,239 @@ class AccessLogParsingTests(unittest.TestCase):
         records = parse_access_records([{"operatingState": 99}])
         self.assertEqual(records[0].method, "unknown")
         self.assertIsNone(records[0].success)
+
+
+class ControlledClient(WeLockApiClient):
+    """Cloud stub with an explicit pause at a selected request."""
+
+    def __init__(self, account: str, name: str, calls: list[tuple[str, str]]) -> None:
+        super().__init__(account, "password", None)
+        self.name = name
+        self.calls = calls
+        self.pause: str | None = None
+        self.entered = asyncio.Event()
+        self.release = asyncio.Event()
+        self.error: Exception | None = None
+        self.fail_path: str | None = None
+        self.status = 200
+
+    async def _post(
+        self, path: str, form: dict[str, str], token: str | None = None
+    ) -> tuple[int, Any]:
+        self.calls.append((self.name, path))
+        if path == self.pause:
+            self.entered.set()
+            await self.release.wait()
+        if path == self.fail_path and self.error is not None:
+            raise self.error
+        status = self.status if path == self.fail_path else 200
+        if path == ENDPOINT_AUTH:
+            return status, {"code": 0, "data": {"access_token": self.name}}
+        assert token == self.name
+        if path == ENDPOINT_UNLOCK:
+            return status, {"code": 0, "data": {"command": "5531"}}
+        return status, {"code": 0, "data": []}
+
+
+class TestAccountSerialization(unittest.IsolatedAsyncioTestCase):
+    async def asyncTearDown(self) -> None:
+        self.assertEqual(_ACCOUNT_GATES, {})
+
+    async def test_same_account_clients_and_same_instance_serialize(self) -> None:
+        for shared in (False, True):
+            calls: list[tuple[str, str]] = []
+            first = ControlledClient(" User@Example.com ", "first", calls)
+            second = first if shared else ControlledClient("user@example.COM", "second", calls)
+            first.pause = ENDPOINT_DEVICES
+            one = asyncio.create_task(first.async_get_devices())
+            await asyncio.wait_for(first.entered.wait(), 1)
+            two = asyncio.create_task(second.async_request_unlock_command("123", "BLE", 1, 50))
+            await asyncio.sleep(0)
+            self.assertEqual(calls, [("first", ENDPOINT_AUTH), ("first", ENDPOINT_DEVICES)])
+            first.release.set()
+            await asyncio.gather(one, two)
+            self.assertEqual(
+                calls[2:], [(second.name, ENDPOINT_AUTH), (second.name, ENDPOINT_UNLOCK)]
+            )
+            self.assertIsNone(first._access_token)
+            self.assertIsNone(second._access_token)
+
+    async def test_other_accounts_are_not_blocked(self) -> None:
+        calls: list[tuple[str, str]] = []
+        first = ControlledClient("first@example.com", "first", calls)
+        other = ControlledClient("other@example.com", "other", calls)
+        first.pause = ENDPOINT_AUTH
+        one = asyncio.create_task(first.async_get_devices())
+        await asyncio.wait_for(first.entered.wait(), 1)
+        await asyncio.wait_for(other.async_get_devices(), 1)
+        self.assertEqual(calls[-2:], [("other", ENDPOINT_AUTH), ("other", ENDPOINT_DEVICES)])
+        first.release.set()
+        await one
+
+    async def test_standalone_login_waits_and_retains_token(self) -> None:
+        calls: list[tuple[str, str]] = []
+        first = ControlledClient("user", "first", calls)
+        second = ControlledClient("user", "second", calls)
+        first.pause = ENDPOINT_DEVICES
+        one = asyncio.create_task(first.async_get_devices())
+        await asyncio.wait_for(first.entered.wait(), 1)
+        two = asyncio.create_task(second.async_authenticate())
+        await asyncio.sleep(0)
+        self.assertEqual(len(calls), 2)
+        first.release.set()
+        await asyncio.gather(one, two)
+        self.assertEqual(second._access_token, "second")
+        self.assertEqual(calls[-1], ("second", ENDPOINT_AUTH))
+
+    async def test_cancellation_releases_owner_and_waiter_without_clobbering_token(self) -> None:
+        for paused in (ENDPOINT_AUTH, ENDPOINT_DEVICES):
+            calls: list[tuple[str, str]] = []
+            client = ControlledClient("user", "first", calls)
+            client.pause = paused
+            owner = asyncio.create_task(client.async_get_devices())
+            await asyncio.wait_for(client.entered.wait(), 1)
+            waiter = asyncio.create_task(client.async_get_devices())
+            await asyncio.sleep(0)
+            waiter.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await waiter
+            if paused == ENDPOINT_DEVICES:
+                self.assertEqual(client._access_token, "first")
+            owner.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await owner
+            self.assertIsNone(client._access_token)
+            self.assertEqual(_ACCOUNT_GATES, {})
+            client.pause = None
+            await asyncio.wait_for(client.async_get_devices(), 1)
+
+    async def test_failures_clear_token_and_do_not_retry_unlock(self) -> None:
+        for failure in (CannotConnect("offline"), InvalidAuth("rejected")):
+            calls: list[tuple[str, str]] = []
+            client = ControlledClient("user", "first", calls)
+            await client.async_authenticate()
+            client.error = failure
+            client.fail_path = ENDPOINT_AUTH
+            with self.assertRaises(type(failure)):
+                await client.async_get_devices()
+            self.assertIsNone(client._access_token)
+            client.error = None
+            client.fail_path = ENDPOINT_UNLOCK
+            client.status = 500
+            with self.assertRaises(CannotConnect):
+                await client.async_request_unlock_command("123", "BLE", 1, 50)
+            self.assertIsNone(client._access_token)
+            self.assertEqual(sum(path == ENDPOINT_UNLOCK for _, path in calls), 1)
+            client.fail_path = None
+            await client.async_get_devices()
+
+    async def test_waiter_proceeds_after_owner_fails(self) -> None:
+        for path in (ENDPOINT_AUTH, ENDPOINT_DEVICES):
+            calls: list[tuple[str, str]] = []
+            first = ControlledClient("user", "first", calls)
+            second = ControlledClient("user", "second", calls)
+            first.pause = path
+            first.fail_path = path
+            first.error = CannotConnect("offline")
+            owner = asyncio.create_task(first.async_get_devices())
+            await asyncio.wait_for(first.entered.wait(), 1)
+            waiter = asyncio.create_task(second.async_get_devices())
+            await asyncio.sleep(0)
+            self.assertNotIn(("second", ENDPOINT_AUTH), calls)
+            first.release.set()
+            with self.assertRaises(CannotConnect):
+                await owner
+            await asyncio.wait_for(waiter, 1)
+            self.assertIsNone(first._access_token)
+            self.assertIsNone(second._access_token)
+
+    async def test_standalone_login_failure_and_cancellation_clear_old_token(self) -> None:
+        for cancel in (False, True):
+            client = ControlledClient("user", "first", [])
+            await client.async_authenticate()
+            self.assertEqual(client._access_token, "first")
+            client.pause = ENDPOINT_AUTH
+            client.fail_path = ENDPOINT_AUTH
+            client.error = InvalidAuth("rejected")
+            login = asyncio.create_task(client.async_authenticate())
+            await asyncio.wait_for(client.entered.wait(), 1)
+            self.assertIsNone(client._access_token)
+            if cancel:
+                login.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await login
+            else:
+                client.release.set()
+                with self.assertRaises(InvalidAuth):
+                    await login
+            self.assertIsNone(client._access_token)
+
+    async def test_concurrent_other_event_loop_fails_closed(self) -> None:
+        calls: list[tuple[str, str]] = []
+        client = ControlledClient("user", "first", calls)
+        client.pause = ENDPOINT_DEVICES
+        owner = asyncio.create_task(client.async_get_devices())
+        await asyncio.wait_for(client.entered.wait(), 1)
+
+        def run_other_loop() -> None:
+            other = ControlledClient("user", "other", calls)
+            with self.assertRaises(CannotConnect):
+                asyncio.run(other.async_get_devices())
+
+        await asyncio.to_thread(run_other_loop)
+        self.assertEqual(len(calls), 2)
+        client.release.set()
+        await owner
+        await asyncio.to_thread(
+            lambda: asyncio.run(ControlledClient("user", "later", calls).async_get_devices())
+        )
+
+
+class PermissionParsingTests(unittest.TestCase):
+    def test_only_allowlisted_fields_survive(self) -> None:
+        from dataclasses import asdict
+
+        raw = [
+            {
+                "nickName": "Alice",
+                "account": "alice@example.test",
+                "roleID": 7,
+                "beginTime": "start",
+                "endTime": "end",
+                "password": "hidden",
+                "access_token": "secret",
+                "mobile": "private",
+                "remark": "private",
+            }
+        ]
+        result = asdict(parse_permissions(raw)[0])
+        self.assertEqual(
+            result,
+            {
+                "nickname": "Alice",
+                "account": "alice@example.test",
+                "role_id": 7,
+                "begin_time": "start",
+                "end_time": "end",
+            },
+        )
+        self.assertEqual(parse_permissions([]), [])
+        self.assertIsNone(parse_permissions([{"account": None}])[0].account)
+
+    def test_bad_shapes_are_errors_not_empty_lists(self) -> None:
+        for data in (
+            None,
+            {},
+            [None],
+            [{}],
+            [{"roleID": True}],
+            [{"roleID": "1"}],
+            [{"account": []}],
+            [{"account": "x\nsecret"}],
+            [{"nickName": "x" * 257}],
+        ):
+            with self.subTest(data=data), self.assertRaises(WeLockApiError):
+                parse_permissions(data)
 
 
 if __name__ == "__main__":

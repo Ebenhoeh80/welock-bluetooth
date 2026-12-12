@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
+from .access_history import AccessHistory
 from .api import (
     CannotConnect,
     InvalidAuth,
@@ -181,8 +182,11 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # First battery read a minute after start, so setup is not blocked by BLE.
         self._next_battery_read = time.monotonic() + 60
         self.battery: int | None = None
+        self.battery_last_read: datetime | None = None
         # Access log, filled on demand by the fetch_access_log service (never polled).
         self.access_records: list[WeLockAccessRecord] = []
+        self.access_history = AccessHistory(hass, entry.entry_id)
+        self._access_lock = asyncio.Lock()
 
     @property
     def _status_request(self) -> ChallengeRequest:
@@ -321,6 +325,23 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         return None
 
+    def _record_battery(self, state: BatteryResponse) -> bool:
+        """Keep a plausible BLE reading and its time; never replace it with unknown data."""
+        frame_battery = battery_from_status(self._model, state.status_frame)
+        battery = frame_battery if frame_battery is not None else state.battery
+        if battery is None or not 0 <= battery <= 100:
+            return False
+        self.battery = battery
+        self.battery_last_read = datetime.now(timezone.utc)
+        self.issues.update_battery(battery)
+        return True
+
+    def _schedule_battery_retry(self) -> None:
+        """Retry a failed or undecodable battery read before the normal interval."""
+        self._next_battery_read = time.monotonic() + min(
+            BATTERY_RETRY_INTERVAL, self._battery_interval
+        )
+
     async def _async_update_data(self) -> dict[str, Any]:
         info = bluetooth.async_last_service_info(self.hass, self.address, connectable=False)
         present = bluetooth.async_address_present(self.hass, self.address, connectable=True)
@@ -334,17 +355,10 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             try:
                 async with self._ble_lock:
                     state = await async_exchange(self.hass, self.address)
-                self.battery = (
-                    state.battery
-                    if state.battery is not None
-                    else battery_from_status(self._model, state.status_frame)
-                )
+                if not self._record_battery(state):
+                    self._schedule_battery_retry()
             except WeLockBleError as err:
-                # Do not leave the battery unknown for a whole interval (hours):
-                # retry after a short delay instead.
-                self._next_battery_read = time.monotonic() + min(
-                    BATTERY_RETRY_INTERVAL, self._battery_interval
-                )
+                self._schedule_battery_retry()
                 _LOGGER.debug("Battery read from %s failed: %s", self.address, err)
         self.issues.update_presence(present)
         self.issues.update_battery(self.battery)
@@ -398,6 +412,9 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         async def _command(state: BatteryResponse) -> bytes:
             nonlocal path, random_factor
+            # The BLE read already succeeded even if obtaining/writing the command fails.
+            if self._record_battery(state):
+                self.async_set_updated_data({**(self.data or {}), "battery": self.battery})
             random_factor = state.random_factor
             # The app-protocol challenge is not proven to be a pure 0..255 randomFactor,
             # so the local cache is only used on the verified battery-challenge path.
@@ -456,7 +473,7 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raise failure
             raise mapped from failure
 
-        await self._async_record_successful_unlock(state, outcome)
+        await self._async_record_successful_unlock(outcome)
         recorded.set()
         self.async_set_updated_data({**(self.data or {}), "battery": self.battery})
 
@@ -488,16 +505,9 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         )
 
-    async def _async_record_successful_unlock(
-        self, state: BatteryResponse, outcome: _UnlockOutcome
-    ) -> None:
-        """Record a completed unlock and take over the battery level the lock reported."""
+    async def _async_record_successful_unlock(self, outcome: _UnlockOutcome) -> None:
+        """Record a completed unlock; its battery was captured before the command."""
         self._last_unlock = time.monotonic()
-        # Prefer the battery from the model's verified status frame (TOUCAEBL51: byte 2
-        # of the 55 30 answer). Only fall back to the decoded answer value otherwise.
-        frame_battery = battery_from_status(self._model, state.status_frame)
-        self.battery = frame_battery if frame_battery is not None else state.battery
-        self.issues.update_battery(self.battery)
         await self._async_record_unlock(
             UnlockAttempt(
                 time=datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -510,26 +520,41 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         )
 
-    async def async_fetch_access_log(self, page_size: int) -> int:
-        """Fetch the lock's access log from the cloud (on demand only).
+    async def async_fetch_access_log(self, page_size: int, page_no: int = 1) -> int:
+        """Fetch one cloud page on demand, serialising baseline and event updates."""
+        async with self._access_lock:
+            try:
+                records = await self.api.async_get_access_log(
+                    self.device_number, page_no=page_no, page_size=page_size
+                )
+            except WeLockApiError as err:
+                await self.access_history.async_failure(err)
+                self.async_update_listeners()
+                if isinstance(err, InvalidAuth):
+                    self._entry.async_start_reauth(self.hass)
+                    raise HomeAssistantError(
+                        translation_domain=DOMAIN, translation_key="reauth_required"
+                    ) from err
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="cloud_error",
+                    translation_placeholders={"error": str(err)},
+                ) from err
 
-        Returns the number of records fetched. Logs in and therefore ends other
-        sessions of the account, so this runs only when the user triggers it.
-        """
-        try:
-            records = await self.api.async_get_access_log(self.device_number, page_size=page_size)
-        except InvalidAuth as err:
-            self._entry.async_start_reauth(self.hass)
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="reauth_required"
-            ) from err
-        except (CannotConnect, WeLockApiError) as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="cloud_error",
-                translation_placeholders={"error": str(err)},
-            ) from err
-
-        self.access_records = records
-        self.async_update_listeners()
-        return len(records)
+            new = await self.access_history.async_accept(page_no, records)
+            self.access_records = self.access_history.records
+            self.async_update_listeners()
+            for record in reversed(new):
+                self.hass.bus.async_fire(
+                    f"{DOMAIN}_access",
+                    {
+                        "config_entry_id": self._entry.entry_id,
+                        "source": "cloud_access_log",
+                        "time": record.time,
+                        "method": record.method,
+                        "method_detail": record.method_detail,
+                        "success": record.success,
+                        "position": record.position,
+                    },
+                )
+            return len(records)

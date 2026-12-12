@@ -31,6 +31,7 @@ Una suite para **cerraduras de puerta inteligentes WeLock** (p. ej. Touch41, SEC
 - [Opciones](#-opciones)
 - [Desbloqueo offline local](#-desbloqueo-offline-local)
 - [Registro de accesos (servicio)](#-registro-de-accesos-servicio)
+- [Permisos de la nube (servicio para administradores)](#-permisos-de-la-nube-servicio-para-administradores)
 - [Funcionamiento y comportamiento](#-funcionamiento-y-comportamiento)
 - [Solución de problemas](#-solución-de-problemas)
 - [Privacidad y seguridad](#-privacidad-y-seguridad)
@@ -54,7 +55,7 @@ Home Assistant                          Cerradura (BLE)            Nube de WeLoc
      │  3. escribir el comando  ────────────▶│  el pomo se acopla ~10 s   │
 ```
 
-* La nube solo se contacta durante la configuración, la nueva autenticación y el desbloqueo. **No hay sondeo** de la nube.
+* La nube se contacta durante la configuración, la nueva autenticación, el desbloqueo y las consultas opcionales del registro o de permisos bajo demanda. **No hay sondeo** de la nube.
 * La accesibilidad y la intensidad de señal proceden de la pila Bluetooth de Home Assistant; el nivel de batería se lee directamente de la cerradura.
 * Cada comando de desbloqueo está ligado al challenge de un byte de la cerradura (`randomFactor`), que solo tiene **256** valores posibles; por eso, un comando capturado puede volver a funcionar siempre que reaparezca el mismo valor de challenge: el tráfico BLE **no** es resistente a repeticiones (replay). Los comandos aprendidos también se guardan en caché localmente, en el almacenamiento de Home Assistant.
 
@@ -132,6 +133,14 @@ Tras el paso 3, HA crea el dispositivo con todas sus entidades.
 
 Los ID de entidad exactos dependen del nombre BLE y del idioma de HA.
 
+El diagnóstico **Última lectura de batería** indica la antigüedad de la última lectura útil
+aceptada por la integración. El atributo `source` del sensor de batería es `bluetooth` tras
+una lectura. El valor se conserva ante lecturas fallidas o no decodificables; no es una
+medición en directo y puede estar desactualizado. El valor y la fecha son desconocidos tras
+recargar la integración o reiniciar HA. Se usa el horario existente o un intento de desbloqueo;
+el diagnóstico no añade conexiones BLE ni inicios de sesión en la nube. En la ruta experimental
+de la app, la batería se registra solo cuando también está disponible la respuesta al challenge.
+
 ### Consejos de reparación y servicios
 
 - **Avisos de reparación** (Ajustes → Sistema → Reparaciones) aparecen cuando la cerradura ha estado fuera del alcance Bluetooth durante más de 6 horas, cuando su batería está por debajo del 20 % (desaparecen por encima del 25 %) y cuando la conexión es claramente mala (al menos cinco intentos con un tiempo mediano de conexión de 15 s o más, o dos fallos). Desaparecen solos cuando cesa la causa.
@@ -198,6 +207,20 @@ Por eso el sensor muestra `unknown` hasta que ejecute el servicio una vez. Nunca
 
 > ⚠️ Cada descarga **cierra las demás sesiones de la cuenta** (p. ej. la aplicación WeLock), porque se necesita un inicio de sesión en la nube. Por eso se carga **solo bajo demanda**, no automáticamente. El número de teléfono del registro original **no** se guarda a propósito.
 
+Seleccione un dispositivo con `device_id`; sin selección se consultan como antes **todas** las cerraduras cargadas (un inicio de sesión por cerradura). `page_no` (1 por defecto, 1–1000) y `page_size` (20 por defecto, 1–100) solicitan una página por llamada. La página 1 inicia una nueva instantánea y se pueden añadir páginas posteriores. Se guardan como máximo 100 registros por configuración, deduplicados solo por `id` válida; los registros sin ID no se fusionan. El sensor muestra hasta 20. `last_attempt`, `last_success` (UTC, cualquier página), `last_error` (clase de excepción o null) y `source` permiten identificar datos antiguos o errores; los estados antiguos restaurados no tienen fecha de consulta conocida.
+
+El evento de bus HA `welock_ble_access` es independiente de los intentos de apertura de HA. La primera consulta correcta de la página 1 establece una línea base sin eventos. Después solo generan eventos las ID nuevas **anteriores a una ID de la línea base compartida** en la página 1. ID ausentes o duplicadas, falta de coincidencia, páginas antiguas o ID fuera de la ventana limitada pueden impedir la detección. Se presuponen ID de nube tipadas, estables y únicas y orden de más reciente a más antiguo; no es una auditoría completa ni de entrega exactamente una vez. La línea base se guarda antes de emitir, por lo que una interrupción puede perder eventos. Campos: `config_entry_id`, `source`, `time`, `method`, `method_detail`, `success`, `position`; sin nombre, teléfono ni ID. `method` conserva `local`/`app`/`unknown`. La app clasifica el estado 1 como `FP1`, expuesto además como `method_detail: fingerprint`; es una clasificación de la app, no una prueba física independiente. No se adivinan códigos desconocidos.
+
+Los nombres y horarios son sensibles: el almacenamiento local limitado y el recorder de HA, si el sensor está activo, pueden conservarlos. Restrinja acceso y retención; al eliminar la configuración se borra el almacenamiento de la integración, no el historial del recorder. No se añaden llamadas automáticas a la nube.
+
+---
+
+## 🔐 Permisos de la nube (servicio para administradores)
+
+Un administrador puede ejecutar `welock_ble.fetch_permissions` en Herramientas de desarrollador → Acciones y seleccionar exactamente un dispositivo WeLock configurado. La respuesta contiene `cloud_permissions` con los campos seleccionados `nickname`, `account`, `role_id` numérico, `begin_time` y `end_time` (los ausentes son `null`). Los significados de roles y vigencia no están completamente establecidos y no se interpretan. La respuesta de la nube puede ser incompleta; una lista vacía solo describe la lista recibida. `local_profiles` siempre es `null` (desconocido), no una prueba de ausencia de usuarios locales, huellas, PIN o tarjetas. Los formatos incompatibles o incorrectos producen un error, no una lista vacía.
+
+La consulta es de solo lectura y nunca es automática. Cada llamada inicia sesión y puede cerrar la aplicación WeLock u otras sesiones. El servicio no crea sensores, estados de entidad ni historial en Recorder; la respuesta contiene datos personales visibles para quien la solicita. Las trazas de automatización de HA, scripts, notificaciones u otros consumidores aún podrían guardarla o divulgarla: evite copiarla en estados, registros, notificaciones u otro almacenamiento persistente.
+
 ---
 
 ## 🔄 Funcionamiento y comportamiento
@@ -249,11 +272,11 @@ Los **diagnósticos** (Dispositivo → Descargar diagnósticos) no contienen ni 
 | Cerraduras WeLock sin módulo Bluetooth | no |
 | Cerraduras de otros fabricantes | no |
 
-**Funciones:** desbloqueo (BLE, con el comando de la nube de WeLock o, opcionalmente, de la tabla local), visualización del estado «desbloqueada» durante el retardo de rebloqueo, nivel de batería, accesibilidad y calidad de conexión, intensidad de señal, estadísticas e historial de desbloqueos, registro de accesos (servicio). **No compatible:** bloquear desde Home Assistant (la cerradura se bloquea sola), cambiar ajustes de la cerradura, gestionar usuarios o llaves, cerraduras de otros fabricantes.
+**Funciones:** desbloqueo (BLE, con el comando de la nube de WeLock o, opcionalmente, de la tabla local), visualización del estado «desbloqueada» durante el retardo de rebloqueo, nivel de batería, accesibilidad y calidad de conexión, intensidad de señal, estadísticas e historial de desbloqueos, registro de accesos y permisos de la nube de solo lectura (servicios). **No compatible:** bloquear desde Home Assistant (la cerradura se bloquea sola), cambiar ajustes de la cerradura, gestionar usuarios o llaves, cerraduras de otros fabricantes.
 
 ## 🔄 Actualización de datos
 
-Home Assistant no mantiene una conexión Bluetooth permanente (agotaría la batería). La cerradura se lee bajo demanda y según un calendario: batería cada 24 horas por defecto y comprobación de accesibilidad cada 60 segundos (esta última usa solo la caché Bluetooth y no genera tráfico de radio; véase [Opciones](#-opciones)). Un desbloqueo se conecta, lee el challenge de la cerradura, pide a la nube el comando (o usa el guardado), lo envía y se desconecta. La nube de WeLock solo se consulta para el desbloqueo, la configuración y el registro de accesos opcional.
+Home Assistant no mantiene una conexión Bluetooth permanente (agotaría la batería). La cerradura se lee bajo demanda y según un calendario: batería cada 24 horas por defecto y comprobación de accesibilidad cada 60 segundos (esta última usa solo la caché Bluetooth y no genera tráfico de radio; véase [Opciones](#-opciones)). Un desbloqueo se conecta, lee el challenge de la cerradura, pide a la nube el comando (o usa el guardado), lo envía y se desconecta. La nube de WeLock se consulta para el desbloqueo, la configuración, la nueva autenticación y los servicios opcionales del registro de accesos y de permisos bajo demanda.
 
 ## ⚠️ Limitaciones conocidas
 

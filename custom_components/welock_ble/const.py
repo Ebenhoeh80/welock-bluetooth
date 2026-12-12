@@ -66,9 +66,11 @@ ENDPOINT_UNLOCK: Final = "/Command/UnLock"
 # cloud login, which ends other sessions of the account (e.g. the WeLock app),
 # so it is fetched only on demand via the welock_ble.fetch_access_log service.
 ENDPOINT_UNLOCK_RECORD: Final = "/device/GetUnlockRecord"
+ENDPOINT_PERMISSION_LIST: Final = "/device/PermissionList"
 
 # Service names
 SERVICE_FETCH_ACCESS_LOG: Final = "fetch_access_log"
+SERVICE_FETCH_PERMISSIONS: Final = "fetch_permissions"
 SERVICE_IMPORT_COMMANDS: Final = "import_commands"
 SERVICE_CLEAR_COMMANDS: Final = "clear_commands"
 # Default file name of a command table, relative to the Home Assistant config folder.

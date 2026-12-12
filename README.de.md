@@ -29,6 +29,7 @@ Suite für **WeLock Smart Door Locks** (z. B. Touch41, SECBN51, PCB41, SECBREBL0
 - [Einrichtung in Home Assistant](#-einrichtung-in-home-assistant)
 - [Entitäten](#-entitäten)
 - [Optionen](#-optionen)
+- [Cloud-Berechtigungen (Admin-Dienst)](#-cloud-berechtigungen-admin-dienst)
 - [Betrieb & Verhalten](#-betrieb--verhalten)
 - [Fehlerbehebung](#-fehlerbehebung)
 - [Datenschutz & Sicherheit](#-datenschutz--sicherheit)
@@ -52,7 +53,7 @@ Home Assistant                          Schloss (BLE)              WeLock-Cloud
      │  3. Befehl schreiben  ───────────────▶│  Knauf kuppelt ~10 s ein  │
 ```
 
-* Die Cloud wird **nur** bei Einrichtung, erneuter Anmeldung und beim Entriegeln kontaktiert. Es gibt **kein Cloud-Polling**.
+* Die Cloud wird bei Einrichtung, erneuter Anmeldung, beim Entriegeln und für optionale Zugriffsprotokoll- oder Berechtigungsabfragen auf Abruf kontaktiert. Es gibt **kein Cloud-Polling**.
 * Erreichbarkeit und Signalstärke kommen aus dem Home-Assistant-Bluetooth-Stack, der Akkustand direkt vom Schloss.
 * Jeder Entriegelungsbefehl hängt am Ein-Byte-Challenge-Wert (`randomFactor`) des Schlosses, der nur **256** mögliche Werte hat. Ein abgefangener Befehl kann daher erneut funktionieren, wenn derselbe Wert wieder auftritt — der BLE-Verkehr ist **nicht** replay-sicher. Gelernte Befehle werden zudem lokal im Home-Assistant-Speicher zwischengespeichert.
 
@@ -135,6 +136,15 @@ Nach Schritt 3 legt HA das Gerät mit allen Entitäten an.
 | `sensor.<name>_letzter_zugriff` | Sensor (Diagnose, standardmäßig deaktiviert) | Letzter Eintrag des Zutrittsprotokolls (wer, wann, wie). Bleibt `unbekannt`, bis der Dienst `welock_ble.fetch_access_log` einmal ausgeführt wurde; die zuletzt abgerufenen Einträge bleiben über Neustarts erhalten. |
 
 Die genauen Entity-IDs hängen vom BLE-Namen und von der HA-Sprache ab.
+
+Der Diagnose-Zeitstempel **Batterie zuletzt gelesen** zeigt das Alter des letzten von der
+Integration übernommenen brauchbaren Batteriewerts. Das Attribut `source` des Batteriesensors
+ist nach einer Lesung `bluetooth`. Bei fehlgeschlagenen oder nicht dekodierbaren Lesungen
+bleibt der Wert erhalten; er ist kein Live-Messwert und kann veraltet sein. Wert und
+Zeitstempel sind nach einem Neuladen der Integration oder HA-Neustart zunächst unbekannt.
+Gelesen wird nach dem bestehenden Zeitplan oder bei einem Entsperrversuch; die Diagnose
+verursacht keine zusätzlichen BLE-Verbindungen oder Cloud-Logins. Beim experimentellen
+App-Pfad wird die Batterieantwort erst übernommen, wenn auch die Challenge-Antwort vorliegt.
 
 ### Reparatur-Hinweise und Dienste
 
@@ -278,6 +288,56 @@ du selbst auslöst.
 > automatisch. Die Telefonnummer aus dem Rohdatensatz wird bewusst **nicht**
 > übernommen.
 
+Mit `device_id` ein WeLock-Gerät auswählen; ohne Auswahl werden wie bisher
+**alle** geladenen Schlösser abgefragt (je ein Login). `page_no` (Standard 1,
+1–1000) und `page_size` (Standard 20, 1–100) rufen je Aufruf eine Seite ab.
+Seite 1 beginnt einen neuen Schnappschuss; weitere Seiten können ergänzt werden.
+Pro Konfiguration werden höchstens 100 Einträge gespeichert, nur anhand einer
+verwendbaren Cloud-`id` dedupliziert; Einträge ohne ID bleiben getrennt. Der
+Sensor zeigt höchstens 20. `last_attempt`, `last_success` (UTC, für jede Seite),
+`last_error` (Ausnahmeklasse oder null) und `source` unterscheiden alte Daten von
+Fehlern. Bei alten wiederhergestellten Sensorzuständen ist die Abrufzeit unbekannt.
+
+Das HA-Busereignis `welock_ble_access` ist vom HA-Entriegelungsversuch getrennt.
+Der erste erfolgreiche Abruf von Seite 1 bildet eine Baseline ohne Ereignisse.
+Danach erzeugen nur bisher ungesehene IDs **vor einer überlappenden Baseline-ID**
+auf Seite 1 Ereignisse. Fehlende/doppelte IDs, fehlende Überlappung, ältere Seiten
+und IDs außerhalb des begrenzten Fensters können die Erkennung verhindern. Das
+setzt stabile, eindeutige typisierte Cloud-IDs und neueste Einträge zuerst voraus
+und ist kein vollständiges oder garantiert exakt einmaliges Auditprotokoll. Die Baseline wird vor der Ausgabe gespeichert;
+bei einer Unterbrechung können Ereignisse verloren gehen. Felder: `config_entry_id`,
+`source`, `time`, `method`, `method_detail`, `success`, `position`; ohne Namen,
+Telefonnummer oder Datensatz-ID. `method` behält `local`/`app`/`unknown`. Die
+App ordnet Zustand 1 `FP1` zu; dies erscheint zusätzlich als `method_detail:
+fingerprint`. Das ist die App-Klassifikation, kein unabhängiger Nachweis eines
+physischen Fingerabdrucks. Unbekannte Zustände werden nicht geraten.
+
+Namen und Zeiten sind sensibel: Der begrenzte lokale Speicher und bei aktiviertem
+Sensor der HA-Recorder können sie aufbewahren. Zugriff und Aufbewahrung begrenzen;
+das Entfernen des Eintrags löscht den Integrationsspeicher, nicht die Recorder-Historie.
+Es kommen keine automatischen Cloud-Aufrufe hinzu.
+
+---
+
+## 🔐 Cloud-Berechtigungen (Admin-Dienst)
+
+`welock_ble.fetch_permissions` in Entwicklerwerkzeuge → Aktionen als Administrator
+aufrufen und genau ein konfiguriertes WeLock-Gerät auswählen. Die Aktionsantwort enthält
+`cloud_permissions` mit den ausgewählten Feldern `nickname`, `account`, numerischem
+`role_id`, `begin_time` und `end_time` (fehlende Felder sind `null`). Rollen- und
+Gültigkeitsbedeutungen sind nicht vollständig geklärt und werden nicht interpretiert.
+Die Cloud-Antwort kann unvollständig sein; eine leere Liste beschreibt nur die gelieferte
+Cloud-Liste. `local_profiles` ist stets `null` (unbekannt), kein Nachweis für fehlende
+lokale Nutzer, Fingerabdrücke, PINs oder Karten. Nicht unterstützte oder fehlerhafte
+Antwortformate führen zu einem Fehler statt zu einer leeren Liste.
+
+Der Abruf ist lesend und erfolgt nie automatisch. Jeder Aufruf meldet sich an und kann
+die WeLock-App oder andere Sitzungen abmelden. Der Dienst erzeugt keinen Sensor, keinen
+Entitätszustand und keinen Recorder-Verlauf; die personenbezogene Antwort ist für den
+Aufrufenden sichtbar. HA-Automations-Traces, Skripte, Benachrichtigungen oder andere
+Verbraucher können sie dennoch speichern oder offenlegen: nicht in Zustände, Logs,
+Benachrichtigungen oder anderen dauerhaften Speicher kopieren.
+
 ---
 
 ## 🔄 Betrieb & Verhalten
@@ -343,7 +403,7 @@ Die **Diagnosedaten** (Gerät → Diagnose herunterladen) enthalten weder Konto 
 
 **Funktionen:** Entsperren (BLE, mit dem Befehl aus der WeLock-Cloud oder optional aus der lokalen Tabelle),
 Anzeige „entsperrt“ für die Verriegelungs-Verzögerung, Batteriestand, Erreichbarkeit und Verbindungsqualität,
-Signalstärke, Entsperr-Statistik und -Verlauf, Zutrittsprotokoll (Dienst). **Nicht unterstützt:** Verriegeln aus
+Signalstärke, Entsperr-Statistik und -Verlauf, Zutrittsprotokoll und lesende Cloud-Berechtigungen (Dienste). **Nicht unterstützt:** Verriegeln aus
 Home Assistant (das Schloss verriegelt von selbst), Schlosseinstellungen ändern, Benutzer oder Schlüssel verwalten,
 Schlösser anderer Hersteller.
 
@@ -353,7 +413,7 @@ Home Assistant hält keine dauerhafte Bluetooth-Verbindung (das würde die Batte
 Bedarf und nach Zeitplan gelesen: Batterie standardmäßig alle 24 Stunden und eine Erreichbarkeitsprüfung alle 60 Sekunden (diese nutzt nur den
 Bluetooth-Cache und erzeugt keinen Funkverkehr; siehe [Optionen](#-optionen)). Beim Entsperren verbindet sich die Integration, liest die Challenge des
 Schlosses, holt den Befehl aus der Cloud (oder nimmt den gespeicherten), sendet ihn und trennt wieder. Die
-WeLock-Cloud wird nur zum Entsperren, bei der Einrichtung und für das optionale Zutrittsprotokoll gefragt.
+WeLock-Cloud wird zum Entsperren, bei Einrichtung und erneuter Anmeldung sowie für die optionalen Dienste für Zutrittsprotokoll und Berechtigungen auf Abruf gefragt.
 
 ## ⚠️ Bekannte Einschränkungen
 

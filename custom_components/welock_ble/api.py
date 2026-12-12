@@ -1,11 +1,8 @@
 """API client for the WeLock mobile cloud (clientapi.welock.com.cn).
 
-The cloud is only used for two things:
-- listing the locks / BLE modules of the account (during setup and reauth),
-- turning a fresh BLE challenge into a one-time 15-byte unlock command.
-
-Every login ends other sessions of the account (e.g. the WeLock app), so the
-client never polls; it logs in only when one of the two calls above is needed.
+The cloud is used for setup, unlock commands, and on-demand read-only queries.
+Every login can end other sessions of the account (e.g. the WeLock app), so the
+client never polls; it logs in only when a cloud call is needed.
 """
 
 from __future__ import annotations
@@ -13,10 +10,14 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import hmac
 import logging
 import secrets
+import threading
 import time
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -28,6 +29,7 @@ from .const import (
     DEFAULT_ACCESS_LOG_PAGE_SIZE,
     ENDPOINT_AUTH,
     ENDPOINT_DEVICES,
+    ENDPOINT_PERMISSION_LIST,
     ENDPOINT_UNLOCK,
     ENDPOINT_UNLOCK_RECORD,
 )
@@ -95,6 +97,49 @@ class InvalidAuth(WeLockApiError):
 
 class LockUnavailable(WeLockApiError):
     """The cloud refused to issue an unlock command."""
+
+
+@dataclass
+class _AccountGate:
+    """A lock and its active and waiting users, confined to one event loop."""
+
+    loop: asyncio.AbstractEventLoop
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    users: int = 0
+
+
+# Entries exist only while a request is active or waiting. A process-local keyed
+# digest avoids retaining account names in the registry; credentials are never keys.
+_GATE_KEY = secrets.token_bytes(32)
+_ACCOUNT_GATES: dict[bytes, _AccountGate] = {}
+_GATE_GUARD = threading.Lock()
+
+
+@asynccontextmanager
+async def _account_gate(username: str) -> AsyncIterator[None]:
+    """Serialize an account in this process, failing closed across event loops.
+
+    Case-folding conservatively groups common email case variants; other aliases
+    of the same cloud account cannot be recognized without server support.
+    """
+    key = hmac.digest(_GATE_KEY, username.casefold().encode("utf-8"), "sha256")
+    loop = asyncio.get_running_loop()
+    with _GATE_GUARD:
+        gate = _ACCOUNT_GATES.get(key)
+        if gate is None:
+            gate = _AccountGate(loop)
+            _ACCOUNT_GATES[key] = gate
+        elif gate.loop is not loop:
+            raise CannotConnect("Account is in use on another event loop")
+        gate.users += 1
+    try:
+        async with gate.lock:
+            yield
+    finally:
+        with _GATE_GUARD:
+            gate.users -= 1
+            if gate.users == 0:
+                del _ACCOUNT_GATES[key]
 
 
 @dataclass(frozen=True)
@@ -181,8 +226,9 @@ def parse_device_list(data: Any) -> list[WeLockDevice]:
     return [device for device in devices if device is not None]
 
 
-# Observed, not exhaustively confirmed meanings (app 4.5.x, model SECBREBL01).
-_OPERATING_STATE = {1: "local", 6: "app"}  # 1 = knob/keypad, 6 = BLE/app (cloud)
+# Legacy broad labels; the app classifies state 1 as FP1 (see ENGINEERING.md).
+# Neither label independently proves the physical operation at the lock.
+_OPERATING_STATE = {1: "local", 6: "app"}
 
 
 @dataclass(frozen=True)
@@ -198,6 +244,55 @@ class WeLockAccessRecord:
     method: str  # "local" | "app" | "unknown" (from operatingState)
     success: bool | None  # unlockResult == 1
     position: int | None
+    record_id: str | None = None  # cloud id, when present and safe to retain
+    operating_state: int | None = None
+
+    @property
+    def method_detail(self) -> str | None:
+        """App's classification, not independent proof of the physical method."""
+        return "fingerprint" if self.operating_state == 1 else None
+
+
+def _record_id(value: Any) -> str | None:
+    """Accept only bounded scalar cloud IDs; do not invent an identity."""
+    if type(value) is int:
+        value = str(value)
+        return f"i:{value}" if len(value) <= 128 else None
+    if not isinstance(value, str) or not value.strip() or len(value) > 128:
+        return None
+    return f"s:{value}"
+
+
+def _stored_record_id(value: Any) -> str | None:
+    """Restore only the typed identity created from an API response."""
+    if not isinstance(value, str) or len(value) > 130:
+        return None
+    if value.startswith("s:") and value[2:].strip():
+        return value
+    if value.startswith("i:") and value[2:].lstrip("-").isdigit():
+        return value
+    return None
+
+
+def _record_text(value: Any) -> str | None:
+    """Keep cloud-provided access text bounded, without logging raw values."""
+    value = _non_blank(value)
+    return value.strip()[:256] if value else None
+
+
+def _record_int(value: Any) -> int | None:
+    """Do not interpret booleans or fractional numbers as cloud status codes."""
+    return _as_int(value) if type(value) is int or isinstance(value, str) else None
+
+
+def _validate_access_page(data: Any, page_size: int) -> None:
+    """Reject malformed pages instead of mistaking them for an empty history."""
+    if not isinstance(data, list) or len(data) > page_size:
+        raise WeLockApiError("Access log has an invalid format")
+    known_fields = {"id", "unlockingTime", "operatingState", "unlockResult"}
+    for item in data:
+        if not isinstance(item, dict) or not known_fields.intersection(item):
+            raise WeLockApiError("Access log has an invalid format")
 
 
 def parse_access_records(data: Any) -> list[WeLockAccessRecord]:
@@ -208,16 +303,18 @@ def parse_access_records(data: Any) -> list[WeLockAccessRecord]:
     for item in data:
         if not isinstance(item, dict):
             continue
-        state = _as_int(item.get("operatingState"))
-        result = _as_int(item.get("unlockResult"))
-        user = _non_blank(item.get("nickName") or item.get("userName"))
+        state = _record_int(item.get("operatingState"))
+        result = _record_int(item.get("unlockResult"))
+        user = _record_text(item.get("nickName") or item.get("userName"))
         records.append(
             WeLockAccessRecord(
-                time=_non_blank(item.get("unlockingTime")),
+                time=_record_text(item.get("unlockingTime")),
                 user=user.strip() if user else None,
                 method=_OPERATING_STATE.get(state, "unknown") if state is not None else "unknown",
-                success=(result == 1) if result is not None else None,
-                position=_as_int(item.get("position")),
+                success=(result == 1) if result in (0, 1) else None,
+                position=_record_int(item.get("position")),
+                record_id=_record_id(item.get("id")),
+                operating_state=state,
             )
         )
     return records
@@ -230,11 +327,13 @@ def _record_from_attributes(item: Any) -> WeLockAccessRecord | None:
     method = item.get("method")
     success = item.get("success")
     return WeLockAccessRecord(
-        time=_non_blank(item.get("time")),
-        user=_non_blank(item.get("user")),
-        method=method if isinstance(method, str) and method else "unknown",
+        time=_record_text(item.get("time")),
+        user=_record_text(item.get("user")),
+        method=_record_text(method) or "unknown",
         success=success if isinstance(success, bool) else None,
-        position=None,
+        position=_record_int(item.get("position")),
+        record_id=_stored_record_id(item.get("record_id")),
+        operating_state=_record_int(item.get("operating_state")),
     )
 
 
@@ -251,6 +350,51 @@ def access_records_from_attributes(attributes: Any) -> list[WeLockAccessRecord]:
         return []
     records = (_record_from_attributes(item) for item in items)
     return [record for record in records if record is not None]
+
+
+@dataclass(frozen=True)
+class WeLockPermission:
+    """Allowlisted fields from a cloud permission; local profiles are not represented."""
+
+    nickname: str | None
+    account: str | None
+    role_id: int | None
+    begin_time: str | None
+    end_time: str | None
+
+
+def _permission_text(item: dict[str, Any], key: str) -> str | None:
+    value = item.get(key)
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or len(value) > 256 or any(ord(c) < 32 for c in value):
+        raise WeLockApiError("Invalid permission field")
+    return value
+
+
+def parse_permissions(data: Any) -> list[WeLockPermission]:
+    """Parse only known fields; reject unknown list shapes rather than reporting empty."""
+    if not isinstance(data, list):
+        raise WeLockApiError("Invalid permission list")
+    permissions = []
+    for item in data:
+        if not isinstance(item, dict) or not any(
+            key in item for key in ("nickName", "account", "roleID", "beginTime", "endTime")
+        ):
+            raise WeLockApiError("Invalid permission entry")
+        role = item.get("roleID")
+        if role is not None and type(role) is not int:
+            raise WeLockApiError("Invalid permission role")
+        permissions.append(
+            WeLockPermission(
+                nickname=_permission_text(item, "nickName"),
+                account=_permission_text(item, "account"),
+                role_id=role,
+                begin_time=_permission_text(item, "beginTime"),
+                end_time=_permission_text(item, "endTime"),
+            )
+        )
+    return permissions
 
 
 def parse_unlock_command(data: Any) -> bytes:
@@ -321,12 +465,22 @@ class WeLockApiClient:
             raise CannotConnect("WeLock Cloud returned invalid JSON") from err
 
     async def async_authenticate(self) -> None:
-        """Log in and keep the access token in memory only."""
+        """Log in and keep the access token in memory only.
+
+        This standalone login is serialized too, but the retained token can be
+        invalidated by a later login, including one from another client or app.
+        Normal API requests always perform their own fresh login.
+        """
+        async with _account_gate(self._username):
+            await self._authenticate_unlocked()
+
+    async def _authenticate_unlocked(self) -> None:
+        """Log in while holding the account gate."""
+        self._access_token = None
         if not self._username or not self._password:
             raise InvalidAuth("Email and password must not be empty")
         offset = datetime.now().astimezone().utcoffset()
         time_offset = int(offset.total_seconds()) if offset else 0
-        self._access_token = None
         status, payload = await self._post(
             ENDPOINT_AUTH,
             build_login_form(self._username, self._password, self._device_id, time_offset),
@@ -350,16 +504,17 @@ class WeLockApiClient:
 
         The token is treated as single-use: any app login invalidates it anyway.
         """
-        await self.async_authenticate()
-        try:
-            status, payload = await self._post(path, form, self._access_token)
-        finally:
-            self._access_token = None
-        if status in (401, 403):
-            raise InvalidAuth(f"WeLock Cloud rejected the token (HTTP {status})")
-        if status != 200:
-            raise CannotConnect(f"Unexpected HTTP status {status}")
-        return parse_envelope(payload)
+        async with _account_gate(self._username):
+            try:
+                await self._authenticate_unlocked()
+                status, payload = await self._post(path, form, self._access_token)
+            finally:
+                self._access_token = None
+            if status in (401, 403):
+                raise InvalidAuth(f"WeLock Cloud rejected the token (HTTP {status})")
+            if status != 200:
+                raise CannotConnect(f"Unexpected HTTP status {status}")
+            return parse_envelope(payload)
 
     async def async_get_devices(self) -> list[WeLockDevice]:
         """Return the locks of the account including their BLE modules."""
@@ -377,8 +532,12 @@ class WeLockApiClient:
         Read-only. Like every cloud call this logs in and therefore ends other
         sessions of the account; it is meant to be used sparingly, on demand.
         """
-        if not device_number.strip():
+        if not isinstance(device_number, str) or not device_number.strip():
             raise WeLockApiError("Device number is required")
+        if type(page_no) is not int or not 1 <= page_no <= 1000:
+            raise WeLockApiError("Page number must be between 1 and 1000")
+        if type(page_size) is not int or not 1 <= page_size <= 100:
+            raise WeLockApiError("Page size must be between 1 and 100")
         data = await self._authorized(
             ENDPOINT_UNLOCK_RECORD,
             {
@@ -387,7 +546,15 @@ class WeLockApiClient:
                 "pageSize": str(page_size),
             },
         )
+        _validate_access_page(data, page_size)
         return parse_access_records(data)
+
+    async def async_get_permissions(self, device_number: str) -> list[WeLockPermission]:
+        """Fetch cloud permissions for one lock, only when explicitly requested."""
+        if not device_number.strip():
+            raise WeLockApiError("Device number is required")
+        data = await self._authorized(ENDPOINT_PERMISSION_LIST, {"deviceNumber": device_number})
+        return parse_permissions(data)
 
     async def async_request_unlock_command(
         self,

@@ -9,6 +9,34 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Ein Zeitstempel der letzten Batterielesung und die Bluetooth-Herkunft zeigen Alter und Quelle
+  des letzten brauchbaren Werts ohne zusätzliche Verbindungen. Wert und Zeitstempel sind nach
+  Neuladen oder Neustart zunächst unbekannt; fehlgeschlagene und nicht dekodierbare Lesungen
+  erhalten den vorherigen Wert.
+- Der Admin-Dienst `welock_ble.fetch_permissions` liefert auf Abruf eine gefilterte Cloud-Berechtigungsübersicht für ein ausgewähltes Gerät. Lokale Profile bleiben unbekannt; die Aktion erzeugt keinen Sensor oder Recorder-Zustand. Die Cloud-Anmeldung kann die WeLock-App abmelden.
+- Das Cloud-Zutrittsprotokoll auf Abruf unterstützt Geräteauswahl und Seiten, begrenzt
+  gespeicherte Schnappschüsse, Frische-/Fehlerangaben und konservative `welock_ble_access`-
+  Ereignisse. Bestehende Aufrufe ohne Gerät fragen weiterhin alle geladenen Schlösser ab.
+  Die erste Seite bildet eine ereignisfreie Baseline; fehlende IDs oder Überlappung können
+  die Erkennung verhindern. Der Cloud-Login beendet weiterhin App-Sitzungen.
+- Die App-Klassifikation `FP1` für Zustand 1 erscheint zusätzlich als `method_detail`;
+  das bisherige `method` bleibt `local`. Dies ist keine Hardware-Verifikation.
+
+### Behoben
+- Cloud-Anmeldung und Anfrage werden kontobezogen über alle Integrations-Clients einschließlich
+  Einrichtung und Neuanmeldung serialisiert, damit parallele Vorgänge ihre Tokens nicht gegenseitig
+  ungültig machen. Bei Fehlern oder Abbruch wird das Token der Anfrage gelöscht; Unlock-Anfragen
+  werden nicht automatisch wiederholt. Die Abstimmung gilt nur innerhalb des Prozesses, fasst
+  Kontonamen nach Entfernen äußerer Leerzeichen und ohne Beachtung der Groß-/Kleinschreibung
+  zusammen und kann Anmeldungen durch die App, andere Prozesse oder unbekannte Konto-Aliase nicht
+  verhindern. Nach Timeout oder Abbruch kann die Cloud eine frühere Anfrage noch abschließen; deren
+  Ausgang ist unbekannt. Gleichzeitige Zugriffe auf dasselbe Konto aus verschiedenen Eventloops
+  werden sicher abgewiesen, statt ein nicht loop-sicheres Lock zu teilen.
+- Fehlerhafte Cloud-Zutrittsantworten erscheinen nicht mehr als erfolgreiches leeres
+  Protokoll.
+- Eine nicht dekodierbare oder ungültige Batterielesung löst jetzt wie ein BLE-Fehler einen kurzen Wiederholungsversuch aus.
+
 ## [3.2.0-rc.2] - 2026-12-11
 
 Pre-Release. Das Entsperren eines TOUCAEBL51 bleibt experimentell und ist **nicht** an Hardware

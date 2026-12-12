@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Step 1/3: WeLock cloud login",
-        "description": "Log in with your WeLock app account. The cloud is only used to load your locks and, when unlocking, to compute the one-time unlock command.\n\n**Note:** every login ends other sessions of this account, e.g. the WeLock app on your phone. Make sure the app is not in use right now.",
+        "description": "Log in with your WeLock app account. The cloud loads your locks, computes unlock commands and supports optional on-demand read-only services.\n\n**Note:** every login ends other sessions of this account, e.g. the WeLock app on your phone. Make sure the app is not in use right now.",
         "data": {
           "username": "Email / WeLock account",
           "password": "Password"
@@ -90,6 +90,9 @@
       "battery": {
         "name": "Battery"
       },
+      "battery_last_read": {
+        "name": "Battery last read"
+      },
       "signal_strength": {
         "name": "Signal strength"
       },
@@ -150,7 +153,25 @@
       "fields": {
         "page_size": {
           "name": "Number of entries",
-          "description": "How many of the most recent access-log entries to fetch."
+          "description": "Maximum number of entries per page."
+        },
+        "device_id": {
+          "name": "Lock",
+          "description": "Select one WeLock device. If omitted, all loaded locks are fetched."
+        },
+        "page_no": {
+          "name": "Page",
+          "description": "Page number starting at 1. Only page 1 can produce new-entry events."
+        }
+      }
+    },
+    "fetch_permissions": {
+      "name": "Fetch cloud permissions",
+      "description": "Admin only. Read one lock's cloud permissions on demand. Login may end other sessions, including the WeLock app. Local profiles are unknown; the response contains personal data.",
+      "fields": {
+        "device_id": {
+          "name": "Lock",
+          "description": "The configured WeLock device to query."
         }
       }
     },
@@ -170,6 +191,12 @@
     }
   },
   "exceptions": {
+    "permissions_device": {
+      "message": "Select exactly one loaded WeLock device."
+    },
+    "permissions_failed": {
+      "message": "Could not fetch cloud permissions. Check the connection and account."
+    },
     "unlock_too_soon": {
       "message": "Please wait {wait} s: at least {min_interval} s must pass between two unlocks."
     },
@@ -202,6 +229,9 @@
     },
     "import_not_supported": {
       "message": "This lock model always asks the cloud for its unlock command; a local command table would never be used, so nothing was imported."
+    },
+    "access_wrong_device": {
+      "message": "The selected device is not a loaded WeLock device."
     }
   },
   "issues": {

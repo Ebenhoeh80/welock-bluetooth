@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A battery last-read timestamp and Bluetooth source identify the age and origin of the last
+  usable reading without extra connections. The value and timestamp start unknown after reload
+  or restart; failed and undecodable reads retain the previous reading.
+- Admin-only `welock_ble.fetch_permissions` returns a filtered, on-demand cloud permission snapshot for one selected device. Local profiles remain unknown; the action creates no sensor or Recorder state. A cloud login may end the WeLock app session.
+- On-demand cloud access history supports device selection and pages, bounded persistent
+  snapshots, freshness/errors and conservative `welock_ble_access` events. Existing calls
+  without a device still fetch every loaded lock. First-page baselines never emit events;
+  missing IDs or overlap can suppress detection. Cloud login still ends app sessions.
+- The app's state-1 `FP1` classification is exposed as additional `method_detail`; the
+  existing `method` remains `local`. This is not hardware verification.
+
+### Fixed
+- Serialize cloud login and request together per account across integration clients, including setup
+  and reauthentication, so concurrent operations do not invalidate each other's tokens. Tokens are
+  cleared on request failure or cancellation; unlock requests are never automatically retried.
+  This coordination is process-local, groups trimmed case-insensitive account names, and cannot
+  prevent logins from the app, other processes, or unrecognized account aliases. After a timeout or
+  cancellation, the cloud might still finish an earlier request; its outcome is unknown. Simultaneous
+  use of the same account on different event loops fails closed rather than sharing an unsafe lock.
+- Malformed cloud access-log responses no longer appear as successful empty histories.
+- An undecodable or out-of-range battery reading now schedules the same short retry as a BLE error.
+
 ## [3.2.0-rc.2] - 2026-12-11
 
 Pre-release. TOUCAEBL51 unlocking remains experimental and has **not** been confirmed on hardware.
