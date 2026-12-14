@@ -253,6 +253,20 @@ def access_records_from_attributes(attributes: Any) -> list[WeLockAccessRecord]:
     return [record for record in records if record is not None]
 
 
+def normalize_app_random_factor_data(
+    value: str | None,
+    *,
+    required: bool,
+) -> str | None:
+    """Normalize optional app status data and map invalid data to a lock error."""
+    if not required and value is None:
+        return None
+    try:
+        return validate_random_factor_data(value)
+    except ValueError as err:
+        raise LockUnavailable(str(err)) from err
+
+
 def parse_unlock_command(data: Any) -> bytes:
     """Turn the ``data`` of ``/Command/UnLock`` into the raw command bytes."""
     if not isinstance(data, dict):
@@ -402,11 +416,10 @@ class WeLockApiClient:
             raise LockUnavailable("Device number and BLE name are required")
         if not 0 <= random_factor <= 255 or not 0 <= battery <= 255:
             raise LockUnavailable("BLE challenge values are out of range")
-        if require_random_factor_data or random_factor_data is not None:
-            try:
-                random_factor_data = validate_random_factor_data(random_factor_data)
-            except ValueError as err:
-                raise LockUnavailable(str(err)) from err
+        random_factor_data = normalize_app_random_factor_data(
+            random_factor_data,
+            required=require_random_factor_data,
+        )
         try:
             form = {
                 "deviceNumber": device_number,
