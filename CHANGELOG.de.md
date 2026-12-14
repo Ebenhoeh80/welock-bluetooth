@@ -9,6 +9,14 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [3.3.0-rc.1] - 2026-12-14
+
+### Hinzugefügt
+- Für TOUCAEBL51 gibt es jetzt eine explizite experimentelle Unlock-Option. Sie bleibt standardmäßig aus, verwendet keine lokale Befehlstabelle, verlangt einen validierten App-Statusrahmen und `randomFactorData` und meldet einen nicht hardwarebestätigten Write nie als bestätigt.
+
+### Behoben
+- Setup, Akkulesungen und Unlocks können den modellbezogenen App-Statuspfad für TOUCAEBL51 nutzen. Unbekannte 5-Byte-Antworten vom Typ `0x00` bleiben fail-closed.
+
 ## [3.2.0-rc.2] - 2026-12-11
 
 Pre-Release. Das Entsperren eines TOUCAEBL51 bleibt experimentell und ist **nicht** an Hardware

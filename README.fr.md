@@ -261,6 +261,7 @@ Home Assistant ne maintient pas de connexion Bluetooth permanente (cela viderait
 - Le déverrouillage nécessite un adaptateur Bluetooth ou un proxy Bluetooth ESPHome à quelques mètres ; un signal faible est la cause habituelle des déverrouillages lents (voir [Dépannage](#-dépannage)).
 - Chaque connexion au cloud met fin aux autres sessions du compte (par exemple l'application WeLock).
 - Le déverrouillage hors ligne n'a été vérifié que sur une seule serrure (un micrologiciel) et ne fonctionne que pour les valeurs de challenge que l'intégration a apprises.
+- TOUCAEBL51 expose une activation expérimentelle distincte. Elle reste désactivée par défaut, n'utilise aucun cache local et exige un cadre d'état app et `randomFactorData` validé. Aucun déverrouillage matériel TOUCAEBL51 n'est confirmé.
 
 ## 🗑️ Suppression
 

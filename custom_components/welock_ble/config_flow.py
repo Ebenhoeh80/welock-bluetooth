@@ -32,6 +32,7 @@ from .const import (
     CONF_BATTERY_INTERVAL,
     CONF_BLE_NAME,
     CONF_DEVICE_NUMBER,
+    CONF_EXPERIMENTAL_UNLOCK,
     CONF_LOCAL_UNLOCK,
     CONF_MODEL,
     CONF_PASSWORD,
@@ -39,6 +40,7 @@ from .const import (
     CONF_USERNAME,
     DEFAULT_AUTO_RELOCK_DELAY,
     DEFAULT_BATTERY_INTERVAL,
+    DEFAULT_EXPERIMENTAL_UNLOCK,
     DEFAULT_LOCAL_UNLOCK,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
@@ -207,7 +209,15 @@ class WeLockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
-                state = await async_exchange(self.hass, selected[CONF_ADDRESS])
+                model = model_for(selected[CONF_MODEL])
+                status_request = (
+                    "app" if model is not None and model.challenge_request == "status" else None
+                )
+                state = await async_exchange(
+                    self.hass,
+                    selected[CONF_ADDRESS],
+                    status_request=status_request,
+                )
             except LockNotInRange:
                 errors["base"] = "not_in_range"
             except WeLockBleError as err:
@@ -313,6 +323,13 @@ class WeLockOptionsFlowHandler(config_entries.OptionsFlow):
             ): vol.All(vol.Coerce(int), vol.Range(min=10, max=600)),
         }
         model = model_for(self.config_entry.data.get(CONF_MODEL))
+        if model is not None and model.unlock_experimental:
+            fields[
+                vol.Optional(
+                    CONF_EXPERIMENTAL_UNLOCK,
+                    default=opts.get(CONF_EXPERIMENTAL_UNLOCK, DEFAULT_EXPERIMENTAL_UNLOCK),
+                )
+            ] = bool
         # The local command cache is only proven for the verified 55 30 challenge.
         if model is None or model.challenge_request != "status":
             fields[

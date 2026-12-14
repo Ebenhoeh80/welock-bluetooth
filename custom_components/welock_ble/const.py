@@ -17,12 +17,14 @@ CONF_SCAN_INTERVAL: Final = "scan_interval"
 CONF_AUTO_RELOCK_DELAY: Final = "auto_relock_delay"
 CONF_BATTERY_INTERVAL: Final = "battery_interval"
 CONF_LOCAL_UNLOCK: Final = "local_unlock"
+CONF_EXPERIMENTAL_UNLOCK: Final = "experimental_unlock"
 
 # Defaults
 DEFAULT_SCAN_INTERVAL: Final = 60  # seconds, local Bluetooth presence/RSSI only
 DEFAULT_AUTO_RELOCK_DELAY: Final = 10  # seconds (measured: the knob engages for 10 s)
 DEFAULT_BATTERY_INTERVAL: Final = 24  # hours between BLE battery reads, 0 = only on unlock
 DEFAULT_LOCAL_UNLOCK: Final = False  # use the locally learned command cache to unlock
+DEFAULT_EXPERIMENTAL_UNLOCK: Final = False  # allow a model with experimental hardware evidence
 # The lock cannot take another unlock command while its knob is engaged (measured: 10 s),
 # so the next one is held back a little longer than that.
 MIN_UNLOCK_INTERVAL: Final = 12  # seconds between two unlock commands

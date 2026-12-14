@@ -83,6 +83,12 @@ def test_no_model_enables_unlock_except_the_verified_one() -> None:
     assert enabled == {"SECBREBL01"}
 
 
+def test_toucaebl51_is_experimental_but_never_implicitly_supported() -> None:
+    model = MODELS["TOUCAEBL51"]
+    assert model.unlock_experimental
+    assert not model.unlock_supported
+
+
 def test_only_toucaebl51_uses_the_separate_status_request() -> None:
     """The app path (55 44) is wired for this model only; everything else stays verified."""
     assert MODELS["TOUCAEBL51"].challenge_request == "status"

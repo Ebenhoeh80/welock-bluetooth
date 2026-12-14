@@ -54,7 +54,8 @@
           "auto_relock_delay": "Mostrar como abierta durante (segundos)",
           "battery_interval": "Leer la batería por Bluetooth cada (horas, 0 = solo al abrir)",
           "scan_interval": "Comprobar el alcance Bluetooth cada (segundos)",
-          "local_unlock": "Usar comandos aprendidos para el desbloqueo sin conexión (los comandos solo se aprenden con esta opción activada y se comprobaron en una sola cerradura: 45 de 45; desactivado por defecto; también disponible como interruptor «Desbloqueo sin conexión»)"
+          "local_unlock": "Usar comandos aprendidos para el desbloqueo sin conexión (los comandos solo se aprenden con esta opción activada y se comprobaron en una sola cerradura: 45 de 45; desactivado por defecto; también disponible como interruptor «Desbloqueo sin conexión»)",
+          "experimental_unlock": "Permitir la ruta experimental TOUCAEBL51 (no confirmada en hardware; solo nube + BLE)"
         }
       }
     }

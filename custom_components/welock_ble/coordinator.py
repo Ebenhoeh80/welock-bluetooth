@@ -37,10 +37,12 @@ from .const import (
     CONF_BATTERY_INTERVAL,
     CONF_BLE_NAME,
     CONF_DEVICE_NUMBER,
+    CONF_EXPERIMENTAL_UNLOCK,
     CONF_LOCAL_UNLOCK,
     CONF_MODEL,
     CONF_SCAN_INTERVAL,
     DEFAULT_BATTERY_INTERVAL,
+    DEFAULT_EXPERIMENTAL_UNLOCK,
     DEFAULT_LOCAL_UNLOCK,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
@@ -74,8 +76,12 @@ WeLockConfigEntry = ConfigEntry["WeLockCoordinator"]
 
 
 def static_options(options: Mapping[str, Any]) -> dict[str, Any]:
-    """Return the options that are only read at setup (all but the offline switch)."""
-    return {key: value for key, value in options.items() if key != CONF_LOCAL_UNLOCK}
+    """Return options that need a reload (exclude live unlock switches)."""
+    return {
+        key: value
+        for key, value in options.items()
+        if key not in {CONF_LOCAL_UNLOCK, CONF_EXPERIMENTAL_UNLOCK}
+    }
 
 
 @dataclass(frozen=True)
@@ -158,6 +164,7 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER,
             name=f"{DOMAIN}_{entry.data[CONF_ADDRESS]}",
             update_interval=timedelta(seconds=scan),
+            config_entry=entry,
         )
         self.api = api
         self.cache = cache
@@ -167,6 +174,9 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.device_number: str = entry.data[CONF_DEVICE_NUMBER]
         self.ble_name: str = entry.data[CONF_BLE_NAME]
         self._local_unlock: bool = entry.options.get(CONF_LOCAL_UNLOCK, DEFAULT_LOCAL_UNLOCK)
+        self._experimental_unlock: bool = entry.options.get(
+            CONF_EXPERIMENTAL_UNLOCK, DEFAULT_EXPERIMENTAL_UNLOCK
+        )
         # Every option except the offline-unlock switch needs a reload to take effect.
         self._applied_options = static_options(entry.options)
         self._unlock_listeners: list[Callable[[UnlockAttempt], None]] = []
@@ -193,8 +203,12 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     @property
     def unlock_supported(self) -> bool:
-        """Whether unlock has been confirmed for this model by hardware evidence."""
-        return self._model is not None and self._model.unlock_supported
+        """Whether unlock is allowed for this model by the selected evidence mode."""
+        if self._model is None:
+            return False
+        if self._model.unlock_supported:
+            return True
+        return bool(self._model.unlock_experimental and self._experimental_unlock)
 
     @property
     def offline_unlock_supported(self) -> bool:
@@ -221,6 +235,9 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not options_change_is_live(self._applied_options, options):
             return False
         self._local_unlock = bool(options.get(CONF_LOCAL_UNLOCK, DEFAULT_LOCAL_UNLOCK))
+        self._experimental_unlock = bool(
+            options.get(CONF_EXPERIMENTAL_UNLOCK, DEFAULT_EXPERIMENTAL_UNLOCK)
+        )
         self.async_update_listeners()
         return True
 
@@ -338,7 +355,11 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._next_battery_read = time.monotonic() + self._battery_interval
             try:
                 async with self._ble_lock:
-                    state = await async_exchange(self.hass, self.address)
+                    state = await async_exchange(
+                        self.hass,
+                        self.address,
+                        status_request=self._status_request,
+                    )
                 self.battery = (
                     state.battery
                     if state.battery is not None
@@ -389,6 +410,7 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             random_factor,
             battery,
             random_factor_data=state.random_factor_data,
+            require_random_factor_data=self._status_request == "app",
         )
 
     async def async_unlock(self) -> None:

@@ -31,7 +31,7 @@ from .const import (
     ENDPOINT_UNLOCK,
     ENDPOINT_UNLOCK_RECORD,
 )
-from .protocol import format_mac
+from .protocol import format_mac, validate_random_factor_data
 
 _LOGGER = logging.getLogger(__name__)
 _TIMEOUT = aiohttp.ClientTimeout(total=20)
@@ -253,6 +253,20 @@ def access_records_from_attributes(attributes: Any) -> list[WeLockAccessRecord]:
     return [record for record in records if record is not None]
 
 
+def normalize_app_random_factor_data(
+    value: str | None,
+    *,
+    required: bool,
+) -> str | None:
+    """Normalize optional app status data and map invalid data to a lock error."""
+    if not required and value is None:
+        return None
+    try:
+        return validate_random_factor_data(value)
+    except ValueError as err:
+        raise LockUnavailable(str(err)) from err
+
+
 def parse_unlock_command(data: Any) -> bytes:
     """Turn the ``data`` of ``/Command/UnLock`` into the raw command bytes."""
     if not isinstance(data, dict):
@@ -292,8 +306,7 @@ class WeLockApiClient:
     def __repr__(self) -> str:
         """Return safe string representation redacting secrets."""
         return (
-            f"<WeLockApiClient account={self._username!r} "
-            f"authenticated={bool(self._access_token)}>"
+            f"<WeLockApiClient account={self._username!r} authenticated={bool(self._access_token)}>"
         )
 
     async def _post(
@@ -396,12 +409,17 @@ class WeLockApiClient:
         random_factor: int,
         battery: int,
         random_factor_data: str | None = None,
+        require_random_factor_data: bool = False,
     ) -> bytes:
         """Ask the cloud for a one-time unlock command for a fresh BLE challenge."""
         if not device_number.strip() or not ble_name.strip():
             raise LockUnavailable("Device number and BLE name are required")
         if not 0 <= random_factor <= 255 or not 0 <= battery <= 255:
             raise LockUnavailable("BLE challenge values are out of range")
+        random_factor_data = normalize_app_random_factor_data(
+            random_factor_data,
+            required=require_random_factor_data,
+        )
         try:
             form = {
                 "deviceNumber": device_number,
