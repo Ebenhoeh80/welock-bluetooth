@@ -67,6 +67,17 @@ async def test_setup_creates_all_entities(
     assert hass.states.get(_entity_id(hass, "binary_sensor", "reachable")).state == "on"
 
 
+async def test_secbrebl01_unlock_remains_supported(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    fake_lock: FakeLock,
+) -> None:
+    """The verified model keeps unlock enabled."""
+    coordinator = await _setup(hass, config_entry)
+    assert coordinator.unlock_supported
+    assert hass.states.get(_entity_id(hass, "lock", "lock")).state == "locked"
+
+
 async def test_unlock_through_the_cloud_is_recorded_and_learned(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
@@ -88,14 +99,13 @@ async def test_unlock_through_the_cloud_is_recorded_and_learned(
     assert coordinator.stats.latest.teardown_ms == 30
 
 
-async def test_an_app_path_model_asks_the_cloud_with_the_status_frame_and_never_caches(
+async def test_toucaebl51_unlock_is_disabled_fail_closed(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
     fake_lock: FakeLock,
     cloud_command: MagicMock,
 ) -> None:
-    """TOUCAEBL51 reads the challenge from 55 44 and always asks the cloud."""
-    fake_lock.random_factor_data = "5500110001022A055A"
+    """TOUCAEBL51 remains read-only until unlock is proven on hardware."""
     config_entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(
         config_entry, data={**config_entry.data, CONF_MODEL: "TOUCAEBL51"}
@@ -104,16 +114,16 @@ async def test_an_app_path_model_asks_the_cloud_with_the_status_frame_and_never_
     await hass.async_block_till_done()
     coordinator: WeLockCoordinator = config_entry.runtime_data
 
-    await coordinator.async_set_local_unlock(True)  # would learn on the verified path
-    await _unlock(hass)
-
-    assert fake_lock.status_requests[-1] == "app"
-    cloud_command.assert_called_once()
-    assert cloud_command.call_args.kwargs["random_factor_data"] == "5500110001022A055A"
-    assert fake_lock.commands_written == [CLOUD_COMMAND]
-    # The cache is not proven for this challenge layout, so nothing is learned.
-    assert coordinator.cache.count == 0
+    assert not coordinator.unlock_supported
     assert not coordinator.offline_unlock_supported
+    assert hass.states.get(_entity_id(hass, "lock", "lock")).state == "unavailable"
+
+    with pytest.raises(HomeAssistantError):
+        await coordinator.async_unlock()
+
+    cloud_command.assert_not_called()
+    assert not fake_lock.status_requests
+    assert not fake_lock.commands_written
 
 
 async def test_a_failed_teardown_handoff_does_not_leave_the_lock_busy(

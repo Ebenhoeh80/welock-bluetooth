@@ -67,7 +67,7 @@ def config_entry() -> MockConfigEntry:
             CONF_ADDRESS: ADDRESS,
             CONF_BLE_NAME: "WeLockTEST",
             CONF_DEVICE_NUMBER: DEVICE_NUMBER,
-            CONF_MODEL: "Smart Lock",
+            CONF_MODEL: "SECBREBL01",
         },
         options={"auto_relock_delay": 3},  # the shortest display time keeps the tests quick
     )

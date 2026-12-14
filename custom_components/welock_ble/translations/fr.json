@@ -154,6 +154,9 @@
     }
   },
   "exceptions": {
+    "unlock_not_supported": {
+      "message": "Le déverrouillage n’est pas pris en charge pour ce modèle de serrure, car il n’a pas été confirmé sur matériel."
+    },
     "unlock_too_soon": {
       "message": "Veuillez patienter {wait} s : au moins {min_interval} s doivent s'écouler entre deux déverrouillages."
     },

@@ -154,6 +154,9 @@
     }
   },
   "exceptions": {
+    "unlock_not_supported": {
+      "message": "La apertura no está disponible para este modelo de cerradura porque no ha sido confirmada en hardware."
+    },
     "unlock_too_soon": {
       "message": "Espere {wait} s: deben pasar al menos {min_interval} s entre dos aperturas."
     },

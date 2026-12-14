@@ -170,6 +170,9 @@
     }
   },
   "exceptions": {
+    "unlock_not_supported": {
+      "message": "Das Entriegeln wird für dieses Schlossmodell nicht unterstützt, da es nicht hardwareseitig bestätigt wurde."
+    },
     "unlock_too_soon": {
       "message": "Bitte {wait} s warten: zwischen zwei Entriegelungen müssen mindestens {min_interval} s liegen."
     },
