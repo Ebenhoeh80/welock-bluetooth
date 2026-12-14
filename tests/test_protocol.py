@@ -2,6 +2,11 @@
 
 import unittest
 
+from custom_components.welock_ble.protocol import (
+    build_touca_auth_frame,
+    parse_touca_confirmation,
+    validate_touca_unlock_command,
+)
 from tools.welock_protocol import (
     BATTERY_REQUEST,
     STATUS_REQUEST,
@@ -47,7 +52,7 @@ class TestWeLockProtocol(unittest.TestCase):
 
     def test_parse_undecoded_19_byte_response(self) -> None:
         """A 19-byte status frame (issue #34) is accepted, but no value is read from it."""
-        raw = bytes.fromhex("55306484A60B6C5248B215E51427892A12DBAC")
+        raw = bytes((0x55, 0x30)) + bytes((0x10, 0x20, 0x2A, 0x5A)) + bytes(13)
         self.assertEqual(len(raw), 19)
         parsed = parse_battery_response(raw)
         self.assertIsNone(parsed.random_factor)
@@ -103,16 +108,16 @@ class TestWeLockProtocol(unittest.TestCase):
         self.assertFalse(is_status_response(bytes((0x55, 0x00, 0x44, 0, 0, 0, 7, 0, 80))))
         self.assertFalse(is_battery_response(b""))
         # 19-byte 55 30 status frame must not be mistaken for an app challenge answer.
-        touca = bytes.fromhex("55303C79B76C8F3D920F265554CF36A3F6690D")
+        touca = bytes((0x55, 0x30)) + bytes((0x10, 0x20, 0x2A, 0x5A)) + bytes(13)
         self.assertTrue(is_battery_response(touca))
         self.assertFalse(is_status_response(touca))
 
-    def test_owner_reported_shape_is_not_a_known_app_status_frame(self) -> None:
-        """The owner's 5-byte 55 44 / type-0x00 frames are deliberately not decoded."""
+    def test_neutral_unknown_short_status_shape_is_not_decoded(self) -> None:
+        """Neutral 5-byte status-like frames are deliberately not decoded."""
         for raw in (
-            bytes.fromhex("554400a15e"),
-            bytes.fromhex("5544007f5e"),
-            bytes.fromhex("554400335e"),
+            bytes((0x55, 0x44, 0x00, 0xA1, 0x5E)),
+            bytes((0x55, 0x44, 0x00, 0x7F, 0x5E)),
+            bytes((0x55, 0x44, 0x00, 0x33, 0x5E)),
         ):
             with self.subTest(raw=raw.hex()):
                 self.assertFalse(is_status_response(raw))
@@ -127,6 +132,22 @@ class TestWeLockProtocol(unittest.TestCase):
         self.assertEqual(parsed.random_factor_data, raw.hex())
         self.assertEqual(parsed.random_factor, 0x01)
         self.assertEqual(parsed.battery, 64)
+
+    def test_touca_auth_frame_is_synthetic_and_exact(self) -> None:
+        frame = build_touca_auth_frame(0x12345678, b"NEUTRAL1")
+        self.assertEqual(len(frame), 15)
+        self.assertEqual(frame[:3], bytes((0x55, 0x30, 0x01)))
+        self.assertEqual(frame[3:7], bytes.fromhex("78563412"))
+        self.assertEqual(frame[7:], b"NEUTRAL1")
+
+    def test_touca_u1_and_confirmation_validation(self) -> None:
+        command = b"U1" + b"TEST123456789"  # 15 bytes: U1 + 13 synthetic chars
+        self.assertEqual(validate_touca_unlock_command(command), command)
+        self.assertTrue(parse_touca_confirmation(bytes((0x55, 0x31, 0x01, 0, 0))))
+        with self.assertRaises(ValueError):
+            parse_touca_confirmation(bytes((0x55, 0x31, 0x02, 0, 0)))
+        with self.assertRaises(ValueError):
+            parse_touca_confirmation(bytes((0x55, 0x31, 0x01, 0)))
 
     def test_validate_unlock_command_accepts_only_the_verified_form(self) -> None:
         command = b"U1ABCDEFGHIJKLM"

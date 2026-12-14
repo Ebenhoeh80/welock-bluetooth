@@ -37,6 +37,15 @@ STATUS_BATTERY_INDEX = 8
 # required to have the 15-byte ``U1...`` form of the verified models.
 MAX_UNLOCK_COMMAND_LENGTH = 40
 
+# Experimental TOUCAEBL51 authentication/status protocol. Values are not secrets;
+# the auth frame carries a synthetic timestamp and token supplied by the cloud.
+TOUCA_AUTH_PREFIX = bytes((0x55, 0x30, 0x01))
+TOUCA_CONFIRM_HEADER = bytes((0x55, 0x31))
+TOUCA_CONFIRM_MIN_LENGTH = 5
+TOUCA_CONFIRM_SUCCESS_STATUS = 0x01
+TOUCA_STATUS_CHALLENGE_INDEX = 3
+TOUCA_STATUS_BATTERY_INDEX = 2
+
 
 @dataclass(frozen=True)
 class BatteryResponse:
@@ -62,16 +71,23 @@ def parse_battery_response(value: bytes) -> BatteryResponse:
 
     Supported:
     - 4 bytes: ``55 30 <random_factor> <battery>`` (known format)
-    - 19 bytes: ``55 30 ...`` (observed on toucaebl51, undecoded)
+    - 19 bytes: ``55 30 ...`` (experimentally decoded for TOUCAEBL51).
 
-    For the 19-byte form the header is validated but no field is guessed.
+    The extended form is decoded only when explicitly requested by the TOUCA path.
     """
     if value[:2] != BATTERY_RESPONSE_HEADER:
         raise ValueError("Unexpected battery response header")
     if len(value) == BATTERY_RESPONSE_LENGTH:
         return BatteryResponse(random_factor=value[2], battery=value[3])
     if len(value) == EXTENDED_STATUS_RESPONSE_LENGTH:
-        return BatteryResponse(random_factor=None, battery=None, status_frame=value)
+        return BatteryResponse(
+            random_factor=value[TOUCA_STATUS_CHALLENGE_INDEX],
+            battery=value[TOUCA_STATUS_BATTERY_INDEX]
+            if value[TOUCA_STATUS_BATTERY_INDEX] <= 255
+            else None,
+            status_frame=value,
+            random_factor_data=value.hex(),
+        )
     raise ValueError(f"Unexpected battery response length: {len(value)} bytes")
 
 
@@ -123,6 +139,42 @@ def validate_unlock_command(command: bytes) -> bytes:
     ):
         raise ValueError("Cloud command does not have the expected 15-byte U1... form")
     return command
+
+
+def build_touca_auth_frame(timestamp: int, token: bytes) -> bytes:
+    """Build the experimental 15-byte TOUCA authentication frame."""
+    if not 0 <= timestamp <= 0xFFFFFFFF:
+        raise ValueError("TOUCA timestamp is out of range")
+    if len(token) != 8:
+        raise ValueError("TOUCA auth token must be exactly 8 bytes")
+    frame = TOUCA_AUTH_PREFIX + timestamp.to_bytes(4, "little") + token
+    if len(frame) != 15:
+        raise ValueError("TOUCA auth frame must be exactly 15 bytes")
+    return frame
+
+
+def validate_touca_unlock_command(command: bytes) -> bytes:
+    """Validate the experimental 15-byte TOUCA U1 command and 8-char token."""
+    if len(command) != UNLOCK_COMMAND_LENGTH:
+        raise ValueError("TOUCA U1 command must be exactly 15 bytes")
+    if not command.startswith(UNLOCK_COMMAND_PREFIX):
+        raise ValueError("TOUCA U1 command has the wrong prefix")
+    token = command[7:]
+    if len(token) != 8 or not token.isalnum():
+        raise ValueError("TOUCA U1 command must contain an 8-character token")
+    return command
+
+
+def parse_touca_confirmation(value: bytes) -> bool:
+    """Return True only for a complete 55 31 success notification."""
+    if len(value) < TOUCA_CONFIRM_MIN_LENGTH:
+        raise ValueError("TOUCA confirmation is too short")
+    if value[:2] != TOUCA_CONFIRM_HEADER:
+        raise ValueError("Unexpected TOUCA confirmation header")
+    status = value[2]
+    if status == TOUCA_CONFIRM_SUCCESS_STATUS:
+        return True
+    raise ValueError(f"TOUCA confirmation returned status 0x{status:02X}")
 
 
 def validate_raw_unlock_command(command: bytes) -> bytes:

@@ -18,7 +18,7 @@ TOUCHEBL63_FRAMES = {
 }
 
 # Undecoded 19-byte answer of a TOUCAEBL51 (issue #34).
-TOUCAEBL51_FRAME = bytes.fromhex("55303C79B76C8F3D920F265554CF36A3F6690D")
+TOUCAEBL51_FRAME = bytes((0x55, 0x30)) + bytes((0x10, 0x20, 0x2A, 0x5A)) + bytes(13)
 
 
 def test_model_names_are_matched_case_insensitively() -> None:
@@ -42,8 +42,8 @@ def test_secbrebl01_challenge_is_byte_two() -> None:
     assert challenge_from_status(MODELS["SECBREBL01"], bytes((0x55, 0x30, 0x7A, 0x58))) == 0x7A
 
 
-def test_toucaebl51_has_no_challenge_because_its_layout_is_not_decoded() -> None:
-    assert challenge_from_status(MODELS["TOUCAEBL51"], TOUCAEBL51_FRAME) is None
+def test_toucaebl51_experimental_challenge_is_byte_three() -> None:
+    assert challenge_from_status(MODELS["TOUCAEBL51"], TOUCAEBL51_FRAME) == 0x79
 
 
 def test_a_frame_of_the_wrong_length_is_rejected() -> None:
@@ -56,11 +56,12 @@ def test_toucaebl51_battery_is_byte_2_of_the_status_frame() -> None:
     assert battery_from_status(MODELS["TOUCAEBL51"], TOUCAEBL51_FRAME) == 60
 
 
-def test_undecoded_status_frame_is_kept_for_the_battery_reading() -> None:
+def test_touca_status_frame_is_kept_as_random_factor_data() -> None:
     parsed = parse_battery_response(TOUCAEBL51_FRAME)
-    assert parsed.battery is None
-    assert parsed.random_factor is None
+    assert parsed.battery == 60
+    assert parsed.random_factor == 0x79
     assert parsed.status_frame == TOUCAEBL51_FRAME
+    assert parsed.random_factor_data == TOUCAEBL51_FRAME.hex()
 
 
 def test_battery_is_only_read_for_toucaebl51() -> None:
@@ -78,13 +79,12 @@ def test_battery_rejects_missing_frames_wrong_headers_and_out_of_range_values() 
     assert battery_from_status(model, out_of_range) is None
 
 
-def test_no_model_enables_unlock_except_the_verified_one() -> None:
+def test_touca_and_verified_model_enable_unlock() -> None:
     enabled = {name for name, model in MODELS.items() if model.unlock_supported}
-    assert enabled == {"SECBREBL01"}
+    assert enabled == {"SECBREBL01", "TOUCAEBL51"}
 
 
-def test_only_toucaebl51_uses_the_separate_status_request() -> None:
-    """The app path (55 44) is wired for this model only; everything else stays verified."""
-    assert MODELS["TOUCAEBL51"].challenge_request == "status"
-    app_path = {name for name, model in MODELS.items() if model.challenge_request == "status"}
-    assert app_path == {"TOUCAEBL51"}
+def test_only_toucaebl51_uses_the_experimental_touca_status_request() -> None:
+    assert MODELS["TOUCAEBL51"].challenge_request == "touca"
+    touca_path = {name for name, model in MODELS.items() if model.challenge_request == "touca"}
+    assert touca_path == {"TOUCAEBL51"}

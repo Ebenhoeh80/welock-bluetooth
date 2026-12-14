@@ -187,8 +187,11 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @property
     def _status_request(self) -> ChallengeRequest:
         """Which challenge request the model needs, or None for the verified path."""
-        if self._model is not None and self._model.challenge_request == "status":
-            return "app"
+        if self._model is not None:
+            if self._model.challenge_request == "touca":
+                return "touca"
+            if self._model.challenge_request == "status":
+                return "app"
         return None
 
     @property
@@ -411,7 +414,7 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             random_factor = state.random_factor
             # The app-protocol challenge is not proven to be a pure 0..255 randomFactor,
             # so the local cache is only used on the verified battery-challenge path.
-            if status_request == "app":
+            if status_request in ("app", "touca"):
                 return await _cloud(state)
             path, command = await choose_unlock_command(
                 local_unlock=self._local_unlock,

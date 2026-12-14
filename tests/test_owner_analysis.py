@@ -14,7 +14,7 @@ from tools import welock_owner_analysis as analysis
 from tools.welock_protocol import BATTERY_REQUEST, NOTIFY_UUID, WRITE_UUID
 
 CREATED = datetime(2026, 12, 9, 12, 30, 0)
-STATUS_19 = bytes.fromhex("55303C79B76C8F3D920F265554CF36A3F6690D")
+STATUS_19 = bytes((0x55, 0x30)) + bytes((0x10, 0x20, 0x2A, 0x5A)) + bytes(13)
 STATUS_4 = bytes((0x55, 0x30, 0x7A, 0x58))
 
 

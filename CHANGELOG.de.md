@@ -9,6 +9,10 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Experimentelles TOUCAEBL51-Pre-Release
+- Ein synthetisch getesteter Cloud-+Bluetooth-Entriegelungspfad für TOUCAEBL51 wurde ergänzt. Er verwendet einen 19-Byte-`55 30`-Statusrahmen, Challenge aus Byte 3, Akku aus Byte 2, einen synthetischen `55 30 01`-Authentisierungsrahmen, einen 15-Byte-`U1`-Befehl und eine strikte `55 31 01`-Bestätigung. Das Protokoll bleibt hardwareunbestätigt und darf nicht als Zugangspfad vorausgesetzt werden.
+- Strikte Schutzmaßnahmen: kein U1-Schreibzugriff ohne zweite 19-Byte-`55 30`-Quittierung; andere `55 31`-Statuswerte sind Fehler. Tests verwenden ausschließlich neutrale Rahmen und Token; private MACs, Kontotoken oder vollständige echte U1-Befehle sind nicht enthalten.
+
 ## [3.2.0-rc.2] - 2026-12-11
 
 Pre-Release. Das Entsperren eines TOUCAEBL51 bleibt experimentell und ist **nicht** an Hardware

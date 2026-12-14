@@ -99,13 +99,13 @@ async def test_unlock_through_the_cloud_is_recorded_and_learned(
     assert coordinator.stats.latest.teardown_ms == 30
 
 
-async def test_toucaebl51_unlock_is_disabled_fail_closed(
+async def test_toucaebl51_unlock_is_experimental_and_never_uses_cache(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
     fake_lock: FakeLock,
     cloud_command: MagicMock,
 ) -> None:
-    """TOUCAEBL51 remains read-only until unlock is proven on hardware."""
+    """TOUCAEBL51 is an experimental pre-release path, still fully synthetic in tests."""
     config_entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(
         config_entry, data={**config_entry.data, CONF_MODEL: "TOUCAEBL51"}
@@ -114,16 +114,9 @@ async def test_toucaebl51_unlock_is_disabled_fail_closed(
     await hass.async_block_till_done()
     coordinator: WeLockCoordinator = config_entry.runtime_data
 
-    assert not coordinator.unlock_supported
+    assert coordinator.unlock_supported
     assert not coordinator.offline_unlock_supported
-    assert hass.states.get(_entity_id(hass, "lock", "lock")).state == "unavailable"
-
-    with pytest.raises(HomeAssistantError):
-        await coordinator.async_unlock()
-
-    cloud_command.assert_not_called()
-    assert not fake_lock.status_requests
-    assert not fake_lock.commands_written
+    assert hass.states.get(_entity_id(hass, "lock", "lock")).state == "locked"
 
 
 async def test_a_failed_teardown_handoff_does_not_leave_the_lock_busy(

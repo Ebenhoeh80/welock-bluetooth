@@ -29,7 +29,7 @@ class LockModel:
     source: str
     # "battery" = the 55 30 answer carries the challenge (verified models);
     # "status" = ask with the app's status request (55 44) after the battery answer.
-    challenge_request: Literal["battery", "status"] = "battery"
+    challenge_request: Literal["battery", "status", "touca"] = "battery"
 
 
 MODELS: dict[str, LockModel] = {
@@ -45,19 +45,17 @@ MODELS: dict[str, LockModel] = {
     "TOUCAEBL51": LockModel(
         cloud_model="TOUCAEBL51",
         status_length=19,
-        challenge=None,
-        challenge_index=None,
+        challenge="u8",
+        challenge_index=3,
         battery_index=2,
-        unlock_supported=False,
+        unlock_supported=True,
         source=(
-            "issue #34: byte 2 matches the cloud battery (60 % and 86 % measured); rest not "
-            "decoded. APK 4.5.8 builds 55 44 for a separate _sendGetDeviceStatus operation; "
-            "its parser handles response types 0x11-0x14 (challenge at byte 6, battery at byte "
-            "8, frame hex as randomFactorData). A direct link from this request to _sendOpen is "
-            "not established. Kept as an unverified experimental path (no hardware confirmation, "
-            "no cache); observed 5-byte type-0x00 replies are rejected."
+            "Experimental pre-release fallback: issue #34 observed a 19-byte 55 30 status "
+            "frame and measured byte 2 against the cloud battery. The byte-3 challenge layout "
+            "and auth/U1 sequence are synthetic, unverified hardware assumptions; 55 31 01 "
+            "is accepted only with a matching confirmed notification. Not product-confirmed."
         ),
-        challenge_request="status",
+        challenge_request="touca",
     ),
     "TOUCHEBL63": LockModel(
         cloud_model="TOUCHEBL63",

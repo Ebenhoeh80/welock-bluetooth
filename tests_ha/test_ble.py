@@ -17,11 +17,14 @@ from .conftest import ADDRESS
 
 COMMAND = b"U1ABCDEFGHIJKLM"
 STATUS = bytes((0x55, 0x30, 7, 80))
-UNDECODED_STATUS = bytes.fromhex("55306484A60B6C5248B215E51427892A12DBAC")  # issue #34
+UNDECODED_STATUS = bytes((0x55, 0x30)) + bytes((0x10, 0x20, 0x2A, 0x5A)) + bytes(13)
 # Challenge answer of the app protocol: type 0x11 at byte 2, challenge at byte 6,
 # battery at byte 8 (layout from app 4.5.8, not verified against this lock yet).
 APP_STATUS = bytes((0x55, 0x00, 0x11, 0, 1, 2, 42, 5, 90)) + bytes(10)
 APP_COMMAND = bytes.fromhex("0201061AFF4C000215")
+TOUCA_STATUS = bytes((0x55, 0x30)) + bytes((0x10, 0x20, 0x2A, 0x5A)) + bytes(13)
+TOUCA_ACK = bytes((0x55, 0x30)) + bytes((0x11, 0x21, 0x2B, 0x5B)) + bytes(13)
+TOUCA_U1 = b"U1TEST1234567890"
 
 
 class FakeClient:
@@ -100,6 +103,26 @@ class AppClient(FakeClient):
             self.callback(None, bytearray(self.app_status))
         elif self.confirm:
             self.callback(None, bytearray(b"\x99\x99"))
+
+
+class ToucaClient(AppClient):
+    """Synthetic in-memory TOUCA sequence; no radio or cloud is contacted."""
+
+    def __init__(self, *, send_ack: bool = True, success_status: int = 1) -> None:
+        super().__init__(battery_answer=TOUCA_STATUS)
+        self.send_ack = send_ack
+        self.success_status = success_status
+
+    async def write_gatt_char(self, uuid: str, data: bytes, response: bool = False) -> None:
+        self.written.append(bytes(data))
+        self.write_responses.append(response)
+        if data == BATTERY_REQUEST:
+            self.callback(None, bytearray(TOUCA_STATUS))
+        elif len(data) == 15 and data[:3] == b"\x55\x30\x01":
+            if self.send_ack:
+                self.callback(None, bytearray(TOUCA_ACK))
+        elif data == TOUCA_U1:
+            self.callback(None, bytearray((0x55, 0x31, self.success_status, 0, 0)))
 
 
 def _patches(client: FakeClient | Exception, device: object | None = MagicMock()):
@@ -193,7 +216,11 @@ async def test_the_app_path_does_not_take_a_battery_frame_as_the_challenge(
 
 @pytest.mark.parametrize(
     "short_status",
-    [bytes.fromhex("554400a15e"), bytes.fromhex("5544007f5e"), bytes.fromhex("554400335e")],
+    [
+        bytes((0x55, 0x44, 0x00, 0xA1, 0x5E)),
+        bytes((0x55, 0x44, 0x00, 0x7F, 0x5E)),
+        bytes((0x55, 0x44, 0x00, 0x33, 0x5E)),
+    ],
 )
 async def test_the_app_path_ignores_short_unknown_status_frames_without_cloud_request(
     hass: HomeAssistant, short_status: bytes
@@ -227,6 +254,47 @@ async def test_the_app_path_writes_a_raw_cloud_command(hass: HomeAssistant) -> N
     assert client.written == [BATTERY_REQUEST, STATUS_REQUEST, APP_COMMAND]
     assert client.write_responses == [False, True, False]
     assert report.command_written and report.confirmed
+
+
+async def test_touca_sequence_writes_auth_then_u1_and_confirms_success(hass: HomeAssistant) -> None:
+    client = ToucaClient(success_status=1)
+    report = ble.ExchangeReport()
+
+    async def provider(state):
+        assert state.status_frame == TOUCA_STATUS
+        assert state.random_factor == 42
+        assert state.battery == 90
+        assert state.random_factor_data == TOUCA_STATUS.hex()
+        return TOUCA_U1
+
+    await _run(hass, client, command_provider=provider, status_request="touca", report=report)
+    assert len(client.written) == 3
+    assert client.written[0] == BATTERY_REQUEST
+    assert client.written[1][:3] == b"\x55\x30\x01"
+    assert client.written[2] == TOUCA_U1
+    assert report.command_written and report.confirmed
+
+
+async def test_touca_unknown_confirmation_status_fails(hass: HomeAssistant) -> None:
+    client = ToucaClient(success_status=2)
+
+    async def provider(_state):
+        return TOUCA_U1
+
+    with pytest.raises(ble.WeLockBleError):
+        await _run(hass, client, command_provider=provider, status_request="touca")
+    assert client.written[-1] == TOUCA_U1
+
+
+async def test_touca_missing_second_ack_never_writes_u1(hass: HomeAssistant) -> None:
+    client = ToucaClient(send_ack=False)
+
+    async def provider(_state):
+        return TOUCA_U1
+
+    with pytest.raises(ble.WeLockBleError):
+        await _run(hass, client, command_provider=provider, status_request="touca")
+    assert client.written == [BATTERY_REQUEST, client.written[1]]
 
 
 async def test_the_app_path_rejects_an_unexpectedly_long_command(hass: HomeAssistant) -> None:

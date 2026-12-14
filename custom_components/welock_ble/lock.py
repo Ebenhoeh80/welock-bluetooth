@@ -47,7 +47,7 @@ class WeLockLock(WeLockEntity, LockEntity):
     @property
     def available(self) -> bool:
         """Keep read-only entities available while making unsupported unlock unavailable."""
-        if not self.coordinator.unlock_supported:
+        if self.coordinator._model is None:
             return False
         return bool(self.coordinator.data and self.coordinator.data.get("present"))
 

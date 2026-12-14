@@ -16,7 +16,7 @@ GOOD_DOC = {
     "model": "TOUCAEBL51",
     "cloud_battery_percent": 60,
     "status_frames": [
-        {"length": 19, "hex": "55303c79b76c8f3d920f265554cf36a3f6690d"},
+        {"length": 19, "hex": "553010202a5a" + ("00" * 13)},
         {"length": 0, "hex": ""},
         {"length": 15, "hex": None},
     ],
@@ -139,7 +139,7 @@ class IssueCheckTests(unittest.TestCase):
         self.assertIn("model=TOUCAEBL51", line)
         self.assertIn("battery=60%", line)
         self.assertIn("1x0B", line)
-        self.assertNotIn("55303c79", line)
+        self.assertNotIn("553010202a5a", line)
 
     def test_the_placeholder_from_the_form_fails_the_schema(self) -> None:
         placeholder = '{"PASTE_THE_FULL_CONTENT_OF_YOUR_FILE_HERE": true}'
@@ -174,7 +174,7 @@ class MainTests(unittest.TestCase):
         text = out.getvalue()
         self.assertIn("#3 KEIN_JSON", text)
         self.assertIn("#4 OK", text)
-        self.assertNotIn("55303c79", text)
+        self.assertNotIn("553010202a5a", text)
 
 
 if __name__ == "__main__":

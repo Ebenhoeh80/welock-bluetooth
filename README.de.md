@@ -363,7 +363,7 @@ WeLock-Cloud wird nur zum Entsperren, bei der Einrichtung und für das optionale
   schwaches Signal ist der übliche Grund für langsames Entsperren (siehe [Fehlerbehebung](#-fehlerbehebung)).
 - Jede Cloud-Anmeldung beendet andere Sitzungen des Kontos (zum Beispiel die WeLock-App).
 - Offline-Entsperren wurde an einem einzelnen Schloss (eine Firmware) geprüft und funktioniert nur für Challenge-Werte, die die Integration gelernt hat.
-- TOUCAEBL51 (experimentelles Pre-Release): Die APK erzeugt `55 44` für einen separaten Statusvorgang; dass dieser die Unlock-Challenge liefert, ist nicht belegt. Der experimentelle Parser akzeptiert nur Typen `0x11`–`0x14` (mindestens 9 Byte). In drei rein lesenden Durchläufen am 10. Dezember erhielt der Besitzer 5-Byte-Antworten vom Typ `0x00`; diese werden ignoriert. Ein Versuch bricht vor Cloud-Aufruf oder Schreiben eines Entsperrbefehls ab. Ein TOUCAEBL51-Unlock ist nicht bestätigt. Verlasse dich beim Zugang nicht auf diesen experimentellen Pfad.
+- TOUCAEBL51 (experimentelles Pre-Release): Für Tests steht ein synthetischer, nicht bestätigter Cloud-+Bluetooth-Entriegelungspfad bereit. Der 19-Byte-`55 30`-Statusrahmen liefert Akku aus Byte 2, Challenge aus Byte 3 und `randomFactorData`; die Authentisierung verwendet einen synthetischen `55 30 01`-Rahmen und danach einen 15-Byte-`U1`-Befehl. Nur `55 31 01` wird als bestätigter Erfolg gemeldet. Es gibt keine Hardware- oder reale Gerätefreigabe; private MACs, Token oder vollständige U1-Rahmen dürfen nicht veröffentlicht werden.
 
 ## 🗑️ Entfernen
 

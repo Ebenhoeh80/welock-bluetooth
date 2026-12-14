@@ -354,7 +354,7 @@ optional access log.
   reason for slow unlocks (see [Troubleshooting](#-troubleshooting)).
 - Every cloud login ends other sessions of the account (for example the WeLock app).
 - Offline unlocking was verified on a single lock (one firmware) and only works for challenge values the integration has learned.
-- TOUCAEBL51 (experimental pre-release): the APK builds `55 44` for a separate status operation; that it supplies the unlock challenge is not established. The experimental parser accepts only types `0x11`–`0x14` (at least 9 bytes). In three read-only runs on 10 December, the owner received 5-byte type-`0x00` replies, which are ignored; an attempt stops before contacting the cloud or writing an unlock command. No TOUCAEBL51 unlock has been confirmed. Do not rely on this experimental path for access.
+- TOUCAEBL51 (experimental pre-release): a synthetic, unconfirmed cloud+Bluetooth unlock path is available for testing. The 19-byte `55 30` status frame supplies battery byte 2, challenge byte 3, and `randomFactorData`; authentication uses a synthetic `55 30 01` frame, then one 15-byte `U1` command. Only `55 31 01` is reported as confirmed success. No hardware confirmation or public real-device unlock evidence exists, and no test should publish private MACs, tokens, or full U1 frames.
 
 ## 🗑️ Removal
 

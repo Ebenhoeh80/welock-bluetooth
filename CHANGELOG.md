@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Experimental TOUCAEBL51 pre-release
+- Added a synthetically tested cloud+Bluetooth unlock path for TOUCAEBL51. It uses a 19-byte `55 30` status frame, challenge byte 3, battery byte 2, a synthetic `55 30 01` authentication frame, a 15-byte `U1` command, and strict `55 31 01` confirmation. The protocol remains unconfirmed on hardware and must not be relied on for access.
+- Added strict guards: no U1 write occurs without the second 19-byte `55 30` acknowledgement, and other `55 31` statuses are failures. Tests use neutral frames and tokens only; no private MACs, account tokens, or full real U1 commands are included.
+
 ## [3.2.0-rc.2] - 2026-12-11
 
 Pre-release. TOUCAEBL51 unlocking remains experimental and has **not** been confirmed on hardware.

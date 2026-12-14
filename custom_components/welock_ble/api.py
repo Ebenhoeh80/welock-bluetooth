@@ -292,8 +292,7 @@ class WeLockApiClient:
     def __repr__(self) -> str:
         """Return safe string representation redacting secrets."""
         return (
-            f"<WeLockApiClient account={self._username!r} "
-            f"authenticated={bool(self._access_token)}>"
+            f"<WeLockApiClient account={self._username!r} authenticated={bool(self._access_token)}>"
         )
 
     async def _post(
@@ -400,7 +399,7 @@ class WeLockApiClient:
         """Ask the cloud for a one-time unlock command for a fresh BLE challenge."""
         if not device_number.strip() or not ble_name.strip():
             raise LockUnavailable("Device number and BLE name are required")
-        if not 0 <= random_factor <= 255 or not 0 <= battery <= 255:
+        if not 0 <= random_factor <= 65535 or not 0 <= battery <= 255:
             raise LockUnavailable("BLE challenge values are out of range")
         try:
             form = {

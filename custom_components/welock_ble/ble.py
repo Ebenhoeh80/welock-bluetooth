@@ -26,11 +26,14 @@ from .protocol import (
     STATUS_REQUEST,
     WRITE_UUID,
     BatteryResponse,
+    build_touca_auth_frame,
     is_battery_response,
     is_status_response,
     parse_battery_response,
     parse_status_response,
+    parse_touca_confirmation,
     validate_raw_unlock_command,
+    validate_touca_unlock_command,
     validate_unlock_command,
 )
 
@@ -128,19 +131,25 @@ class _Notifications:
         # Set as soon as the 55 30 answer arrived; the experimental path waits for it
         # before asking the APK's separate 55 44 status operation.
         self.battery_seen = asyncio.Event()
+        self.auth_seen = asyncio.Event()
 
     def on_notify(self, _sender: object, data: bytearray) -> None:
         """Receive a notification from the lock."""
-        if self.waiting_for_followup and not self.followup.done():
-            self.followup.set_result(None)
+        raw = bytes(data)
+        if self.waiting_for_followup:
+            if self._status_request == "touca" and raw[:2] == b"\x55\x31":
+                self._handle_touca_confirmation(raw)
             return
         if self.status.done():
             return
-        raw = bytes(data)
         if is_battery_response(raw):
             self._handle_battery_answer(raw)
         elif self._status_request == "app" and is_status_response(raw):
             self._handle_challenge_answer(raw)
+        elif self._status_request == "touca" and len(raw) == 19 and raw[:2] == b"\x55\x30":
+            self._handle_touca_ack(raw)
+        elif self._status_request == "touca" and raw[:2] == b"\x55\x31":
+            self._handle_touca_confirmation(raw)
 
     def _handle_battery_answer(self, raw: bytes) -> None:
         """Keep the battery answer; on the verified path it is also the status answer."""
@@ -154,7 +163,10 @@ class _Notifications:
         # The experimental path waits for a separate 55 44 answer matching the
         # app-derived parser (0x11..0x14); verified models and read-only battery checks
         # finish on this answer.
-        if self._status_request != "app":
+        if self._status_request == "touca":
+            if parsed.status_frame is not None:
+                self.status.set_result(parsed)
+        elif self._status_request != "app":
             self.status.set_result(parsed)
 
     def _handle_challenge_answer(self, raw: bytes) -> None:
@@ -173,6 +185,27 @@ class _Notifications:
                 random_factor_data=parsed.random_factor_data,
             )
         self.status.set_result(parsed)
+
+    def _handle_touca_ack(self, raw: bytes) -> None:
+        """Accept only a decodable 19-byte TOUCA 55 30 status as auth acknowledgement."""
+        try:
+            parsed = parse_battery_response(raw)
+        except ValueError:
+            return
+        if parsed.status_frame != raw or parsed.random_factor is None:
+            return
+        self.auth_seen.set()
+
+    def _handle_touca_confirmation(self, raw: bytes) -> None:
+        """Confirm success only for 55 31 01; every other status is an error."""
+        try:
+            successful = parse_touca_confirmation(raw)
+        except ValueError as err:
+            if not self.followup.done():
+                self.followup.set_exception(err)
+            return
+        if successful and not self.followup.done():
+            self.followup.set_result(None)
 
 
 def _note_advertisement(hass: HomeAssistant, address: str, report: ExchangeReport | None) -> None:
@@ -232,6 +265,11 @@ async def _async_read_status(
     phase = time.monotonic()
     await client.start_notify(NOTIFY_UUID, notifications.on_notify)
     await client.write_gatt_char(WRITE_UUID, BATTERY_REQUEST, response=False)
+    if status_request == "touca":
+        state = await asyncio.wait_for(notifications.status, timeout)
+        if report is not None:
+            report.status_ms = _elapsed_ms(phase)
+        return state
     if status_request == "app":
         # Experimental app-derived sequence: read 55 30 first, then issue the separate
         # 55 44 status request. Only replies matching the known parser are passed onward;
@@ -261,16 +299,25 @@ async def _async_send_command(
     """Get the unlock command for this challenge, write it once and wait for the lock's answer."""
     phase = time.monotonic()
     command = await command_provider(state)
-    command = (
-        validate_raw_unlock_command(command)
-        if status_request == "app"
-        else validate_unlock_command(command)
-    )
+    if status_request == "touca":
+        command = validate_touca_unlock_command(command)
+        auth_timestamp = int(time.time())
+        auth_token = command[7:]
+        auth_frame = build_touca_auth_frame(auth_timestamp, auth_token)
+    elif status_request == "app":
+        command = validate_raw_unlock_command(command)
+    else:
+        command = validate_unlock_command(command)
     if report is not None:
         report.command_ms = _elapsed_ms(phase)
     notifications.waiting_for_followup = True
     phase = time.monotonic()
-    await client.write_gatt_char(WRITE_UUID, command, response=False)
+    if status_request == "touca":
+        await client.write_gatt_char(WRITE_UUID, auth_frame, response=True)
+        await asyncio.wait_for(notifications.auth_seen.wait(), confirm_timeout)
+        await client.write_gatt_char(WRITE_UUID, command, response=False)
+    else:
+        await client.write_gatt_char(WRITE_UUID, command, response=False)
     if report is not None:
         report.command_written = True
     try:
