@@ -30,6 +30,37 @@ Alle Werkzeuge sind plattformunabhängig geschrieben und verfügen über passend
 
 ---
 
+## Experimentelle Multi-Capture-Challenge-Probe
+
+`welock_challenge_probe.py` kann mehrere lokale 19-Byte-`55 30`-Captures mit jeweils einem offiziellen 15-Byte-`U1`-Frame kreuzvalidieren. Für jeden Kandidaten werden die Kandidatenarten `u8`, `u16le` und `u16be` getestet. Ein Feld gilt nur dann als eindeutig, wenn sein Wert aus jedem Capture-Paar exakt das jeweilige Cloud-U1-Frame erzeugt.
+
+```bash
+python tools/welock_challenge_probe.py \
+  --capture frame1.hex:u1_1.hex \
+  --capture frame2.hex:u1_2.hex \
+  --number <device-number> --name <device-name>
+```
+
+Die Positionsargumente für genau ein Capture-Paar bleiben weiterhin verfügbar:
+
+```bash
+python tools/welock_challenge_probe.py frame.hex u1.hex --number <device-number> --name <device-name>
+```
+
+Redacted-Ausgaben sind beispielsweise:
+
+```text
+Cross-Capture: Treffer: u16be[9:11]
+eindeutig: u16be[9:11]
+mehrdeutig: u8[10], u16be[9:11]
+kein Treffer
+Fehler: ...
+```
+
+Die Probe sendet keine Befehle an das Schloss. Mehr-Capture-Cross-Abgleich ist nur eine lokale Analyse der Cloud-U1-Zuordnung. Er ersetzt keine Hardwarebestätigung und aktiviert keinen Unlock. Private MAC-Adressen, Kontodaten, Tokens und vollständige Frame-/U1-Werte gehören nicht in Commits, Tests, Issues oder Dokumentation.
+
+---
+
 ## 🏗 Architektur & Protokoll
 
 WeLock Smart Locks nutzen für die lokale Kommunikation Bluetooth Low Energy (BLE) auf Basis des **Nordic UART Service (NUS)**:

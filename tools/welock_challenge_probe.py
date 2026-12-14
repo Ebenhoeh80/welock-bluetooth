@@ -38,9 +38,10 @@ STATUS_HEADER = b"\x55\x30"
 BATTERY_INDEX = 2  # byte 2 matched the cloud battery level in issue #34; the battery is passed on
 COMMAND_LENGTH = 15
 COMMAND_PREFIX = b"U1"
-# Byte 2 is a candidate too, because the battery hypothesis is only a hypothesis.
+# Candidate names and values are derived; private frame or command bytes are never rendered.
 FIRST_CANDIDATE_INDEX = 2
 LAST_CANDIDATE_INDEX = 18
+LAST_PAIR_START = 17
 
 
 class UnlockOracle(Protocol):
@@ -49,13 +50,14 @@ class UnlockOracle(Protocol):
 
 
 def candidates(frame: bytes) -> list[tuple[str, int]]:
-    """Single bytes 2..18 and little-endian pairs of neighbouring bytes (33 in total)."""
+    """Return u8, u16le and u16be candidates (49 fields for a 19-byte frame)."""
+    validate_frame(frame)
     found: list[tuple[str, int]] = []
     for index in range(FIRST_CANDIDATE_INDEX, LAST_CANDIDATE_INDEX + 1):
         found.append((f"u8[{index}]", frame[index]))
-    for index in range(FIRST_CANDIDATE_INDEX, LAST_CANDIDATE_INDEX):
-        value = frame[index] | (frame[index + 1] << 8)
-        found.append((f"u16le[{index}:{index + 2}]", value))
+    for index in range(FIRST_CANDIDATE_INDEX, LAST_PAIR_START + 1):
+        found.append((f"u16le[{index}:{index + 2}]", frame[index] | (frame[index + 1] << 8)))
+        found.append((f"u16be[{index}:{index + 2}]", (frame[index] << 8) | frame[index + 1]))
     return found
 
 
@@ -109,6 +111,55 @@ def verdict(matches: list[str], failures: int, total: int) -> str:
     return "mehrdeutig: " + ", ".join(matches)
 
 
+def cross_capture_matches(
+    pairs: Sequence[tuple[bytes, bytes]], oracle_factory
+) -> tuple[list[str], int]:
+    """Keep a candidate only if it produces each pair's official command exactly.
+
+    One oracle is deliberately not assumed to survive capture-specific battery values.
+    ``oracle_factory`` receives the frame and returns an oracle for that pair.
+    """
+    if not pairs:
+        raise ValueError("At least one capture pair is required.")
+
+    initial = candidates(pairs[0][0])
+    surviving = {name for name, _ in initial}
+    failures = 0
+
+    for frame, official in pairs:
+        validate_frame(frame)
+        validate_command(official)
+        frame_candidates = dict(candidates(frame))
+        oracle = oracle_factory(frame)
+        pair_matches: set[str] = set()
+        for name in surviving:
+            value = frame_candidates[name]
+            try:
+                command = oracle.command_for(value)
+            except Exception:  # noqa: BLE001 - privacy-preserving aggregate only
+                failures += 1
+                continue
+            if hmac.compare_digest(command, official):
+                pair_matches.add(name)
+        surviving = pair_matches
+        if not surviving:
+            break
+
+    return list(surviving), failures
+
+
+def cross_capture_verdict(matches: list[str], failures: int, pair_count: int) -> str:
+    if failures:
+        if not matches:
+            return "kein Treffer"
+        return "mehrdeutig: " + ", ".join(matches)
+    if len(matches) == 1:
+        return f"Cross-Capture: Treffer: {matches[0]}\neindeutig: {matches[0]}"
+    if not matches:
+        return "kein Treffer"
+    return "mehrdeutig: " + ", ".join(matches)
+
+
 class CloudOracle:
     """Asks the cloud for a command, reusing the token of one login."""
 
@@ -145,9 +196,24 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Local challenge-field finder. Sends nothing to the lock."
     )
-    parser.add_argument("frame_file", type=Path, help="File with one 19-byte status frame (hex).")
     parser.add_argument(
-        "official_file", type=Path, help="File with the official 15-byte U1 command (hex)."
+        "frame_file",
+        type=Path,
+        nargs="?",
+        help="File with one 19-byte status frame (hex).",
+    )
+    parser.add_argument(
+        "official_file",
+        type=Path,
+        nargs="?",
+        help="File with the official 15-byte U1 command (hex).",
+    )
+    parser.add_argument(
+        "--capture",
+        action="append",
+        metavar="FRAME:U1",
+        default=[],
+        help="Repeatable capture pair: frame hex file and official U1 hex file separated by ':'.",
     )
     parser.add_argument("--number", required=True, help="Device number of the lock.")
     parser.add_argument("--name", required=True, help="BLE name of the lock in the cloud.")
@@ -161,15 +227,29 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--yes", action="store_true", help="Skip the confirmation prompt.")
     args = parser.parse_args(argv)
 
+    pairs: list[tuple[bytes, bytes]] = []
     try:
-        frame = load_hex(args.frame_file)
-        official = load_hex(args.official_file)
-        validate_frame(frame)
-        validate_command(official)
+        if args.capture:
+            if args.frame_file is not None or args.official_file is not None:
+                raise ValueError("Use either positional files or --capture pairs, not both.")
+            for capture in args.capture:
+                if capture.count(":") != 1:
+                    raise ValueError("A --capture pair must use FRAME:U1 format.")
+                frame_name, official_name = capture.split(":", 1)
+                pairs.append((load_hex(Path(frame_name)), load_hex(Path(official_name))))
+        else:
+            if args.frame_file is None or args.official_file is None:
+                raise ValueError("Provide one frame and U1 file pair.")
+            pairs.append((load_hex(args.frame_file), load_hex(args.official_file)))
+
+        for frame, official in pairs:
+            validate_frame(frame)
+            validate_command(official)
     except (OSError, ValueError) as exc:
-        print(f"Error: {exc}", file=sys.stderr)
+        print(f"Fehler: {exc}", file=sys.stderr)
         return 1
 
+    frame = pairs[0][0]
     battery = args.battery if args.battery is not None else frame[BATTERY_INDEX]
     if not 0 <= battery <= 255:
         print("Error: --battery must be between 0 and 255.", file=sys.stderr)
@@ -191,10 +271,23 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Login failed: {exc}", file=sys.stderr)
         return 1
 
-    found = candidates(frame)
-    oracle = CloudOracle(session, args.number, args.name, battery)
-    matches, failures = find_match(oracle, official, found)
-    print(verdict(matches, failures, len(found)))
+    if len(pairs) == 1:
+        found = candidates(pairs[0][0])
+        oracle = CloudOracle(session, args.number, args.name, battery)
+        matches, failures = find_match(oracle, pairs[0][1], found)
+        print(verdict(matches, failures, len(found)))
+    else:
+
+        def oracle_factory(capture_frame: bytes):
+            capture_battery = (
+                args.battery if args.battery is not None else capture_frame[BATTERY_INDEX]
+            )
+            if not 0 <= capture_battery <= 255:
+                raise ValueError("A capture battery value is outside the byte range.")
+            return CloudOracle(session, args.number, args.name, capture_battery)
+
+        matches, failures = cross_capture_matches(pairs, oracle_factory)
+        print(cross_capture_verdict(matches, failures, len(pairs)))
     if failures and failures < len(found):
         print(f"Note: {failures} of {len(found)} cloud requests failed.")
     return 0

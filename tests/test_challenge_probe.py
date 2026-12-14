@@ -29,19 +29,20 @@ class FakeOracle:
 
 
 class CandidateTests(unittest.TestCase):
-    def test_there_are_33_candidates_with_unique_names(self) -> None:
+    def test_there_are_49_candidates_with_unique_names(self) -> None:
         found = probe.candidates(FRAME)
-        self.assertEqual(len(found), 33)
-        self.assertEqual(len({name for name, _ in found}), 33)
+        self.assertEqual(len(found), 49)
+        self.assertEqual(len({name for name, _ in found}), 49)
 
     def test_byte_two_is_tested_as_single_byte_and_as_pair(self) -> None:
         names = {name for name, _ in probe.candidates(FRAME)}
         self.assertIn("u8[2]", names)
         self.assertIn("u16le[2:4]", names)
 
-    def test_pair_values_are_little_endian(self) -> None:
+    def test_pair_values_are_little_and_big_endian(self) -> None:
         values = dict(probe.candidates(FRAME))
         self.assertEqual(values["u16le[5:7]"], FRAME[5] | (FRAME[6] << 8))
+        self.assertEqual(values["u16be[5:7]"], (FRAME[5] << 8) | FRAME[6])
         self.assertEqual(values["u8[7]"], FRAME[7])
 
     def test_the_default_battery_value_is_byte_two(self) -> None:
@@ -65,7 +66,55 @@ class MatchTests(unittest.TestCase):
             FakeOracle(), fake_command(999999), probe.candidates(FRAME)
         )
         self.assertEqual(matches, [])
-        self.assertEqual(probe.verdict(matches, failures, 33), "kein Treffer")
+        self.assertEqual(probe.verdict(matches, failures, 51), "kein Treffer")
+
+    def test_u16be_match_is_found(self) -> None:
+        value = (FRAME[9] << 8) | FRAME[10]
+        official = fake_command(value)
+        matches, failures = probe.find_match(FakeOracle(), official, probe.candidates(FRAME))
+        self.assertEqual(matches, ["u16be[9:11]"])
+        self.assertEqual(failures, 0)
+
+    def test_unique_cross_capture_match(self) -> None:
+        frame2 = bytearray(FRAME)
+        frame2[9] = 0xA1
+        frame2[10] = 0xB2
+        second = bytes(frame2)
+
+        pair1_value = (FRAME[9] << 8) | FRAME[10]
+        pair2_value = (second[9] << 8) | second[10]
+
+        class PairOracle:
+            def __init__(self, frame: bytes) -> None:
+                self.frame = frame
+
+            def command_for(self, random_factor: int) -> bytes:
+                return fake_command(random_factor)
+
+        def oracle_factory(frame: bytes):
+            return PairOracle(frame)
+
+        matches, failures = probe.cross_capture_matches(
+            [(FRAME, fake_command(pair1_value)), (second, fake_command(pair2_value))],
+            oracle_factory,
+        )
+        self.assertEqual(matches, ["u16be[9:11]"])
+        self.assertEqual(failures, 0)
+        self.assertEqual(
+            probe.cross_capture_verdict(matches, failures, 2),
+            "Cross-Capture: Treffer: u16be[9:11]\neindeutig: u16be[9:11]",
+        )
+
+    def test_cross_capture_no_match(self) -> None:
+        def oracle_factory(frame: bytes):
+            return FakeOracle()
+
+        matches, failures = probe.cross_capture_matches(
+            [(FRAME, fake_command(999999)), (FRAME, fake_command(999998))],
+            oracle_factory,
+        )
+        self.assertEqual(matches, [])
+        self.assertEqual(probe.cross_capture_verdict(matches, failures, 2), "kein Treffer")
 
     def test_failed_requests_are_counted_and_the_run_goes_on(self) -> None:
         found = probe.candidates(FRAME)
@@ -74,7 +123,7 @@ class MatchTests(unittest.TestCase):
         matches, failures = probe.find_match(oracle, official, found)
         self.assertEqual(matches, ["u16le[5:7]"])
         self.assertEqual(failures, 1)
-        self.assertEqual(len(oracle.asked), 33)
+        self.assertEqual(len(oracle.asked), 49)
 
     def test_all_failures_give_an_error_verdict(self) -> None:
         found = probe.candidates(FRAME)
