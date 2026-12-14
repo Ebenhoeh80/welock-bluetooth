@@ -64,13 +64,15 @@
           "auto_relock_delay": "Show as unlocked for (seconds)",
           "battery_interval": "Read battery over Bluetooth every (hours, 0 = only when unlocking)",
           "scan_interval": "Check Bluetooth reachability every (seconds)",
-          "local_unlock": "Use learned commands for offline unlocking (learned only while this option is on, verified on a single lock: 45 of 45; off by default; also available as the Offline unlock switch)"
+          "local_unlock": "Use learned commands for offline unlocking (learned only while this option is on, verified on a single lock: 45 of 45; off by default; also available as the Offline unlock switch)",
+          "experimental_unlock": "Allow the experimental TOUCAEBL51 unlock path (not hardware-confirmed; cloud + BLE only)"
         },
         "data_description": {
           "auto_relock_delay": "How long the lock shows 'unlocked' after an unlock. The knob stays engaged for about 10 s.",
           "battery_interval": "How often the battery is read over Bluetooth, in hours. 0 reads it only on unlock and saves the lock's battery.",
           "scan_interval": "How often reachability and signal strength are refreshed from the Bluetooth cache, in seconds. This creates no radio traffic.",
-          "local_unlock": "Unlock without the cloud when the challenge value is already known. Commands are learned from cloud answers only while this option is on; they were verified on a single lock (45 of 45 offline unlocks). Off by default."
+          "local_unlock": "Unlock without the cloud when the challenge value is already known. Commands are learned from cloud answers only while this option is on; they were verified on a single lock (45 of 45 offline unlocks). Off by default.",
+          "experimental_unlock": "Enable only for an authorized TOUCAEBL51 test. Unknown status frames are rejected and no local command cache is used."
         }
       }
     }

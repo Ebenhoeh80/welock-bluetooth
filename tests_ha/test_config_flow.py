@@ -261,6 +261,7 @@ async def test_the_offline_unlock_option_is_hidden_for_an_app_path_model(
     assert result["type"] is FlowResultType.FORM
     keys = {getattr(marker, "schema", marker) for marker in result["data_schema"].schema}
     assert "local_unlock" not in keys
+    assert "experimental_unlock" in keys
     assert "auto_relock_delay" in keys
 
 

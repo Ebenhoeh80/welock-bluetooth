@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0-rc.1] - 2026-12-14
+
+### Added
+- TOUCAEBL51 now has an explicit experimental unlock opt-in in the integration options. It stays disabled by default, sends no local command table, requires a validated app-status frame and `randomFactorData`, and never reports an unverified write as confirmed.
+
+### Fixed
+- Setup, battery reads and unlocks can use the model-specific app status request for TOUCAEBL51. Unknown 5-byte type-`0x00` replies remain fail-closed.
+
 ## [3.2.0-rc.2] - 2026-12-11
 
 Pre-release. TOUCAEBL51 unlocking remains experimental and has **not** been confirmed on hardware.

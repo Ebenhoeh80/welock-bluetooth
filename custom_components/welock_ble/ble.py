@@ -268,17 +268,21 @@ async def _async_send_command(
     )
     if report is not None:
         report.command_ms = _elapsed_ms(phase)
-    notifications.waiting_for_followup = True
+    # App-protocol confirmation is not yet hardware-proven. A write is therefore
+    # recorded, but never promoted to a confirmed unlock for this experimental path.
+    if status_request != "app":
+        notifications.waiting_for_followup = True
     phase = time.monotonic()
     await client.write_gatt_char(WRITE_UUID, command, response=False)
     if report is not None:
         report.command_written = True
-    try:
-        await asyncio.wait_for(notifications.followup, confirm_timeout)
-        if report is not None:
-            report.confirmed = True
-    except asyncio.TimeoutError:
-        _LOGGER.debug("No confirmation notification from %s after unlock", address)
+    if status_request != "app":
+        try:
+            await asyncio.wait_for(notifications.followup, confirm_timeout)
+            if report is not None:
+                report.confirmed = True
+        except asyncio.TimeoutError:
+            _LOGGER.debug("No confirmation notification from %s after unlock", address)
     if report is not None:
         report.confirm_ms = _elapsed_ms(phase)
 

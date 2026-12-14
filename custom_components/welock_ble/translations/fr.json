@@ -54,7 +54,8 @@
           "auto_relock_delay": "Afficher comme déverrouillée pendant (secondes)",
           "battery_interval": "Lire la batterie par Bluetooth toutes les (heures, 0 = seulement au déverrouillage)",
           "scan_interval": "Vérifier la portée Bluetooth toutes les (secondes)",
-          "local_unlock": "Utiliser les commandes apprises pour le déverrouillage hors ligne (les commandes ne sont apprises que lorsque cette option est activée et vérifiées sur une seule serrure : 45 sur 45 ; désactivé par défaut ; aussi disponible via l’interrupteur « Déverrouillage hors ligne »)"
+          "local_unlock": "Utiliser les commandes apprises pour le déverrouillage hors ligne (les commandes ne sont apprises que lorsque cette option est activée et vérifiées sur une seule serrure : 45 sur 45 ; désactivé par défaut ; aussi disponible via l’interrupteur « Déverrouillage hors ligne »)",
+          "experimental_unlock": "Autoriser le chemin expérimental TOUCAEBL51 (non confirmé matériellement ; cloud + BLE uniquement)"
         }
       }
     }

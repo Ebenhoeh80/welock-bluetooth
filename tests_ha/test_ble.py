@@ -226,7 +226,8 @@ async def test_the_app_path_writes_a_raw_cloud_command(hass: HomeAssistant) -> N
     await _run(hass, client, command_provider=provider, status_request="app", report=report)
     assert client.written == [BATTERY_REQUEST, STATUS_REQUEST, APP_COMMAND]
     assert client.write_responses == [False, True, False]
-    assert report.command_written and report.confirmed
+    assert report.command_written
+    assert not report.confirmed  # hardware confirmation is not yet established
 
 
 async def test_the_app_path_rejects_an_unexpectedly_long_command(hass: HomeAssistant) -> None:

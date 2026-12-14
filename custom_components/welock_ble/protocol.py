@@ -125,6 +125,24 @@ def validate_unlock_command(command: bytes) -> bytes:
     return command
 
 
+def validate_random_factor_data(value: str | None) -> str:
+    """Validate an app-protocol status frame supplied to the cloud as hex."""
+    if not isinstance(value, str):
+        raise ValueError("randomFactorData is missing")
+    value = value.strip().lower()
+    if len(value) < STATUS_MIN_LENGTH * 2 or len(value) % 2:
+        raise ValueError("randomFactorData has an unexpected length")
+    if len(value) > MAX_UNLOCK_COMMAND_LENGTH * 2:
+        raise ValueError("randomFactorData is too large")
+    try:
+        frame = bytes.fromhex(value)
+    except ValueError as err:
+        raise ValueError("randomFactorData is not valid hex") from err
+    if not is_status_response(frame):
+        raise ValueError("randomFactorData is not a known app status frame")
+    return value
+
+
 def validate_raw_unlock_command(command: bytes) -> bytes:
     """Ensure a cloud command can be written as-is.
 

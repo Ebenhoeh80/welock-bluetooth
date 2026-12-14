@@ -145,6 +145,41 @@ async def test_empty_or_wrong_credentials_are_rejected() -> None:
         await client.async_authenticate()
 
 
+async def test_app_unlock_requires_a_valid_random_factor_data_frame() -> None:
+    client, session = _client(
+        {
+            ENDPOINT_AUTH: FakeResponse(payload=LOGIN_OK),
+            ENDPOINT_UNLOCK: FakeResponse(
+                payload={"code": 0, "data": {"command": CLOUD_COMMAND.hex()}}
+            ),
+        }
+    )
+    frame = "5500110000002a005a"
+    command = await client.async_request_unlock_command(
+        "123",
+        "WeLockX",
+        42,
+        90,
+        random_factor_data=frame,
+        require_random_factor_data=True,
+    )
+    assert command == CLOUD_COMMAND
+    assert session.requests[1][1]["randomFactorData"] == frame
+
+    client, session = _client({})
+    for bad in (None, "", "554400a15e", "5500110000002a00zz"):
+        with pytest.raises(LockUnavailable):
+            await client.async_request_unlock_command(
+                "123",
+                "WeLockX",
+                42,
+                90,
+                random_factor_data=bad,
+                require_random_factor_data=True,
+            )
+    assert session.requests == []
+
+
 async def test_transport_problems_become_cannot_connect() -> None:
     client, _ = _client({ENDPOINT_AUTH: FakeResponse(status=500)})
     with pytest.raises(CannotConnect):

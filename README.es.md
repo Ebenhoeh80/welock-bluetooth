@@ -261,6 +261,7 @@ Home Assistant no mantiene una conexión Bluetooth permanente (agotaría la bate
 - Desbloquear necesita un adaptador Bluetooth o un proxy Bluetooth de ESPHome a pocos metros; una señal débil es el motivo habitual de los desbloqueos lentos (véase [Solución de problemas](#-solución-de-problemas)).
 - Cada inicio de sesión en la nube cierra las demás sesiones de la cuenta (por ejemplo, la aplicación WeLock).
 - El desbloqueo offline se ha verificado en una sola cerradura (un firmware) y solo funciona para los valores de challenge que la integración ha aprendido.
+- TOUCAEBL51 tiene una activación experimental independiente. Está desactivada por defecto, no usa caché local y exige un marco de estado de la app y `randomFactorData` validados. No se ha confirmado ningún desbloqueo físico de TOUCAEBL51.
 
 ## 🗑️ Eliminación
 

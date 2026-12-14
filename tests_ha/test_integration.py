@@ -14,7 +14,11 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.welock_ble.const import CONF_MODEL, DOMAIN
+from custom_components.welock_ble.const import (
+    CONF_EXPERIMENTAL_UNLOCK,
+    CONF_MODEL,
+    DOMAIN,
+)
 from custom_components.welock_ble.coordinator import WeLockCoordinator
 from custom_components.welock_ble.diagnostics import async_get_config_entry_diagnostics
 
@@ -124,6 +128,37 @@ async def test_toucaebl51_unlock_is_disabled_fail_closed(
     cloud_command.assert_not_called()
     assert not fake_lock.status_requests
     assert not fake_lock.commands_written
+
+
+async def test_toucaebl51_experimental_opt_in_unlocks_via_app_status(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    fake_lock: FakeLock,
+    cloud_command: MagicMock,
+) -> None:
+    """An explicit opt-in enables the app-derived cloud+BLE path without a cache."""
+    fake_lock.random_factor = 42
+    fake_lock.battery = 90
+    fake_lock.random_factor_data = "5500110000002a005a"
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry,
+        data={**config_entry.data, CONF_MODEL: "TOUCAEBL51"},
+        options={**config_entry.options, CONF_EXPERIMENTAL_UNLOCK: True},
+    )
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator: WeLockCoordinator = config_entry.runtime_data
+
+    assert coordinator.unlock_supported
+    assert not coordinator.offline_unlock_supported
+    await _unlock(hass)
+
+    assert fake_lock.status_requests == ["app"]
+    assert fake_lock.commands_written == [CLOUD_COMMAND]
+    cloud_command.assert_called_once()
+    assert cloud_command.call_args.kwargs["random_factor_data"] == fake_lock.random_factor_data
+    assert cloud_command.call_args.kwargs["require_random_factor_data"] is True
 
 
 async def test_a_failed_teardown_handoff_does_not_leave_the_lock_busy(
