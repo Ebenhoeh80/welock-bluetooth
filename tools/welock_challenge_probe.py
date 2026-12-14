@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import getpass
 import hmac
+import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -211,9 +212,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--capture",
         action="append",
-        metavar="FRAME:U1",
+        metavar="FRAME|U1",
         default=[],
-        help="Repeatable capture pair: frame hex file and official U1 hex file separated by ':'.",
+        help="Repeatable capture pair: frame hex file and official U1 hex file separated by '|'.",
     )
     parser.add_argument("--number", required=True, help="Device number of the lock.")
     parser.add_argument("--name", required=True, help="BLE name of the lock in the cloud.")
@@ -233,9 +234,15 @@ def main(argv: list[str] | None = None) -> int:
             if args.frame_file is not None or args.official_file is not None:
                 raise ValueError("Use either positional files or --capture pairs, not both.")
             for capture in args.capture:
-                if capture.count(":") != 1:
-                    raise ValueError("A --capture pair must use FRAME:U1 format.")
-                frame_name, official_name = capture.split(":", 1)
+                if "|" in capture:
+                    frame_name, official_name = capture.split("|", 1)
+                elif capture.count(":") == 1:
+                    frame_name, official_name = capture.split(":", 1)
+                else:
+                    parts = re.split(r":(?=[A-Za-z]:[\\\/])", capture, maxsplit=1)
+                    if len(parts) != 2:
+                        raise ValueError("A --capture pair must use FRAME:U1 or FRAME|U1 format.")
+                    frame_name, official_name = parts
                 pairs.append((load_hex(Path(frame_name)), load_hex(Path(official_name))))
         else:
             if args.frame_file is None or args.official_file is None:
@@ -288,8 +295,6 @@ def main(argv: list[str] | None = None) -> int:
 
         matches, failures = cross_capture_matches(pairs, oracle_factory)
         print(cross_capture_verdict(matches, failures, len(pairs)))
-    if failures and failures < len(found):
-        print(f"Note: {failures} of {len(found)} cloud requests failed.")
     return 0
 
 
