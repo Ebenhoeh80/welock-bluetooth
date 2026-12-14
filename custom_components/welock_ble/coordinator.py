@@ -192,6 +192,11 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return None
 
     @property
+    def unlock_supported(self) -> bool:
+        """Whether unlock has been confirmed for this model by hardware evidence."""
+        return self._model is not None and self._model.unlock_supported
+
+    @property
     def offline_unlock_supported(self) -> bool:
         """Whether the local command cache may be used for this model.
 
@@ -355,7 +360,12 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
 
     def _ensure_unlock_possible(self) -> None:
-        """Refuse an unlock that is too soon after the last one or while the lock is busy."""
+        """Fail closed before any unlock-related BLE or cloud access."""
+        if not self.unlock_supported:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="unlock_not_supported",
+            )
         wait = MIN_UNLOCK_INTERVAL - (time.monotonic() - self._last_unlock)
         if wait > 0:
             raise HomeAssistantError(

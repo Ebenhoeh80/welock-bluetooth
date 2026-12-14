@@ -170,6 +170,9 @@
     }
   },
   "exceptions": {
+    "unlock_not_supported": {
+      "message": "Unlock is not supported for this lock model because it has not been confirmed on hardware."
+    },
     "unlock_too_soon": {
       "message": "Please wait {wait} s: at least {min_interval} s must pass between two unlocks."
     },

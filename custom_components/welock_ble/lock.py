@@ -46,7 +46,9 @@ class WeLockLock(WeLockEntity, LockEntity):
 
     @property
     def available(self) -> bool:
-        """Available while a connectable Bluetooth path to the lock exists."""
+        """Keep read-only entities available while making unsupported unlock unavailable."""
+        if not self.coordinator.unlock_supported:
+            return False
         return bool(self.coordinator.data and self.coordinator.data.get("present"))
 
     async def async_unlock(self, **kwargs: Any) -> None:
