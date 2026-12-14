@@ -36,8 +36,8 @@ Alle Werkzeuge sind plattformunabhängig geschrieben und verfügen über passend
 
 ```bash
 python tools/welock_challenge_probe.py \
-  --capture frame1.hex:u1_1.hex \
-  --capture frame2.hex:u1_2.hex \
+  --capture frame1.hex|u1_1.hex \
+  --capture frame2.hex|u1_2.hex \
   --number <device-number> --name <device-name>
 ```
 

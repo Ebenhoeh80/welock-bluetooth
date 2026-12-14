@@ -1,5 +1,6 @@
 """Tests for tools/welock_challenge_probe.py. No network, no BLE."""
 
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -165,6 +166,42 @@ class InputTests(unittest.TestCase):
             self.assertNotIn("SECRET", str(caught.exception))
         finally:
             path.unlink(missing_ok=True)
+
+
+class MainTests(unittest.TestCase):
+    def test_cross_capture_main_output_has_no_name_error(self) -> None:
+        class Session:
+            access_token = "TOKEN"
+
+            def authenticate(self, account: str, password: str) -> None:
+                return None
+
+        with tempfile.TemporaryDirectory() as directory:
+            frame = Path(directory) / "frame.hex"
+            official = Path(directory) / "u1.hex"
+            frame.write_text(FRAME.hex(), encoding="ascii")
+            official.write_text(fake_command(1).hex(), encoding="ascii")
+            capture = f"{frame}:{official}"
+
+            with (
+                patch.object(probe, "CloudSession", Session),
+                patch.object(probe.getpass, "getpass", return_value="PW"),
+                patch.object(probe, "cross_capture_matches", return_value=([], 0)),
+            ):
+                result = probe.main(
+                    [
+                        "--capture",
+                        capture,
+                        "--number",
+                        "123",
+                        "--name",
+                        "WeLockX",
+                        "--account",
+                        "user@example.invalid",
+                        "--yes",
+                    ]
+                )
+        self.assertEqual(result, 0)
 
 
 class OracleTests(unittest.TestCase):
