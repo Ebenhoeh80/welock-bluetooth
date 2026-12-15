@@ -1,0 +1,295 @@
+# API and Interface Reference
+
+German version: [API.de.md](API.de.md).
+
+This page documents the interfaces implemented by the integration. The WeLock cloud API and BLE protocol are unofficial, reverse-engineered, and not vendor-documented. Only behavior observed or intentionally implemented here is described.
+
+## 1. External boundaries
+
+| Boundary | Transport | Purpose | Cloud/session effect |
+|---|---|---|---|
+| WeLock cloud | HTTPS, form-encoded POST | Authentication, device discovery, unlock command, access log | A login may end other app sessions. |
+| Home Assistant Bluetooth | Nordic UART BLE over HA stack | Status, challenge, command and notification exchange | Uses the strongest/active local scanner; no direct vendor cloud bridge. |
+| Home Assistant config entry | HA storage | Credentials, identity and options | Stored locally and treated as sensitive. |
+| Home Assistant storage | HA `Store` | Learned commands and unlock statistics | Command data is security-sensitive. |
+| Integration services | Home Assistant service registry | Access log, command import and command clear | Import/clear require administrator permissions. |
+
+## 2. Cloud API
+
+Base URL:
+
+```text
+https://clientapi.welock.com.cn/api
+```
+
+HTTP requests are form-encoded. Redirects are disabled. The integration timeout is 20 seconds.
+
+### Authentication
+
+```text
+POST /Account/token/welock
+```
+
+Form fields:
+
+| Field | Description |
+|---|---|
+| `account` | WeLock account email. |
+| `password` | Account password. |
+| `timeOffset` | Local UTC offset in seconds. |
+| `platform` | Fixed app-platform value. |
+| `model` | Fixed app-model value. |
+| `language` | Fixed language value. |
+| `Jpushid` | Derived client/application identifier. |
+| `isIot` | WeLock app IOT flag. |
+
+A successful response supplies `access_token`. The token is kept only until one authorized operation has completed, then dropped. It is never persisted by the integration.
+
+The authorization header is the token value without a `Bearer` prefix:
+
+```text
+Authorization: <token>
+```
+
+A login may invalidate existing app sessions; the integration does not maintain an explicit logout operation.
+
+### Device list
+
+```text
+POST /Device/GetDevices
+```
+
+Fields:
+
+```text
+pageSize=40
+pageNo=1
+```
+
+The response contains lock records and BLE module records. Relevant fields include:
+
+- `deviceNumber`;
+- `deviceName`;
+- BLE `deviceName`;
+- BLE MAC/device identifier;
+- model data;
+- battery data.
+
+### Unlock command
+
+```text
+POST /Command/UnLock
+```
+
+Fields:
+
+| Field | Required | Description |
+|---|---|---|
+| `deviceNumber` | yes | Cloud lock identifier. |
+| `deviceName` | yes | Cloud/BLE module name used in the app protocol. |
+| `randomFactor` | yes | Challenge value from the BLE response. |
+| `battery` | yes | Battery value supplied to the cloud. |
+| `randomFactorData` | app protocol only | Hex of the known app-status frame. |
+
+For verified 4-byte status models, the command response is expected to be a 15-byte value beginning with `U1` and containing alphanumeric bytes.
+
+For the experimental app path, raw command validation is deliberately separate: the command must be non-empty and at most 40 bytes. The implementation does not guess a 15-byte `U1` command or a hidden local algorithm.
+
+### Access log
+
+```text
+POST /device/GetUnlockRecord
+```
+
+Fields:
+
+| Field | Type | Constraint |
+|---|---|---|
+| `deviceNumber` | string | required |
+| `pageNo` | integer | one-based page |
+| `pageSize` | integer | 1–100 in the integration; default 20 |
+
+This operation is on demand only. The response can contain names and account identifiers, so access-log values are personal data and must be handled as such.
+
+## 3. Cloud response envelope
+
+Successful cloud responses are parsed from the following shape:
+
+```json
+{"code": 0, "data": {}}
+```
+
+Only code `0` is accepted as a success in the integration. HTTP status, malformed JSON and invalid envelopes are mapped to integration exceptions.
+
+## 4. Cloud client exceptions
+
+| Exception | Meaning |
+|---|---|
+| `WeLockApiError` | Generic WeLock API envelope or response problem. |
+| `InvalidAuth` | Empty credentials, login rejection or rejected token. |
+| `CannotConnect` | Network, timeout or invalid JSON. |
+| `LockUnavailable` | Lock identity or cloud command input/response is unusable. |
+
+The integration maps these exceptions to translated Home Assistant errors:
+
+| Source | Home Assistant result |
+|---|---|
+| `LockNotInRange` | `lock_not_in_range` |
+| `InvalidAuth` | reauthentication plus `reauth_required` |
+| `CannotConnect` / `LockUnavailable` | `cloud_error` |
+| `WeLockBleError` | `bluetooth_error` |
+| unsupported model | `unlock_not_supported` |
+| lock busy / interval not elapsed | `lock_busy` / `unlock_too_soon` |
+
+The integration has no cloud retry loop or 429/backoff policy. A cloud login is attempted for each operation and then discarded.
+
+## 5. BLE interface
+
+The Nordic UART service is:
+
+| Role | UUID |
+|---|---|
+| Service | `6e400001-b5a3-f393-e0a9-e50e24dcca9e` |
+| Write | `6e400002-b5a3-f393-e0a9-e50e24dcca9e` |
+| Notify | `6e400003-b5a3-f393-e0a9-e50e24dcca9e` |
+
+### Observed operation families
+
+| Family | Length/content | Evidence status |
+|---|---|---|
+| 4-byte status `55 30 rr bb` | 4 bytes | verified for `SECBREBL01` and documented for direct-BLE models. |
+| 19-byte status `55 30 ...` | 19 bytes | setup/battery confirmed for TOUCAEBL51; full frame may be sent experimentally as `randomFactorData`, unlock unconfirmed. |
+| app status `55 44 ...` | 30-byte write request | app-derived parser exists; not proven to be the unlock challenge for TOUCAEBL51. |
+| unknown `55 44 00 ... 5E` reply | 5 bytes in owner captures | unknown; fail-closed; no cloud or unlock write. |
+| cloud unlock command | 15 bytes starting `U1` on verified models | 4-byte model command path verified. |
+| app/raw unlock command | up to 40 bytes | only length/shape validated; format not hardware-confirmed across TOUCAEBL51. |
+
+There is no public, hardware-confirmed separate lock-command payload in this repository. Any 55 31 observation is treated as a confirmation/status family, not as a reconstructed unlock or lock command, until paired evidence proves the mapping.
+
+## 6. Config entry data
+
+| Key | Purpose |
+|---|---|
+| `username` | WeLock account email. |
+| `password` | WeLock account password. |
+| `address` | Bluetooth module address. |
+| `device_number` | Cloud lock identifier. |
+| `ble_name` | Cloud/BLE module name. |
+| `model` | Cloud model name. |
+
+The config entry is sensitive. Account, password and lock identifiers must not be copied into logs or public issue data.
+
+## 7. Options
+
+| Key | Range/default | Behavior |
+|---|---|---|
+| `scan_interval` | 10–600 s / 60 s | Coordinator reachability/RSSI cache polling. |
+| `auto_relock_delay` | 3–60 s / 10 s | Assumed unlocked display time. |
+| `battery_interval` | 0–168 h / 24 h | 0 reads battery only during unlock/status work. |
+| `local_unlock` | boolean / false | Learn/use cache only for supported verified models. |
+| `experimental_unlock` | boolean / false | Explicit opt-in for app-derived experimental TOUCAEBL51 unlock. |
+
+Static options cause entry reload. Only the live offline/experimental switch handling is applied without reload.
+
+## 8. Home Assistant services
+
+### `welock_ble.fetch_access_log`
+
+Schema:
+
+| Field | Range/default |
+|---|---|
+| `page_size` | 1–100 / 20 |
+
+Behavior: iterates all loaded entries and performs a separate cloud login for each lock.
+
+### `welock_ble.import_commands`
+
+Administrator-only. Optional response fields:
+
+```text
+added
+unchanged
+conflicts
+known
+```
+
+Constraints:
+
+- relative path under the Home Assistant configuration directory;
+- `.json` suffix;
+- 1–255 characters;
+- maximum 200,000 bytes;
+- table must belong to a loaded lock;
+- unsupported app-protocol/cache models reject imports.
+
+### `welock_ble.clear_commands`
+
+Administrator-only. Clears the learned command cache for every loaded lock.
+
+## 9. Storage and data classification
+
+| Data | Criticality |
+|---|---|
+| Password | high: credential |
+| Access token | high: short-lived credential |
+| Learned unlock command | high: can open a lock within BLE range |
+| Device number / Bluetooth address | personal/device identifier |
+| Account email and access-log user fields | personal data |
+| Battery/RSSI/phase times | operational diagnostics |
+
+The command cache stores challenge-to-command mappings for verified models. TOUCAEBL51 does not use or learn this cache.
+
+## 10. Diagnostics
+
+Diagnostic data redacts:
+
+- account username;
+- password;
+- Bluetooth address;
+- BLE name;
+- device number;
+- title and unique ID;
+- token fields;
+- challenge values.
+
+Runtime export is allowlisted to presence, RSSI and battery. The full statistics object is filtered so unlock-history entries omit `random_factor`.
+
+## 11. Operational limits
+
+The integration does not claim official rate limits. It does not implement a global cloud retry, queue or refresh scheduler.
+
+Important constraints:
+
+- one unlock every 12 seconds;
+- one BLE operation at a time per lock;
+- at most three BLE connection attempts in the retry helper;
+- 5-second bounded notification stop and disconnect teardown;
+- 100 retained unlock-history entries;
+- 256 cache slots for 1-byte challenge models.
+
+## 12. Tool-only interfaces
+
+Tools in `tools/` are diagnostic utilities, not stable public APIs. They may authenticate directly, issue cloud command probes or read raw BLE frames.
+
+Tools must be treated as sensitive when they support:
+
+- `--json` or `--show-command` output;
+- HCI/log extraction;
+- command-table export/import;
+- cross-capture cloud probing.
+
+Public issue output should contain only redacted verdicts and field names, never raw U1 frames, Bluetooth addresses, account data or tokens.
+
+## 13. Source map
+
+- `custom_components/welock_ble/api.py`: cloud client and envelope handling
+- `custom_components/welock_ble/ble.py`: BLE transport
+- `custom_components/welock_ble/protocol.py`: parsing and validation
+- `custom_components/welock_ble/coordinator.py`: orchestration
+- `custom_components/welock_ble/models.py`: model capabilities
+- `custom_components/welock_ble/cache.py`: command storage
+- `custom_components/welock_ble/stats.py`: unlock history
+- `custom_components/welock_ble/__init__.py`: services and lifecycle
+- `custom_components/welock_ble/diagnostics.py`: redaction
+- `tools/`: local reverse-analysis and diagnostics

@@ -249,10 +249,10 @@ async def test_reauthentication_reports_what_went_wrong(
     assert result["type"] is FlowResultType.FORM and result["errors"] == {"base": key}
 
 
-async def test_the_offline_unlock_option_is_hidden_for_an_app_path_model(
+async def test_toucaebl51_experimental_and_offline_options_are_hidden(
     hass: HomeAssistant, config_entry: MockConfigEntry
 ) -> None:
-    """TOUCAEBL51 always asks the cloud, so a cache option would be misleading."""
+    """TOUCAEBL51 has no hardware-gated unlock option and no local cache option."""
     config_entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(
         config_entry, data={**config_entry.data, CONF_MODEL: "TOUCAEBL51"}
@@ -261,7 +261,7 @@ async def test_the_offline_unlock_option_is_hidden_for_an_app_path_model(
     assert result["type"] is FlowResultType.FORM
     keys = {getattr(marker, "schema", marker) for marker in result["data_schema"].schema}
     assert "local_unlock" not in keys
-    assert "experimental_unlock" in keys
+    assert "experimental_unlock" not in keys
     assert "auto_relock_delay" in keys
 
 
