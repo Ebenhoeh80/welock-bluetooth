@@ -130,11 +130,14 @@ class MatchTests(unittest.TestCase):
             return FrameOracle(frame)
 
         official = fake_command(1)
-        matched, failures = probe.frame_data_matches([(FRAME, official)], oracle_factory)
+        matched, failures, first_error = probe.frame_data_matches(
+            [(FRAME, official)], oracle_factory
+        )
         self.assertTrue(matched)
         self.assertEqual(failures, 0)
+        self.assertIsNone(first_error)
         self.assertEqual(
-            probe.frame_data_verdict(matched, failures),
+            probe.frame_data_verdict(matched, failures, first_error),
             "Treffer: randomFactorData (19-Byte-55-30)",
         )
 
@@ -146,12 +149,29 @@ class MatchTests(unittest.TestCase):
             def command_for_frame(self, frame: bytes) -> bytes:
                 return fake_command(2)
 
-        matched, failures = probe.frame_data_matches(
+        matched, failures, first_error = probe.frame_data_matches(
             [(FRAME, fake_command(1))], lambda frame: FrameOracle(frame)
         )
         self.assertFalse(matched)
         self.assertEqual(failures, 0)
-        self.assertEqual(probe.frame_data_verdict(matched, failures), "kein Treffer")
+        self.assertIsNone(first_error)
+        self.assertEqual(probe.frame_data_verdict(matched, failures, first_error), "kein Treffer")
+
+    def test_full_frame_failure_reports_safe_error_detail(self) -> None:
+        class FrameOracle:
+            def command_for_frame(self, frame: bytes) -> bytes:
+                raise CloudError("Die Cloud hat die Anfrage abgelehnt (Code 4001).")
+
+        matched, failures, first_error = probe.frame_data_matches(
+            [(FRAME, fake_command(1))], lambda frame: FrameOracle()
+        )
+        self.assertFalse(matched)
+        self.assertEqual(failures, 1)
+        self.assertEqual(first_error, "Die Cloud hat die Anfrage abgelehnt (Code 4001).")
+        self.assertEqual(
+            probe.frame_data_verdict(matched, failures, first_error),
+            "Fehler: Cloud-Anfrage oder -Antwort fehlgeschlagen (Die Cloud hat die Anfrage abgelehnt (Code 4001).)",
+        )
 
     def test_failed_requests_are_counted_and_the_run_goes_on(self) -> None:
         found = probe.candidates(FRAME)
