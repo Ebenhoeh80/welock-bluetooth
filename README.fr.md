@@ -261,7 +261,7 @@ Home Assistant ne maintient pas de connexion Bluetooth permanente (cela viderait
 - Le déverrouillage nécessite un adaptateur Bluetooth ou un proxy Bluetooth ESPHome à quelques mètres ; un signal faible est la cause habituelle des déverrouillages lents (voir [Dépannage](#-dépannage)).
 - Chaque connexion au cloud met fin aux autres sessions du compte (par exemple l'application WeLock).
 - Le déverrouillage hors ligne n'a été vérifié que sur une seule serrure (un micrologiciel) et ne fonctionne que pour les valeurs de challenge que l'intégration a apprises.
-- TOUCAEBL51 expose une activation expérimentelle distincte. Elle reste désactivée par défaut, n'utilise aucun cache local et exige un cadre d'état app et `randomFactorData` validé. Aucun déverrouillage matériel TOUCAEBL51 n'est confirmé.
+- TOUCAEBL51 garde le déverrouillage bloqué pour le cadre d’état de 19 octets `55 30`. Aucun cache local n’est utilisé ; le cadre complet peut être envoyé comme `randomFactorData` uniquement pour les captures et corrélations. Aucun déverrouillage matériel TOUCAEBL51 n’est confirmé.
 
 ## 🗑️ Suppression
 
@@ -379,9 +379,9 @@ Installation, options et entités sont localisées : 🇩🇪 Deutsch · 🇬�
 
 La documentation du projet est disponible en **[English](README.md)**, **[Deutsch](README.de.md)**, **[Français](README.fr.md)** et **[Español](README.es.md)**.
 
-Notes techniques : [protocole (EN)](docs/PROTOCOL.md) · [Protokoll (DE)](docs/PROTOCOL.de.md) ·
-[ingénierie (EN)](docs/ENGINEERING.md) · [Technik (DE)](docs/ENGINEERING.de.md) ·
-[changelog (EN)](CHANGELOG.md) · [Changelog (DE)](CHANGELOG.de.md).
+Notes techniques : [architecture (EN)](docs/ARCHITECTURE.md) · [API (EN)](docs/API.md) · [operations (EN)](docs/OPERATIONS.md) ·
+[protocole (EN)](docs/PROTOCOL.md) · [ingénierie (EN)](docs/ENGINEERING.md) ·
+[changelog (EN)](CHANGELOG.md) · [Deutsch](README.de.md).
 
 ---
 

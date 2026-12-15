@@ -56,11 +56,13 @@ def test_toucaebl51_battery_is_byte_2_of_the_status_frame() -> None:
     assert battery_from_status(MODELS["TOUCAEBL51"], TOUCAEBL51_FRAME) == 60
 
 
-def test_undecoded_status_frame_is_kept_for_the_battery_reading() -> None:
+def test_extended_status_frame_is_kept_without_a_guessed_field() -> None:
     parsed = parse_battery_response(TOUCAEBL51_FRAME)
     assert parsed.battery is None
     assert parsed.random_factor is None
     assert parsed.status_frame == TOUCAEBL51_FRAME
+    assert parsed.random_factor_data is None
+    assert battery_from_status(MODELS["TOUCAEBL51"], TOUCAEBL51_FRAME) == 60
 
 
 def test_battery_is_only_read_for_toucaebl51() -> None:
@@ -83,14 +85,16 @@ def test_no_model_enables_unlock_except_the_verified_one() -> None:
     assert enabled == {"SECBREBL01"}
 
 
-def test_toucaebl51_is_experimental_but_never_implicitly_supported() -> None:
+def test_toucaebl51_is_hardware_gated() -> None:
     model = MODELS["TOUCAEBL51"]
-    assert model.unlock_experimental
+    assert not model.unlock_experimental
     assert not model.unlock_supported
 
 
-def test_only_toucaebl51_uses_the_separate_status_request() -> None:
-    """The app path (55 44) is wired for this model only; everything else stays verified."""
-    assert MODELS["TOUCAEBL51"].challenge_request == "status"
-    app_path = {name for name, model in MODELS.items() if model.challenge_request == "status"}
-    assert app_path == {"TOUCAEBL51"}
+def test_only_toucaebl51_uses_the_extended_status_request() -> None:
+    """TOUCAEBL51 uses its 19-byte 55-30 frame, not 55-44 or a guessed field."""
+    assert MODELS["TOUCAEBL51"].challenge_request == "extended"
+    extended_path = {
+        name for name, model in MODELS.items() if model.challenge_request == "extended"
+    }
+    assert extended_path == {"TOUCAEBL51"}

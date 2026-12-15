@@ -30,8 +30,9 @@ class LockModel:
     # Explicit opt-in is required for an app-derived path that is not yet hardware-confirmed.
     unlock_experimental: bool = False
     # "battery" = the 55 30 answer carries the challenge (verified models);
-    # "status" = ask with the app's status request (55 44) after the battery answer.
-    challenge_request: Literal["battery", "status"] = "battery"
+    # "status" = ask with the app's separate 55 44 status request;
+    # "extended" = use the 19-byte 55 30 frame and its full randomFactorData for TOUCAEBL51.
+    challenge_request: Literal["battery", "status", "extended"] = "battery"
 
 
 MODELS: dict[str, LockModel] = {
@@ -53,14 +54,11 @@ MODELS: dict[str, LockModel] = {
         unlock_supported=False,
         source=(
             "issue #34: byte 2 matches the cloud battery (60 % and 86 % measured); rest not "
-            "decoded. APK 4.5.8 builds 55 44 for a separate _sendGetDeviceStatus operation; "
-            "its parser handles response types 0x11-0x14 (challenge at byte 6, battery at byte "
-            "8, frame hex as randomFactorData). A direct link from this request to _sendOpen is "
-            "not established. Kept behind an explicit experimental opt-in (no hardware confirmation, "
-            "no cache); observed 5-byte type-0x00 replies are rejected."
+            "decoded. APK 4.5.8 stores a 19-byte 55-30 answer as randomFactorData and byte 2 as "
+            "battery in the _sendOpen request. Unlock remains hardware-gated; no cache."
         ),
-        challenge_request="status",
-        unlock_experimental=True,
+        challenge_request="extended",
+        unlock_experimental=False,
     ),
     "TOUCHEBL63": LockModel(
         cloud_model="TOUCHEBL63",

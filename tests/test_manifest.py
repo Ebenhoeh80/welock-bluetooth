@@ -75,6 +75,19 @@ class TestManifests(unittest.TestCase):
                 "ENGINEERING.de.md",
                 "ENGINEERING.md",
             ),
+            (
+                "docs/ARCHITECTURE.md",
+                "docs/ARCHITECTURE.de.md",
+                "ARCHITECTURE.de.md",
+                "ARCHITECTURE.md",
+            ),
+            ("docs/API.md", "docs/API.de.md", "API.de.md", "API.md"),
+            (
+                "docs/OPERATIONS.md",
+                "docs/OPERATIONS.de.md",
+                "OPERATIONS.de.md",
+                "OPERATIONS.md",
+            ),
             ("CHANGELOG.md", "CHANGELOG.de.md", "CHANGELOG.de.md", "CHANGELOG.md"),
             ("RELEASING.md", "RELEASING.de.md", "RELEASING.de.md", "RELEASING.md"),
         )

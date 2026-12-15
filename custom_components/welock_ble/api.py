@@ -267,6 +267,38 @@ def normalize_app_random_factor_data(
         raise LockUnavailable(str(err)) from err
 
 
+def build_unlock_form(
+    device_number: str,
+    ble_name: str,
+    random_factor: int | None,
+    battery: int,
+    random_factor_data: str | None,
+    *,
+    require_random_factor_data: bool,
+) -> dict[str, str]:
+    """Build and validate the cloud unlock form, keeping optional values out."""
+    if not device_number.strip() or not ble_name.strip():
+        raise LockUnavailable("Device number and BLE name are required")
+    if random_factor is not None and not 0 <= random_factor <= 255:
+        raise LockUnavailable("BLE challenge value is out of range")
+    if not 0 <= battery <= 100:
+        raise LockUnavailable("BLE battery value is out of range")
+    normalized = normalize_app_random_factor_data(
+        random_factor_data,
+        required=require_random_factor_data,
+    )
+    form = {
+        "deviceNumber": device_number,
+        "deviceName": ble_name,
+        "battery": str(battery),
+    }
+    if random_factor is not None:
+        form["randomFactor"] = str(random_factor)
+    if normalized:
+        form["randomFactorData"] = normalized
+    return form
+
+
 def parse_unlock_command(data: Any) -> bytes:
     """Turn the ``data`` of ``/Command/UnLock`` into the raw command bytes."""
     if not isinstance(data, dict):
@@ -406,29 +438,21 @@ class WeLockApiClient:
         self,
         device_number: str,
         ble_name: str,
-        random_factor: int,
+        random_factor: int | None,
         battery: int,
         random_factor_data: str | None = None,
         require_random_factor_data: bool = False,
     ) -> bytes:
         """Ask the cloud for a one-time unlock command for a fresh BLE challenge."""
-        if not device_number.strip() or not ble_name.strip():
-            raise LockUnavailable("Device number and BLE name are required")
-        if not 0 <= random_factor <= 255 or not 0 <= battery <= 255:
-            raise LockUnavailable("BLE challenge values are out of range")
-        random_factor_data = normalize_app_random_factor_data(
+        form = build_unlock_form(
+            device_number,
+            ble_name,
+            random_factor,
+            battery,
             random_factor_data,
-            required=require_random_factor_data,
+            require_random_factor_data=require_random_factor_data,
         )
         try:
-            form = {
-                "deviceNumber": device_number,
-                "deviceName": ble_name,
-                "randomFactor": str(random_factor),
-                "battery": str(battery),
-            }
-            if random_factor_data:
-                form["randomFactorData"] = random_factor_data
             data = await self._authorized(ENDPOINT_UNLOCK, form)
         except InvalidAuth:
             raise

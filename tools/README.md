@@ -47,6 +47,17 @@ Die Positionsargumente für genau ein Capture-Paar bleiben weiterhin verfügbar:
 python tools/welock_challenge_probe.py frame.hex u1.hex --number <device-number> --name <device-name>
 ```
 
+Für das 19-Byte-TOUCAEBL51-Format kann die vollständige Antwort ohne Feldguessing geprüft werden:
+
+```bash
+python tools/welock_challenge_probe.py \
+  --frame-data --capture frame1.hex|u1_1.hex \
+  --capture frame2.hex|u1_2.hex \
+  --number <device-number> --name <device-name>
+```
+
+Dieser Modus sendet keinen lokalen `randomFactor` und übermittelt stattdessen den vollständigen Frame als `randomFactorData` zusammen mit dem Akku aus Byte 2. Das Ergebnis kann eine Übereinstimmung oder eine Ablehnung liefern, ersetzt aber keine Hardwarebestätigung und keinen realen Write.
+
 Redacted-Ausgaben sind beispielsweise:
 
 ```text
@@ -288,7 +299,7 @@ Führt den kompletten kryptografischen Vor-Ort-Ablauf durch:
   * `--timeout`, `-t` (float, Standard 15.0): Timeout.
   * `--yes`, `-y`: Bestätigungen automatisch mit JA beantworten.
   * `--show-command`: 15-Byte Hex-Command im Terminal anzeigen.
-  * `--app-status`: Nimmt die Challenge aus der App-Statusantwort (`55 44`, Antworttypen `0x11`–`0x14`) und sendet sie samt Frame-Hex als `randomFactorData` an die Cloud. Der Befehl wird im Probe-Modus weiterhin nicht geschrieben; die Bytelängen-Prüfung erlaubt auf diesem Pfad bis zu 40 Byte.
+  * `--app-status`: Rein lesende Prüfung der App-Statusantwort (`55 44`, Antworttypen `0x11`–`0x14`) und optionaler Cloud-Correlationstest. Der Befehl wird nie geschrieben. Für Live-Unlock ist `--app-status` mit `welock_unlock.py` blockiert, bis die Hardware-Semantik bestätigt ist.
   * `--json`: Strukturierte JSON-Rückgabe.
 * **Aufrufbeispiele:**
   ```bash
@@ -300,7 +311,7 @@ Führt den kompletten kryptografischen Vor-Ort-Ablauf durch:
 ---
 
 ### 6. `welock_unlock.py` — Autorisierter Entriegelungstest
-Führt den vollständigen Entriegelungsvorgang vor Ort durch: Holt die BLE-Challenge, generiert den Cloud-Befehl und schreibt den Befehl per BLE an das Schloss. Mit `--app-status` gilt der zweistufige App-Ablauf (`55 30`, dann `55 44`), bei dem der Befehl bis zu 40 Byte lang sein darf.
+Führt einen hardwaregekoppelten Entriegelungstest nur für bekannte, verifizierte Pfade aus. `--app-status` und TOUCAEBL51-Live-Writes sind derzeit blockiert; der Pfad bleibt ohne Cloud-Write-/Echo-Semantik rein lesend.
 
 * **Sicherheit:** Erfordert ausdrückliche Bestätigung mit `JA` und `ENTRIEGELN` (sofern nicht `--yes` übergeben wurde).
 * **Parameter:** Unterstützt die gleichen Parameter wie `welock_command_probe.py`.

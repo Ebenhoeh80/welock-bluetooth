@@ -149,6 +149,35 @@ def cross_capture_matches(
     return list(surviving), failures
 
 
+def frame_data_matches(pairs: Sequence[tuple[bytes, bytes]], oracle_factory) -> tuple[bool, int]:
+    """Test the 19-byte frame as the cloud's randomFactorData, without guessing fields."""
+    if not pairs:
+        raise ValueError("At least one capture pair is required.")
+    matched = True
+    failures = 0
+    for frame, official in pairs:
+        validate_frame(frame)
+        validate_command(official)
+        oracle = oracle_factory(frame)
+        try:
+            command = oracle.command_for_frame(frame)
+        except Exception:  # noqa: BLE001 - privacy-preserving aggregate only
+            failures += 1
+            matched = False
+            continue
+        if not hmac.compare_digest(command, official):
+            matched = False
+    return matched, failures
+
+
+def frame_data_verdict(matched: bool, failures: int) -> str:
+    if failures:
+        return "Fehler: Cloud-Anfrage oder -Antwort fehlgeschlagen"
+    if matched:
+        return "Treffer: randomFactorData (19-Byte-55-30)"
+    return "kein Treffer"
+
+
 def cross_capture_verdict(matches: list[str], failures: int, pair_count: int) -> str:
     if failures:
         if not matches:
@@ -184,6 +213,30 @@ class CloudOracle:
         data = parse_response(
             post_form(UNLOCK_PATH, form, self._session.device_id, self._session.access_token)
         )
+        return self._command_from_data(data)
+
+    def command_for_frame(self, frame: bytes) -> bytes:
+        """Ask the cloud with the 19-byte status frame, as randomFactorData."""
+        if self._session.access_token is None:
+            raise CloudError("No active cloud login.")
+        validate_frame(frame)
+        battery = self._battery
+        if not 0 <= battery <= 100:
+            raise CloudError("The frame has no plausible battery level.")
+        form = {
+            "deviceNumber": self._device_number,
+            "deviceName": self._device_name,
+            "battery": str(battery),
+            "randomFactorData": frame.hex(),
+        }
+        data = parse_response(
+            post_form(UNLOCK_PATH, form, self._session.device_id, self._session.access_token)
+        )
+        return self._command_from_data(data)
+
+    @staticmethod
+    def _command_from_data(data: object) -> bytes:
+
         command = data.get("command") if isinstance(data, dict) else None
         if not isinstance(command, str) or not command or len(command) % 2:
             raise CloudError("The command field is not a hex string.")
@@ -224,6 +277,11 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Battery value sent to the cloud (default: byte 2 of the frame).",
     )
+    parser.add_argument(
+        "--frame-data",
+        action="store_true",
+        help="Send the complete 19-byte 55-30 frame as randomFactorData, without guessing a field.",
+    )
     parser.add_argument("--account", default=None, help="WeLock account (e-mail).")
     parser.add_argument("--yes", action="store_true", help="Skip the confirmation prompt.")
     args = parser.parse_args(argv)
@@ -258,8 +316,8 @@ def main(argv: list[str] | None = None) -> int:
 
     frame = pairs[0][0]
     battery = args.battery if args.battery is not None else frame[BATTERY_INDEX]
-    if not 0 <= battery <= 255:
-        print("Error: --battery must be between 0 and 255.", file=sys.stderr)
+    if not 0 <= battery <= 100:
+        print("Error: --battery must be between 0 and 100.", file=sys.stderr)
         return 1
 
     if not args.yes:
@@ -278,7 +336,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Login failed: {exc}", file=sys.stderr)
         return 1
 
-    if len(pairs) == 1:
+    if args.frame_data:
+
+        def frame_oracle_factory(capture_frame: bytes):
+            capture_battery = (
+                args.battery if args.battery is not None else capture_frame[BATTERY_INDEX]
+            )
+            if not 0 <= capture_battery <= 100:
+                raise ValueError("A capture battery value is outside the 0 to 100 percent range.")
+            return CloudOracle(session, args.number, args.name, capture_battery)
+
+        matched, failures = frame_data_matches(pairs, frame_oracle_factory)
+        print(frame_data_verdict(matched, failures))
+    elif len(pairs) == 1:
         found = candidates(pairs[0][0])
         oracle = CloudOracle(session, args.number, args.name, battery)
         matches, failures = find_match(oracle, pairs[0][1], found)
@@ -289,8 +359,8 @@ def main(argv: list[str] | None = None) -> int:
             capture_battery = (
                 args.battery if args.battery is not None else capture_frame[BATTERY_INDEX]
             )
-            if not 0 <= capture_battery <= 255:
-                raise ValueError("A capture battery value is outside the byte range.")
+            if not 0 <= capture_battery <= 100:
+                raise ValueError("A capture battery value is outside the 0 to 100 percent range.")
             return CloudOracle(session, args.number, args.name, capture_battery)
 
         matches, failures = cross_capture_matches(pairs, oracle_factory)

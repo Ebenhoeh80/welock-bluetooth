@@ -3,7 +3,8 @@
 Diese Seite beschreibt, wie die Integration funktioniert, wofür sie Zeit braucht, was schiefgehen
 kann und wie sie sich erholt, was automatisch geprüft wird und welche Optionen verworfen wurden –
 und warum. Zahlen sind gemessen, mit Datum und Methode; wo etwas nicht gemessen wurde, steht es
-dabei. Zuletzt aktualisiert: 2026-11-23 (Version 2.6.1).
+dabei. Zuletzt aktualisiert: 2026-12-14 (Version 3.3.0-rc.1). Die Messungstabelle behält den historischen Stand 2026-11-23 ausdrücklich bei.
+Dokumentationsindex: [Architektur](ARCHITECTURE.de.md) · [API](API.de.md) · [Betrieb](OPERATIONS.de.md) · [Protokoll](PROTOCOL.de.md).
 
 Englische Fassung: [ENGINEERING.md](ENGINEERING.md).
 
@@ -87,10 +88,12 @@ der Nähe des Schlosses) oder eine stehende Verbindung – nicht anderen Code.
 
 ## 5. Qualitäts-Gates
 
+Die folgenden Gate-Ergebnisse sind bewusst datiert. Die mit 2026-11-23 gekennzeichneten Zeilen sind historische Messungen und dürfen nicht als aktuelles Ergebnis von 3.3.0-rc.1 verstanden werden.
+
 Die unten aufgeführten Gates werden in CI erzwungen, sofern in einer Zeile nicht *manuell* steht;
 manuelle Zeilen sind Messungen, keine blockierenden Prüfungen.
 
-| Prüfer | Gate | Ergebnis 2026-11-23 |
+| Prüfer | Gate | Historisches Ergebnis 2026-11-23 |
 |---|---|---|
 | Ruff (E, W, F, I, B, C4, UP) | keine Befunde | bestanden; erweiterte Regeln (SIM, RET, PL, C901, ANN) sind *manuell* und nicht in `pyproject.toml` konfiguriert (201 Befunde mit der aktuellen Tool-Version, bewusst nicht aktiviert) |
 | black | Formatierung (CI und `RELEASING.md` nutzen black; `ruff format` würde 3 weitere Dateien ändern) | bestanden |
@@ -103,6 +106,16 @@ manuelle Zeilen sind Messungen, keine blockierenden Prüfungen.
 | CodeQL (security-and-quality) | keine neuen Alerts | bestanden; eine Regel für das MD5-Protokoll-Hashing abgeschaltet (`.github/codeql/codeql-config.yml`) |
 | Diagnostics | das gesamte JSON enthält keinen Konto-, Titel-, Schlossnummern-, Adress- oder Befehlswert | bestanden (Test durchsucht jeden Bezeichner) |
 | Lieferkette (CI) | `contents: read`, Actions an SHAs gepinnt, Testpaket gepinnt | bestanden; hassfest und hacs/action bleiben bewusst auf ihren dokumentierten Referenzen |
+
+### Aktuelle lokale Prüfung 2026-12-14
+
+- Unit-Tests: `212 bestanden`, `1 übersprungen`, `42 Subtests bestanden`.
+- Home-Assistant-Tests: `119 bestanden` in der Python-3.14-Umgebung.
+- Ruff: bestanden.
+- Black: bestanden.
+- Xenon: bestanden.
+
+Diese Zahlen sind der genaue lokale Lauf für dieses Dokumentationsupdate; CI-Coverage und reale Unlock-Nachweise bleiben getrennt.
 | Home Assistant Quality Scale | `quality_scale.yaml` | Gold; nur Platinum `strict-typing` offen |
 
 Nicht ausgeführt: SonarQube, Semgrep (auf dem Entwicklungsrechner nicht verfügbar), py-spy und
@@ -129,11 +142,16 @@ Benchmark mit einem Fake-Schloss).
   Schema-Bibliothek; mypy meldet sie für drei Module (`pyproject.toml`, dokumentierte
   Übersteuerung). Home-Assistant-Release-Notes beobachten.
 
-## 7. Offene Punkte
+## 7. Offene Punkte und Evidenzgrenzen
 
-- Platinum-Regel `strict-typing`.
-- Feldtest jedes Release-Kandidaten am Schloss (mehrfach entsperren, offline und über die Cloud).
-  2.5.0-rc.1 wurde am 2026-11-20 getestet und als 2.5.0 veröffentlicht.
-- 2.6.0 wurde noch nicht am Schloss ausprobiert. Es ändert nichts am Entsperrpfad, aber jeder
-  erfasste Versuch trägt jetzt zusätzlich die Scanner-Bezeichnung: nach dem Update prüfen, dass ein
-  Entsperren weiterhin im Verlauf und in den Diagnostics erscheint.
+- Platinum-Regel `strict-typing` bleibt offen.
+- **TOUCAEBL51:** Setup und Batteriestand werden unterstützt; der App-Status-Experimental-Entsperrpfad bleibt Opt-in und ist nicht hardwarebestätigt.
+- **TOUCAEBL51-Challenge-Decodierung:** ein Cross-Capture-Ergebnis belegt noch kein eindeutiges Challenge-Feld. Für eine spätere Unlock-Implementierung sind weitere unabhängige Capture-Paare nötig.
+- **TOUCAEBL51-Bestätigung:** ein ATT-Write oder eine 5-Byte-Notification beweist weder mechanisches Entriegeln noch sichere Replay-Semantik.
+- **Hardwarefreigabe:** jede hardwareberührende Änderung braucht einen Feldtest am eigenen Schloss, bevor ein Unlock behauptet wird.
+- **Stehende Verbindung:** nicht implementiert; Akkuverbrauch, Slot-Lifetime und Fehlerbilder bleiben ungemessen.
+
+Historische Feldmessungen:
+
+- 2.5.0-rc.1 wurde am 2026-11-20 am Eigentümerschloss getestet und als 2.5.0 veröffentlicht.
+- 2.6.1 ist nicht als aktuelles Quality-Gate- oder Hardware-Evidenz-Ergebnis zu zitieren.
