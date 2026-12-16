@@ -9,10 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0-rc.2] - 2026-12-15
+
 ### Added
 - Added bilingual architecture, API and operations references with command-evidence boundaries, persistence, lifecycle, diagnostics and security guidance.
 - Added a hardware gate and read-only 19-byte TOUCAEBL51 capture support. No live unlock or confirmed 55-31 result is enabled until echo and suffix semantics are proved.
 - Linked the technical documentation index from English and German project readmes.
+
+### Fixed
+- The `--frame-data` challenge probe now reports a safe, bounded cloud/request error detail instead of a generic failure line, so failed TOUCAEBL51 capture correlation can be diagnosed without exposing private data.
 
 ## [3.3.0-rc.1] - 2026-12-14
 

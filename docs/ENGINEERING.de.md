@@ -3,7 +3,7 @@
 Diese Seite beschreibt, wie die Integration funktioniert, wofür sie Zeit braucht, was schiefgehen
 kann und wie sie sich erholt, was automatisch geprüft wird und welche Optionen verworfen wurden –
 und warum. Zahlen sind gemessen, mit Datum und Methode; wo etwas nicht gemessen wurde, steht es
-dabei. Zuletzt aktualisiert: 2026-12-14 (Version 3.3.0-rc.1). Die Messungstabelle behält den historischen Stand 2026-11-23 ausdrücklich bei.
+dabei. Zuletzt aktualisiert: 2026-12-15 (Version 3.3.0-rc.2, Release-Vorbereitung/Entwurf). Die Messungstabelle behält den historischen Stand 2026-11-23 ausdrücklich bei.
 Dokumentationsindex: [Architektur](ARCHITECTURE.de.md) · [API](API.de.md) · [Betrieb](OPERATIONS.de.md) · [Protokoll](PROTOCOL.de.md).
 
 Englische Fassung: [ENGINEERING.md](ENGINEERING.md).

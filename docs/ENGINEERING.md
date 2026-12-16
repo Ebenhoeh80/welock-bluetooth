@@ -5,7 +5,7 @@ Deutsche Fassung: [ENGINEERING.de.md](ENGINEERING.de.md).
 This page records how the integration works, where its time goes, what can fail and how it
 recovers, what is checked automatically, and which options were rejected and why. Numbers are
 measured, with date and method; where something was not measured, it says so.
-Last updated: 2026-12-14 (version 3.3.0-rc.1). The measurement table retains the historical 2026-11-23 snapshot explicitly.
+Last updated: 2026-12-15 (version 3.3.0-rc.2, release-prep draft). The measurement table retains the historical 2026-11-23 snapshot explicitly.
 Documentation index: [architecture](ARCHITECTURE.md) · [API](API.md) · [operations](OPERATIONS.md) · [protocol](PROTOCOL.md).
 
 ## 1. Architecture and data flow

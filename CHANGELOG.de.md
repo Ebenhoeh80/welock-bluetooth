@@ -9,10 +9,15 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [3.3.0-rc.2] - 2026-12-15
+
 ### Hinzugefügt
 - Zweisprachige Referenzen für Architektur, API und Betrieb mit Evidenzgrenzen für Befehle, Persistenz, Lebenszyklus, Diagnostics und Sicherheit ergänzt.
 - Hardware-Gate und rein lesende 19-Byte-TOUCAEBL51-Capture-Unterstützung ergänzt. Kein Live-Unlock oder bestätigtes 55-31-Ergebnis, bevor Echo- und Suffix-Semantik bewiesen sind.
 - Technischen Dokumentationsindex in englische und deutsche README eingebunden.
+
+### Behoben
+- Der `--frame-data`-Challenge-Probe meldet jetzt einen sicheren, begrenzten Cloud-/Anfrage-Fehlerhinweis statt einer generischen Fehlermeldung. Dadurch lässt sich eine fehlgeschlagene TOUCAEBL51-Capture-Korrelation diagnostizieren, ohne private Daten offenzulegen.
 
 ## [3.3.0-rc.1] - 2026-12-14
 
