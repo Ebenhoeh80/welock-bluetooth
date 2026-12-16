@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools import welock_challenge_probe as probe
+from tools import welock_command_probe as command_probe
 from tools.welock_cloud_login import CloudError
 
 # Distinct bytes, so no single-byte value can collide with a little-endian pair.
@@ -117,6 +118,61 @@ class MatchTests(unittest.TestCase):
         self.assertEqual(matches, [])
         self.assertEqual(probe.cross_capture_verdict(matches, failures, 2), "kein Treffer")
 
+    def test_full_frame_match_is_tested_without_a_challenge_field(self) -> None:
+        class FrameOracle:
+            def __init__(self, frame: bytes) -> None:
+                self.frame = frame
+
+            def command_for_frame(self, frame: bytes) -> bytes:
+                return fake_command(1)
+
+        def oracle_factory(frame: bytes):
+            return FrameOracle(frame)
+
+        official = fake_command(1)
+        matched, failures, first_error = probe.frame_data_matches(
+            [(FRAME, official)], oracle_factory
+        )
+        self.assertTrue(matched)
+        self.assertEqual(failures, 0)
+        self.assertIsNone(first_error)
+        self.assertEqual(
+            probe.frame_data_verdict(matched, failures, first_error),
+            "Treffer: randomFactorData (19-Byte-55-30)",
+        )
+
+    def test_full_frame_mismatch_is_reported(self) -> None:
+        class FrameOracle:
+            def __init__(self, frame: bytes) -> None:
+                pass
+
+            def command_for_frame(self, frame: bytes) -> bytes:
+                return fake_command(2)
+
+        matched, failures, first_error = probe.frame_data_matches(
+            [(FRAME, fake_command(1))], lambda frame: FrameOracle(frame)
+        )
+        self.assertFalse(matched)
+        self.assertEqual(failures, 0)
+        self.assertIsNone(first_error)
+        self.assertEqual(probe.frame_data_verdict(matched, failures, first_error), "kein Treffer")
+
+    def test_full_frame_failure_reports_safe_error_detail(self) -> None:
+        class FrameOracle:
+            def command_for_frame(self, frame: bytes) -> bytes:
+                raise CloudError("Die Cloud hat die Anfrage abgelehnt (Code 4001).")
+
+        matched, failures, first_error = probe.frame_data_matches(
+            [(FRAME, fake_command(1))], lambda frame: FrameOracle()
+        )
+        self.assertFalse(matched)
+        self.assertEqual(failures, 1)
+        self.assertEqual(first_error, "Die Cloud hat die Anfrage abgelehnt (Code 4001).")
+        self.assertEqual(
+            probe.frame_data_verdict(matched, failures, first_error),
+            "Fehler: Cloud-Anfrage oder -Antwort fehlgeschlagen (Die Cloud hat die Anfrage abgelehnt (Code 4001).)",
+        )
+
     def test_failed_requests_are_counted_and_the_run_goes_on(self) -> None:
         found = probe.candidates(FRAME)
         oracle = FakeOracle(failing={FRAME[7]})
@@ -166,6 +222,17 @@ class InputTests(unittest.TestCase):
             self.assertNotIn("SECRET", str(caught.exception))
         finally:
             path.unlink(missing_ok=True)
+
+
+class LiveGateTests(unittest.TestCase):
+    def test_app_status_live_unlock_is_blocked(self) -> None:
+        with patch.object(command_probe.sys, "stdout"):
+            result = command_probe.run_interactive(
+                send_unlock=True,
+                app_status=True,
+                as_json=True,
+            )
+        self.assertEqual(result, 1)
 
 
 class MainTests(unittest.TestCase):
@@ -223,6 +290,25 @@ class OracleTests(unittest.TestCase):
         self.assertEqual(seen[0]["token"], "TOKEN")
         self.assertEqual(seen[0]["form"]["randomFactor"], "31036")
         self.assertEqual(seen[0]["form"]["battery"], "60")
+
+    def test_the_full_frame_is_sent_as_random_factor_data(self) -> None:
+        class Session:
+            device_id = "DEVICE"
+            access_token = "TOKEN"
+
+        seen: list[dict] = []
+
+        def fake_post(path, form, device_id, token=None):
+            seen.append({"path": path, "form": form, "token": token})
+            return b'{"code": 0, "data": {"command": "5531313031323033343536373839303132"}}'
+
+        frame = bytes.fromhex("55303C79B76C8F3D920F265554CF36A3F6690D")
+        oracle = probe.CloudOracle(Session(), "123", "WeLockX", 60)
+        with patch.object(probe, "post_form", fake_post):
+            oracle.command_for_frame(frame)
+        self.assertNotIn("randomFactor", seen[0]["form"])
+        self.assertEqual(seen[0]["form"]["battery"], "60")
+        self.assertEqual(seen[0]["form"]["randomFactorData"], frame.hex())
 
 
 if __name__ == "__main__":

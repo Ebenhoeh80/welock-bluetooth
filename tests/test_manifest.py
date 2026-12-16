@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 # Bump this together with the manifest, pyproject.toml and the changelog (RELEASING.md).
-EXPECTED_VERSION = "3.3.0-rc.1"
+EXPECTED_VERSION = "3.3.0-rc.2"
 
 
 class TestManifests(unittest.TestCase):
@@ -74,6 +74,19 @@ class TestManifests(unittest.TestCase):
                 "docs/ENGINEERING.de.md",
                 "ENGINEERING.de.md",
                 "ENGINEERING.md",
+            ),
+            (
+                "docs/ARCHITECTURE.md",
+                "docs/ARCHITECTURE.de.md",
+                "ARCHITECTURE.de.md",
+                "ARCHITECTURE.md",
+            ),
+            ("docs/API.md", "docs/API.de.md", "API.de.md", "API.md"),
+            (
+                "docs/OPERATIONS.md",
+                "docs/OPERATIONS.de.md",
+                "OPERATIONS.de.md",
+                "OPERATIONS.md",
             ),
             ("CHANGELOG.md", "CHANGELOG.de.md", "CHANGELOG.de.md", "CHANGELOG.md"),
             ("RELEASING.md", "RELEASING.de.md", "RELEASING.de.md", "RELEASING.md"),

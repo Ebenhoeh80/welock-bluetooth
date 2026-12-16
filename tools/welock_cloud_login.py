@@ -221,7 +221,7 @@ class CloudSession:
         self,
         device_number: str,
         device_name: str,
-        random_factor: int,
+        random_factor: int | None,
         battery: int,
         random_factor_data: str | None = None,
     ) -> bytes:
@@ -229,14 +229,17 @@ class CloudSession:
             raise CloudError("Keine aktive Cloud-Anmeldung.")
         if not device_number.strip() or not device_name.strip():
             raise CloudError("Schlossnummer und Geraetename duerfen nicht leer sein.")
-        if not 0 <= random_factor <= 255 or not 0 <= battery <= 255:
-            raise CloudError("BLE-Antwortwerte liegen ausserhalb des Bytebereichs.")
+        if random_factor is not None and not 0 <= random_factor <= 255:
+            raise CloudError("BLE-Challenge liegt ausserhalb des Bytebereichs.")
+        if not 0 <= battery <= 100:
+            raise CloudError("BLE-Akkustand liegt ausserhalb des Prozentbereichs 0 bis 100.")
         form = {
             "deviceNumber": device_number,
             "deviceName": device_name,
-            "randomFactor": str(random_factor),
             "battery": str(battery),
         }
+        if random_factor is not None:
+            form["randomFactor"] = str(random_factor)
         if random_factor_data:
             form["randomFactorData"] = random_factor_data
         data = parse_response(post_form(UNLOCK_PATH, form, self.device_id, self.access_token))

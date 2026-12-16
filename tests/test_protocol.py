@@ -45,13 +45,15 @@ class TestWeLockProtocol(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_battery_response(bytes((0x55, 0x31, 0x7A, 0x58)))
 
-    def test_parse_undecoded_19_byte_response(self) -> None:
-        """A 19-byte status frame (issue #34) is accepted, but no value is read from it."""
+    def test_parse_19_byte_response_uses_battery_and_keeps_full_frame(self) -> None:
+        """A 19-byte status frame keeps battery/hex for the experimental app path."""
         raw = bytes.fromhex("55306484A60B6C5248B215E51427892A12DBAC")
         self.assertEqual(len(raw), 19)
         parsed = parse_battery_response(raw)
         self.assertIsNone(parsed.random_factor)
         self.assertIsNone(parsed.battery)
+        self.assertEqual(parsed.status_frame, raw)
+        self.assertIsNone(parsed.random_factor_data)
 
     def test_parse_19_byte_response_still_checks_the_header(self) -> None:
         """Verify the 19-byte form is rejected when the header is wrong."""

@@ -197,8 +197,11 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @property
     def _status_request(self) -> ChallengeRequest:
         """Which challenge request the model needs, or None for the verified path."""
-        if self._model is not None and self._model.challenge_request == "status":
-            return "app"
+        if self._model is not None:
+            if self._model.challenge_request == "status":
+                return "app"
+            if self._model.challenge_request == "extended":
+                return "extended"
         return None
 
     @property
@@ -215,9 +218,8 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Whether the local command cache may be used for this model.
 
         The 256-command cache is only proven for the one-byte challenge of the
-        ``55 30`` answer. Models that need the app's separate ``55 44`` status
-        request (challenge layout from the app, not verified on hardware) always
-        ask the cloud and must not import or show a table that would never be used.
+        ``55 30`` answer. Experimental app and 19-byte extended status paths
+        always ask the cloud and must not import or show a table that would never be used.
         """
         return self._status_request is None
 
@@ -402,7 +404,12 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _cloud_command(self, state: BatteryResponse) -> bytes:
         random_factor, battery = state.random_factor, state.battery
-        if random_factor is None or battery is None:
+        if battery is None:
+            raise WeLockBleError(UNDECODED_STATUS_MESSAGE)
+        if self._status_request in ("app", "extended"):
+            if state.random_factor_data is None:
+                raise WeLockBleError(UNDECODED_STATUS_MESSAGE)
+        elif random_factor is None:
             raise WeLockBleError(UNDECODED_STATUS_MESSAGE)
         return await self.api.async_request_unlock_command(
             self.device_number,
@@ -410,7 +417,7 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             random_factor,
             battery,
             random_factor_data=state.random_factor_data,
-            require_random_factor_data=self._status_request == "app",
+            require_random_factor_data=self._status_request in ("app", "extended"),
         )
 
     async def async_unlock(self) -> None:
@@ -431,9 +438,9 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         async def _command(state: BatteryResponse) -> bytes:
             nonlocal path, random_factor
             random_factor = state.random_factor
-            # The app-protocol challenge is not proven to be a pure 0..255 randomFactor,
-            # so the local cache is only used on the verified battery-challenge path.
-            if status_request == "app":
+            # Experimental app/extended challenges are not proven for the local cache,
+            # so the cache is only used on the verified battery-challenge path.
+            if status_request in ("app", "extended"):
                 return await _cloud(state)
             path, command = await choose_unlock_command(
                 local_unlock=self._local_unlock,

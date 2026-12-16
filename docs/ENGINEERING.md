@@ -5,7 +5,8 @@ Deutsche Fassung: [ENGINEERING.de.md](ENGINEERING.de.md).
 This page records how the integration works, where its time goes, what can fail and how it
 recovers, what is checked automatically, and which options were rejected and why. Numbers are
 measured, with date and method; where something was not measured, it says so.
-Last updated: 2026-11-23 (version 2.6.1).
+Last updated: 2026-12-15 (version 3.3.0-rc.2, release-prep draft). The measurement table retains the historical 2026-11-23 snapshot explicitly.
+Documentation index: [architecture](ARCHITECTURE.md) · [API](API.md) · [operations](OPERATIONS.md) · [protocol](PROTOCOL.md).
 
 ## 1. Architecture and data flow
 
@@ -83,10 +84,12 @@ a standing connection, not different code.
 
 ## 5. Quality gates
 
+The gate results below are intentionally dated. The rows marked 2026-11-23 are historical measurements and must not be interpreted as the current 3.3.0-rc.1 result.
+
 The gates below are enforced in CI unless a row says *manual*; manual rows are measurements, not
 blocking checks.
 
-| Judge | Gate | Result 2026-11-23 |
+| Judge | Gate | Historical result 2026-11-23 |
 |---|---|---|
 | Ruff (E, W, F, I, B, C4, UP) | no findings | pass; extended rules (SIM, RET, PL, C901, ANN) are *manual* and not configured in `pyproject.toml` (201 findings with the current tool version, deliberately not enabled) |
 | black | formatting (the CI and `RELEASING.md` use black; `ruff format` would change 3 further files) | pass |
@@ -99,6 +102,16 @@ blocking checks.
 | CodeQL (security-and-quality) | no new alerts | pass; one rule switched off for the MD5 protocol hashing (`.github/codeql/codeql-config.yml`) |
 | Diagnostics | the whole JSON contains no account, title, lock number, address, command | pass (test searches every identifier) |
 | Supply chain (CI) | `contents: read`, actions pinned to SHAs, test package pinned | pass; hassfest and hacs/action deliberately stay on their documented references |
+
+### Current local verification 2026-12-14
+
+- Unit tests: `212 passed`, `1 deselected`, `42 subtests passed`.
+- Home Assistant tests: `119 passed` in the Python 3.14 environment.
+- Ruff: pass.
+- Black: pass.
+- Xenon: pass.
+
+These numbers are the exact local run for this documentation update; CI coverage and real-device unlock evidence remain separate.
 | Home Assistant Quality Scale | `quality_scale.yaml` | Gold; only Platinum `strict-typing` open |
 
 Not run: SonarQube, Semgrep (not available on the development machine), py-spy and Scalene (the
@@ -120,8 +133,16 @@ numbers above come from the integration's own phase times and a benchmark with a
 - **Voluptuous to probatio:** Home Assistant's type hints already name another schema library; mypy
   reports it for three modules (`pyproject.toml`, documented override). Watch Home Assistant release notes.
 
-## 7. Open items
+## 7. Open items and evidence boundaries
 
-- Platinum rule `strict-typing`.
-- Field test of every release candidate at the lock (unlock several times, offline and cloud). 2.5.0-rc.1 was tested on 2026-11-20 and released as 2.5.0.
-- 2.6.0 has not been tried at the lock yet. It changes nothing on the unlock path, but each recorded attempt now also carries the scanner label: after the update, check that an unlock is still recorded in the history and in the diagnostics.
+- Platinum rule `strict-typing` remains open.
+- **TOUCAEBL51:** setup and battery reading are supported; the app-derived experimental unlock remains opt-in and is not hardware-confirmed.
+- **TOUCAEBL51 challenge decoding:** a cross-capture result does not establish a unique challenge field. Additional independent capture pairs are needed before an unlock implementation is reconsidered.
+- **TOUCAEBL51 confirmation:** an ATT write or 5-byte notification does not prove mechanical unlock or a safe replay format.
+- **Real-device release validation:** every hardware-touching change must be checked at an owned lock before an unlock claim is made.
+- **Standing connection:** not implemented; battery, slot lifetime and failure behavior remain unmeasured.
+
+Historical field measurements remain:
+
+- 2.5.0-rc.1 was tested on the owner's lock on 2026-11-20 and released as 2.5.0.
+- 2.6.1 had to be distinguished from later 3.x changes; it must not be cited as a current quality gate or hardware-evidence result.

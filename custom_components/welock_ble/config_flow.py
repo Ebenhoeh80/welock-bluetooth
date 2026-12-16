@@ -210,9 +210,12 @@ class WeLockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             try:
                 model = model_for(selected[CONF_MODEL])
-                status_request = (
-                    "app" if model is not None and model.challenge_request == "status" else None
-                )
+                status_request = None
+                if model is not None:
+                    if model.challenge_request == "status":
+                        status_request = "app"
+                    elif model.challenge_request == "extended":
+                        status_request = "extended"
                 state = await async_exchange(
                     self.hass,
                     selected[CONF_ADDRESS],
@@ -331,7 +334,7 @@ class WeLockOptionsFlowHandler(config_entries.OptionsFlow):
                 )
             ] = bool
         # The local command cache is only proven for the verified 55 30 challenge.
-        if model is None or model.challenge_request != "status":
+        if model is None or model.challenge_request not in ("status", "extended"):
             fields[
                 vol.Optional(
                     CONF_LOCAL_UNLOCK,
