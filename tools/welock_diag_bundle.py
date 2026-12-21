@@ -94,7 +94,9 @@ def _exc_details(exc: BaseException) -> dict[str, Any]:
     return details
 
 
-async def _collect(address: str, timeout: float, include_app_status: bool, include_raw_frames: bool) -> dict[str, Any]:
+async def _collect(
+    address: str, timeout: float, include_app_status: bool, include_raw_frames: bool
+) -> dict[str, Any]:
     report: dict[str, Any] = {
         "tool": "welock_diag_bundle",
         "version": 1,
@@ -273,7 +275,9 @@ async def main_async() -> int:
     )
     args = parser.parse_args()
 
-    report = await _collect(args.address, args.timeout, args.include_app_status, args.include_raw_frames)
+    report = await _collect(
+        args.address, args.timeout, args.include_app_status, args.include_raw_frames
+    )
     if args.include_full_address:
         report["input"]["address_full_local_only"] = args.address
     out = args.out or _default_out()
@@ -282,7 +286,9 @@ async def main_async() -> int:
     print(f"Diagnostic bundle written: {out}")
     print("No unlock command was sent.")
     if not args.include_raw_frames:
-        print("Raw frame hex omitted by default. Re-run with --include-raw-frames only if requested.")
+        print(
+            "Raw frame hex omitted by default. Re-run with --include-raw-frames only if requested."
+        )
     if report["errors"]:
         print(f"Errors: {len(report['errors'])} (see JSON).")
         return 1
