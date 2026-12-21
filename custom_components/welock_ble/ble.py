@@ -9,6 +9,7 @@ import asyncio
 import contextlib
 import hashlib
 import logging
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -108,6 +109,51 @@ def scanner_label(source: object) -> str | None:
 
 def _elapsed_ms(since: float) -> int:
     return round((time.monotonic() - since) * 1000)
+
+
+_STATUS_REQUEST_ATTEMPTS = 3
+_STATUS_REQUEST_RETRY_DELAY = 0.05
+# ATT error 0x0e (14) is reported as "Unlikely Error"; accept that text or an
+# explicit code, but never a bare hex fragment that could occur in unrelated text.
+_UNLIKELY_ERROR_PATTERN = re.compile(r"unlikely[_ ]error|gatt protocol error:\s*14|\b0x0?e\b", re.I)
+
+
+def _is_retryable_status_error(error: BaseException) -> bool:
+    """Return True only for the transient GATT Unlikely Error (ATT 0x0e / 14).
+
+    This is deliberately narrow: pairing, range and proxy problems must keep
+    failing fast instead of being hidden behind retries.
+    """
+    parts = (
+        error,
+        getattr(error, "reason", None),
+        getattr(error, "code", None),
+        getattr(error, "error_code", None),
+        getattr(error, "description", None),
+    )
+    if any(isinstance(part, int) and part == 14 for part in parts):
+        return True
+    return (
+        _UNLIKELY_ERROR_PATTERN.search(" ".join(str(part) for part in parts if part is not None))
+        is not None
+    )
+
+
+async def _async_write_status_request(
+    client: BleakClientWithServiceCache,
+    data: bytes,
+    *,
+    response: bool,
+) -> None:
+    """Write a read-only status request, retrying only GATT 14/Unlikely Error."""
+    for attempt in range(_STATUS_REQUEST_ATTEMPTS):
+        try:
+            await client.write_gatt_char(WRITE_UUID, data, response=response)
+            return
+        except BleakError as err:
+            if not _is_retryable_status_error(err) or attempt + 1 >= _STATUS_REQUEST_ATTEMPTS:
+                raise
+            await asyncio.sleep(_STATUS_REQUEST_RETRY_DELAY * (attempt + 1))
 
 
 def lock_in_range(hass: HomeAssistant, address: str) -> bool:
@@ -254,7 +300,7 @@ async def _async_read_status(
     """Ask the lock for its challenge and battery and wait for the answer."""
     phase = time.monotonic()
     await client.start_notify(NOTIFY_UUID, notifications.on_notify)
-    await client.write_gatt_char(WRITE_UUID, BATTERY_REQUEST, response=False)
+    await _async_write_status_request(client, BATTERY_REQUEST, response=False)
     if status_request == "app":
         # Experimental app-derived sequence: read 55 30 first, then issue the separate
         # 55 44 status request. Only replies matching the known parser are passed onward;
@@ -263,7 +309,7 @@ async def _async_read_status(
         # The 30-byte app request exceeds the default ATT payload; use an acknowledged
         # GATT write, as in the owner's read-only test. This is only transport-level
         # confirmation; the status frame still has to pass the strict app parser.
-        await client.write_gatt_char(WRITE_UUID, STATUS_REQUEST, response=True)
+        await _async_write_status_request(client, STATUS_REQUEST, response=True)
     state = await asyncio.wait_for(notifications.status, timeout)
     if report is not None:
         report.status_ms = _elapsed_ms(phase)

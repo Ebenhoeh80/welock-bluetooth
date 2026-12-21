@@ -14,6 +14,20 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+try:
+    from habluetooth import util as habluetooth_util
+except ImportError:  # pragma: no cover - minimal unit environment without HA dependencies
+    habluetooth_util = None
+
+if habluetooth_util is not None and not hasattr(habluetooth_util, "recover_adapter"):
+    # Test-fixture compatibility only: some pytest-homeassistant/HA dependency
+    # combinations no longer export this helper during fixture setup. No runtime
+    # code of custom_components/welock_ble is affected.
+    async def _recover_adapter_noop(*args: object, **kwargs: object) -> bool:
+        return False
+
+    habluetooth_util.recover_adapter = _recover_adapter_noop  # type: ignore[attr-defined]
+
 # The integration only calls a few functions of Home Assistant's Bluetooth component (is the lock
 # in range, how strong is the signal). The component itself needs a dozen native Bluetooth
 # packages and D-Bus, so it is replaced by a stand-in; the tests patch the calls they care about.

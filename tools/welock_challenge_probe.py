@@ -297,8 +297,20 @@ def main(argv: list[str] | None = None) -> int:
         default=[],
         help="Repeatable capture pair: frame hex file and official U1 hex file separated by '|'.",
     )
-    parser.add_argument("--number", required=True, help="Device number of the lock.")
-    parser.add_argument("--name", required=True, help="BLE name of the lock in the cloud.")
+    parser.add_argument(
+        "--number",
+        "--device-number",
+        dest="number",
+        required=True,
+        help="Device number of the lock.",
+    )
+    parser.add_argument(
+        "--name",
+        "--device-name",
+        dest="name",
+        required=True,
+        help="BLE name of the lock in the cloud.",
+    )
     parser.add_argument(
         "--battery",
         type=int,
@@ -310,7 +322,13 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Send the complete 19-byte 55-30 frame as randomFactorData, without guessing a field.",
     )
-    parser.add_argument("--account", default=None, help="WeLock account (e-mail).")
+    parser.add_argument(
+        "--account",
+        "--username",
+        dest="account",
+        default=None,
+        help="WeLock account (e-mail).",
+    )
     parser.add_argument("--yes", action="store_true", help="Skip the confirmation prompt.")
     args = parser.parse_args(argv)
 
