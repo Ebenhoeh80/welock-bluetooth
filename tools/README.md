@@ -30,6 +30,30 @@ Alle Werkzeuge sind plattformunabhängig geschrieben und verfügen über passend
 
 ---
 
+## Read-only Diagnosepaket für Issues (empfohlen)
+
+Wenn ein Issue offen ist (z. B. GATT-Fehler beim Setup oder TOUCAEBL51-Probe), bitte **nur** diese Skripte ausführen und die erzeugten Dateien nach kurzer Sichtprüfung hier im Issue hochladen. **Kein Unlock**, keine Schreibbefehle ans Schloss.
+
+```powershell
+# Windows (PowerShell): BLE-Diagnose + optional HA-Log (redacted)
+.\tools\run_welock_diag.ps1 -Address "AA:BB:CC:DD:EE:FF" -IncludeAppStatus -CollectHaLog -HaLogPath "C:\config\home-assistant.log"
+```
+
+```bash
+# Linux/macOS
+./tools/run_welock_diag.sh --address "AA:BB:CC:DD:EE:FF" --include-app-status --collect-ha-log --ha-log /config/home-assistant.log
+```
+
+Ergebnis: `diagnostics/welock-diag-*.json` (BLE-Verbindung, GATT-Schritte, Antwortlängen/Parse-Status, Fehlerdetails; MAC standardmäßig redacted, rohe Frame-Hex nur mit `--include-raw-frames`) und optional `diagnostics/welock-ha-log-*.txt` (redacted).
+
+Nur für TOUCAEBL51/Cloud-Probe (read-only, **kein Unlock**):
+
+```powershell
+.\tools\run_welock_diag.ps1 -Address "AA:BB:CC:DD:EE:FF" -RunToucaeProbe -DeviceNumber "<deviceNumber>" -FrameData "<55 30 ... 19-byte frame hex>" -Username "<account>" -Password "<password>"
+```
+
+Bitte vor Upload prüfen: keine Passwörter/Tokens/MACs/Unlock-Payloads. Wenn sensible Werte enthalten sind, Datei nicht hochladen.
+
 ## Experimentelle Multi-Capture-Challenge-Probe
 
 `welock_challenge_probe.py` kann mehrere lokale 19-Byte-`55 30`-Captures mit jeweils einem offiziellen 15-Byte-`U1`-Frame kreuzvalidieren. Für jeden Kandidaten werden die Kandidatenarten `u8`, `u16le` und `u16be` getestet. Ein Feld gilt nur dann als eindeutig, wenn sein Wert aus jedem Capture-Paar exakt das jeweilige Cloud-U1-Frame erzeugt.
