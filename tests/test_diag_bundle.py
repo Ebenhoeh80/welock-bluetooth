@@ -104,6 +104,77 @@ class CollectBundleTests(unittest.TestCase):
         self.assertEqual(scan["device_name"], "WeLockDD3F98")
         self.assertEqual(scan["rssi"], -61)
 
+    def test_unknown_5544_reply_is_reported_without_decoding_or_cloud_note(self) -> None:
+        class FakeDevice:
+            name = "WeLockDD3F98"
+            rssi = -61
+
+        class FakeScanner:
+            @staticmethod
+            async def find_device_by_address(address: str, timeout: float):
+                return FakeDevice()
+
+        class WriteCharacteristic:
+            uuid = diag.WRITE_UUID
+
+        class NotifyCharacteristic:
+            uuid = diag.NOTIFY_UUID
+
+        class FakeService:
+            characteristics = [WriteCharacteristic(), NotifyCharacteristic()]
+
+        class FakeServices:
+            @staticmethod
+            def get_service(uuid: str):
+                return FakeService()
+
+        class FakeClient:
+            def __init__(self, device, timeout: float):
+                self.services = FakeServices()
+                self.callback = None
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+            async def start_notify(self, uuid, callback):
+                self.callback = callback
+
+            async def stop_notify(self, uuid):
+                return None
+
+            async def write_gatt_char(self, characteristic, data, response=False):
+                if data == diag.BATTERY_REQUEST:
+                    self.callback(
+                        None, bytearray(bytes.fromhex("55306484A60B6C5248B215E51427892A12DBAC"))
+                    )
+                elif data == diag.STATUS_REQUEST:
+                    self.callback(None, bytearray(bytes.fromhex("554400A15E")))
+
+        with (
+            patch.object(diag, "BleakScanner", FakeScanner),
+            patch.object(diag, "BleakClient", FakeClient),
+            patch.object(diag, "BLEAK_VERSION", "0.0-test"),
+        ):
+            report = asyncio.run(
+                diag._collect(
+                    "AA:BB:CC:DD:EE:FF",
+                    timeout=1.0,
+                    include_app_status=True,
+                    include_raw_frames=False,
+                )
+            )
+
+        unknown = [frame for frame in report["frames"] if frame["is_unknown_status_response"]]
+        self.assertEqual(len(unknown), 1)
+        self.assertEqual(unknown[0]["len"], 5)
+        self.assertFalse(unknown[0]["is_status_response"])
+        self.assertEqual(unknown[0]["unknown_status"]["decoded"], False)
+        self.assertFalse(unknown[0]["unknown_status"]["cloud_request_allowed"])
+        self.assertFalse(unknown[0]["unknown_status"]["unlock_write_allowed"])
+
 
 class WrapperContractTests(unittest.TestCase):
     def setUp(self) -> None:

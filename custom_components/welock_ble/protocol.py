@@ -95,6 +95,15 @@ def is_status_response(value: bytes) -> bool:
     )
 
 
+def is_unknown_status_response(value: bytes) -> bool:
+    """Return True for an observed, but not decoded, 55 44 status notification.
+
+    The 5-byte ``55 44 00 <varying> 5e`` shape is intentionally fail-closed. It
+    identifies that the lock answered, without exposing the frame or guessing fields.
+    """
+    return len(value) == 5 and value[:2] == b"\x55\x44" and value[2] == 0x00 and value[4] == 0x5E
+
+
 def parse_status_response(value: bytes) -> BatteryResponse:
     """Parse a challenge answer of the app protocol.
 

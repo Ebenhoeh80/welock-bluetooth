@@ -30,6 +30,7 @@ from .protocol import (
     BatteryResponse,
     is_battery_response,
     is_status_response,
+    is_unknown_status_response,
     parse_battery_response,
     parse_status_response,
     validate_raw_unlock_command,
@@ -190,6 +191,13 @@ class _Notifications:
             self._handle_battery_answer(raw)
         elif self._status_request == "app" and is_status_response(raw):
             self._handle_challenge_answer(raw)
+        elif self._status_request == "app" and is_unknown_status_response(raw):
+            self.status.set_exception(
+                ValueError(
+                    "Unknown 55 44 status reply received (5-byte type 0x00); "
+                    "no challenge or cloud/unlock write is used"
+                )
+            )
 
     def _handle_battery_answer(self, raw: bytes) -> None:
         """Keep the battery answer; on the verified path it is also the status answer."""

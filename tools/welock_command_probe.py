@@ -37,6 +37,7 @@ try:
         BatteryResponse,
         is_battery_response,
         is_status_response,
+        is_unknown_status_response,
         parse_battery_response,
         parse_status_response,
     )
@@ -51,6 +52,7 @@ except ImportError:
         BatteryResponse,
         is_battery_response,
         is_status_response,
+        is_unknown_status_response,
         parse_battery_response,
         parse_status_response,
     )
@@ -113,6 +115,13 @@ async def probe(
                             response.set_exception(exc)
                 elif not status_response.done() and is_status_response(raw):
                     status_response.set_result(parse_status_response(raw))
+                elif not status_response.done() and is_unknown_status_response(raw):
+                    status_response.set_exception(
+                        RuntimeError(
+                            "Unknown 55 44 status reply received (5-byte type 0x00); "
+                            "no challenge, cloud request or unlock write is used"
+                        )
+                    )
                 return
             if response.done():
                 return
@@ -136,8 +145,8 @@ async def probe(
                 state = await asyncio.wait_for(status_response, timeout)
             except asyncio.TimeoutError as exc:
                 raise RuntimeError(
-                    "Das Schloss antwortet nicht auf die 55 44-Statusanfrage; "
-                    "es wird kein Befehl angefragt."
+                    "No recognized 55 44 status reply was received before timeout; "
+                    "no cloud request or unlock write is used"
                 ) from exc
             if state.random_factor is None or state.battery is None:
                 raise RuntimeError(
