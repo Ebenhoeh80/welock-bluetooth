@@ -151,7 +151,7 @@ class CollectBundleTests(unittest.TestCase):
                         None, bytearray(bytes.fromhex("55306484A60B6C5248B215E51427892A12DBAC"))
                     )
                 elif data == diag.STATUS_REQUEST:
-                    self.callback(None, bytearray(bytes.fromhex("554400A15E")))
+                    self.callback(None, bytearray(bytes.fromhex("554400335F")))
 
         with (
             patch.object(diag, "BleakScanner", FakeScanner),
@@ -182,6 +182,8 @@ class WrapperContractTests(unittest.TestCase):
 
     def test_power_shell_wrapper_uses_supported_probe_arguments(self) -> None:
         text = (self.root / "tools/run_welock_diag.ps1").read_text(encoding="utf-8")
+        self.assertIn("[switch]$IncludeRawFrames", text)
+        self.assertIn("--include-raw-frames", text)
         self.assertIn("-Capture", text)
         self.assertIn("--capture", text)
         self.assertIn("--number", text)
@@ -193,6 +195,7 @@ class WrapperContractTests(unittest.TestCase):
 
     def test_shell_wrapper_uses_supported_probe_arguments(self) -> None:
         text = (self.root / "tools/run_welock_diag.sh").read_text(encoding="utf-8")
+        self.assertIn("--include-raw-frames", text)
         self.assertIn("--capture", text)
         self.assertIn("--number", text)
         self.assertIn("--name", text)

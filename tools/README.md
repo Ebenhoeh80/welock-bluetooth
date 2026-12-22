@@ -83,12 +83,14 @@ python tools/welock_diag_bundle.py "<ble-address>" --out diagnostics/welock-diag
 Die Wrapper fassen Bundle, optional ein redigiertes HA-Log und optional die Cloud-Probe zusammen:
 
 ```powershell
-.\tools\run_welock_diag.ps1 -Address "<ble-address>" -IncludeAppStatus -CollectHaLog
+.\tools\run_welock_diag.ps1 -Address "<ble-address>" -IncludeAppStatus -IncludeRawFrames -CollectHaLog
 ```
 
 ```bash
-./tools/run_welock_diag.sh --address "<ble-address>" --include-app-status --collect-ha-log
+./tools/run_welock_diag.sh --address "<ble-address>" --include-app-status --include-raw-frames --collect-ha-log
 ```
+
+`-IncludeRawFrames` / `--include-raw-frames` stores full frame hex in the local diagnostic bundle. This remains opt-in and is intended for maintainers requesting an exact 19-byte or 55-44 frame. Review and redact files before upload.
 
 `collect_ha_welock_logs.ps1` / `.sh` extrahieren nur WeLock-/GATT-Zeilen aus einer HA-Logdatei und maskieren MACs, E-Mails, Token-Felder und lange Hex-Blöcke. Alle Ausgaben unter `diagnostics/` sind **lokal** und müssen vor einem Upload manuell geprüft werden. Die Werkzeuge ersetzen keinen Hardware-Nachweis und aktivieren keine neue Modellunterstützung.
 

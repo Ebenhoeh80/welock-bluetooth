@@ -10,7 +10,10 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ## [Unreleased]
 
 ### Behoben
-- Die beobachtete 5-Byte-TOUCAEBL51-Antwort `55 44 00 <wechselnd> 5E` wird nun ausdrücklich erkannt. Diagnostik unterscheidet „keine erkannte Antwort“ von „unbekannte Antwort empfangen“, bleibt fail-closed und fordert für diese Form weder Cloud noch Unlock-Write an.
+- Linux- und PowerShell-Diagnose-Wrapper stellen jetzt `--include-raw-frames` / `-IncludeRawFrames` bereit, damit Owner exakte, rein lesende BLE-Rahmen mit demselben Ein-Befehl-Bundle- und Logablauf erfassen können.
+
+### Behoben
+- Die beobachtete 5-Byte-TOUCAEBL51-Antwortfamilie `55 44 00 <wechselnd> <wechselnd>` wird nun ausdrücklich erkannt; das finale Byte wird nicht als fest angenommen. Diagnostik unterscheidet „keine erkannte Antwort“ von „unbekannte Antwort empfangen“, bleibt fail-closed und fordert für diese Form weder Cloud noch Unlock-Write an.
 
 ## [3.3.0-rc.2] - 2026-12-15
 
