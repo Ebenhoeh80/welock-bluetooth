@@ -136,7 +136,9 @@ async def _collect(
             "Wake the lock (touch knob), move adapter/proxy closer, close WeLock app, retry."
         )
         return report
-    step("scan", True, name=getattr(device, "name", None), rssi=getattr(device, "rssi", None))
+    step(
+        "scan", True, device_name=getattr(device, "name", None), rssi=getattr(device, "rssi", None)
+    )
 
     try:
         async with BleakClient(device, timeout=timeout) as client:

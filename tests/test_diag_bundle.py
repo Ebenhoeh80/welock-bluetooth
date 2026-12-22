@@ -1,38 +1,90 @@
 """Tests for tools/welock_diag_bundle.py. No BLE, no network."""
 
+import asyncio
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from tools.welock_diag_bundle import _exc_details, _json_safe, _redact_address
+import tools.welock_diag_bundle as diag
 
 
 class RedactAddressTests(unittest.TestCase):
     def test_redacts_mac_fully(self) -> None:
-        self.assertEqual(_redact_address("AA:BB:CC:DD:EE:FF"), "XX:XX:XX:XX:XX:XX")
-        self.assertEqual(_redact_address("aa-bb-cc-dd-ee-ff"), "XX:XX:XX:XX:XX:XX")
+        self.assertEqual(diag._redact_address("AA:BB:CC:DD:EE:FF"), "XX:XX:XX:XX:XX:XX")
+        self.assertEqual(diag._redact_address("aa-bb-cc-dd-ee-ff"), "XX:XX:XX:XX:XX:XX")
 
     def test_redacts_short_values(self) -> None:
-        self.assertEqual(_redact_address("ABCD"), "REDACTED")
+        self.assertEqual(diag._redact_address("ABCD"), "REDACTED")
 
 
 class JsonSafeTests(unittest.TestCase):
     def test_bytes_and_nested_values(self) -> None:
         payload = {"b": b"\x55\x30", "n": 1, "l": [True, None, {"x": "y"}]}
-        self.assertEqual(_json_safe(payload), {"b": "5530", "n": 1, "l": [True, None, {"x": "y"}]})
+        self.assertEqual(
+            diag._json_safe(payload), {"b": "5530", "n": 1, "l": [True, None, {"x": "y"}]}
+        )
 
 
 class ExcDetailsTests(unittest.TestCase):
     def test_includes_type_and_message(self) -> None:
         err = RuntimeError("boom")
-        details = _exc_details(err)
+        details = diag._exc_details(err)
         self.assertEqual(details["type"], "RuntimeError")
         self.assertEqual(details["message"], "boom")
 
     def test_includes_selected_attributes(self) -> None:
         err = RuntimeError("boom")
         err.code = 14  # type: ignore[attr-defined]
-        details = _exc_details(err)
+        details = diag._exc_details(err)
         self.assertEqual(details["code"], 14)
+
+
+class CollectBundleTests(unittest.TestCase):
+    def test_scan_step_does_not_conflict_with_step_name(self) -> None:
+        class FakeDevice:
+            name = "WeLockDD3F98"
+            rssi = -61
+
+        class FakeScanner:
+            @staticmethod
+            async def find_device_by_address(address: str, timeout: float):
+                return FakeDevice()
+
+        class FakeServices:
+            @staticmethod
+            def get_service(uuid: str):
+                return None
+
+        class FakeClient:
+            def __init__(self, device, timeout: float):
+                self.services = FakeServices()
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+        with (
+            patch.object(diag, "BleakScanner", FakeScanner),
+            patch.object(diag, "BleakClient", FakeClient),
+            patch.object(diag, "BLEAK_VERSION", "0.0-test"),
+        ):
+            report = asyncio.run(
+                diag._collect(
+                    "AA:BB:CC:DD:EE:FF",
+                    timeout=1.0,
+                    include_app_status=False,
+                    include_raw_frames=False,
+                )
+            )
+
+        names = [step["name"] for step in report["steps"]]
+        self.assertIn("scan", names)
+        scan = next(step for step in report["steps"] if step["name"] == "scan")
+        self.assertTrue(scan["ok"])
+        self.assertEqual(scan["device_name"], "WeLockDD3F98")
+        self.assertEqual(scan["rssi"], -61)
 
 
 class WrapperContractTests(unittest.TestCase):
