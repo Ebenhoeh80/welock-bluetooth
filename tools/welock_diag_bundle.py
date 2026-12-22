@@ -10,6 +10,7 @@ import argparse
 import asyncio
 import json
 import platform
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -79,16 +80,41 @@ def _json_safe(value: Any) -> Any:
     return repr(value)
 
 
+_MAC_RE = re.compile(r"(?i)\b(?:[0-9A-F]{2}[:-]){5}[0-9A-F]{2}\b")
+_EMAIL_RE = re.compile(
+    r"(?i)\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b"
+)
+_SECRET_RE = re.compile(
+    r"(?i)(password|token|access_token|refresh_token|authorization|api_key|secret)"
+    r"([\"'\s:=]+)([^\"'\s,}]+)"
+)
+_HEX_RE = re.compile(r"(?i)\b[0-9A-Fa-f]{32,}\b")
+
+
+def _redact_text(value: Any) -> Any:
+    """Scrub MACs, accounts and secrets from free-form exception data."""
+    if isinstance(value, str):
+        text = _MAC_RE.sub("XX:XX:XX:XX:XX:XX", value)
+        text = _EMAIL_RE.sub(r"\1***@\2", text)
+        text = _SECRET_RE.sub(r"\1\2REDACTED", text)
+        return _HEX_RE.sub("REDACTED_HEX", text)
+    if isinstance(value, dict):
+        return {str(k): _redact_text(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_redact_text(v) for v in value]
+    return value
+
+
 def _exc_details(exc: BaseException) -> dict[str, Any]:
     details: dict[str, Any] = {
         "type": type(exc).__name__,
         "module": type(exc).__module__,
-        "message": str(exc),
-        "args": _json_safe(exc.args),
+        "message": _redact_text(str(exc)),
+        "args": _redact_text(_json_safe(exc.args)),
     }
     for attr in ("reason", "code", "name", "description", "char_specifier", "request"):
         if hasattr(exc, attr):
-            details[attr] = _json_safe(getattr(exc, attr))
+            details[attr] = _redact_text(_json_safe(getattr(exc, attr)))
     return details
 
 

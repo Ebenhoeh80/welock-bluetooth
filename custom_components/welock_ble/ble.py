@@ -337,8 +337,9 @@ async def _async_send_command(
     )
     if report is not None:
         report.command_ms = _elapsed_ms(phase)
-    # Verified 55-30 models and the experimental app/extended paths all wait for a
-    # follow-up. The experimental paths accept only the observed 55-31-01 success shape.
+    # Verified 55-30 models wait for a follow-up notification. The experimental
+    # app/extended paths wait too, but never treat any notification as confirmation
+    # until their echo/suffix semantics are hardware-proven.
     notifications.waiting_for_followup = True
     phase = time.monotonic()
     await client.write_gatt_char(WRITE_UUID, command, response=False)
