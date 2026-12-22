@@ -72,6 +72,28 @@ Die Probe sendet keine Befehle an das Schloss. Mehr-Capture-Cross-Abgleich ist n
 
 ---
 
+## Read-only Diagnose-Bundle (für Issue-Reports)
+
+`welock_diag_bundle.py` sammelt BLE-/GATT-Evidenz für die Issues #34 (19-Byte-Antwort) und #58 (GATT 14). Es sendet **keinen** Unlock-Befehl, maskiert die MAC-Adresse standardmäßig vollständig und lässt Roh-Frames weg, solange sie nicht ausdrücklich angefordert werden.
+
+```bash
+python tools/welock_diag_bundle.py "<ble-address>" --out diagnostics/welock-diag.json
+```
+
+Die Wrapper fassen Bundle, optional ein redigiertes HA-Log und optional die Cloud-Probe zusammen:
+
+```powershell
+.\tools\run_welock_diag.ps1 -Address "<ble-address>" -IncludeAppStatus -CollectHaLog
+```
+
+```bash
+./tools/run_welock_diag.sh --address "<ble-address>" --include-app-status --collect-ha-log
+```
+
+`collect_ha_welock_logs.ps1` / `.sh` extrahieren nur WeLock-/GATT-Zeilen aus einer HA-Logdatei und maskieren MACs, E-Mails, Token-Felder und lange Hex-Blöcke. Alle Ausgaben unter `diagnostics/` sind **lokal** und müssen vor einem Upload manuell geprüft werden. Die Werkzeuge ersetzen keinen Hardware-Nachweis und aktivieren keine neue Modellunterstützung.
+
+---
+
 ## 🏗 Architektur & Protokoll
 
 WeLock Smart Locks nutzen für die lokale Kommunikation Bluetooth Low Energy (BLE) auf Basis des **Nordic UART Service (NUS)**:
