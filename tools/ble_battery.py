@@ -26,6 +26,7 @@ try:
         WRITE_UUID,
         BatteryResponse,
         is_status_response,
+        is_unknown_status_response,
         parse_battery_response,
         parse_status_response,
     )
@@ -39,6 +40,7 @@ except ImportError:
         WRITE_UUID,
         BatteryResponse,
         is_status_response,
+        is_unknown_status_response,
         parse_battery_response,
         parse_status_response,
     )
@@ -274,6 +276,12 @@ async def read_lock_status(address: str, timeout: float = 15.0, as_json: bool = 
                 entry["random_factor_data"] = parsed.random_factor_data
             except ValueError as exc:
                 entry["decode_error"] = str(exc)
+        elif is_unknown_status_response(raw):
+            entry["kind"] = "unknown_app_status_answer"
+            entry["shape"] = "5-byte 55 44 / type 0x00"
+            entry["decoded"] = False
+            entry["cloud_request_allowed"] = False
+            entry["unlock_write_allowed"] = False
         else:
             entry["kind"] = "other"
         decoded.append(entry)
@@ -296,6 +304,8 @@ async def read_lock_status(address: str, timeout: float = 15.0, as_json: bool = 
             print(f"      Akkustand: {entry['battery']}%")
         if entry.get("decode_error"):
             print(f"      Hinweis: {entry['decode_error']}")
+        if entry.get("shape"):
+            print(f"      Form: {entry['shape']}; nicht dekodiert; kein Cloud-/Unlock-Write")
     print("=" * 60)
     print("  Diese Bytes sind die Antwort des Schlosses, kein Schlüssel.")
     print("  Zum Melden genügt ein Rahmen samt Modellname; keine Zugangsdaten mitsenden.")

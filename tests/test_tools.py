@@ -11,6 +11,7 @@ from tools.welock_protocol import (
     NOTIFY_UUID,
     SERVICE_UUID,
     WRITE_UUID,
+    is_unknown_status_response,
 )
 
 
@@ -37,6 +38,17 @@ class TestWeLockTools(unittest.TestCase):
         self.assertFalse(
             is_likely_welock("Unknown Device", ["0000180f-0000-1000-8000-00805f9b34fb"])
         )
+
+    def test_unknown_5544_status_shape_is_recognized(self) -> None:
+        for raw in (
+            bytes.fromhex("554400a15e"),
+            bytes.fromhex("5544007f5e"),
+            bytes.fromhex("554400335e"),
+        ):
+            with self.subTest(raw=raw.hex()):
+                self.assertTrue(is_unknown_status_response(raw))
+
+        self.assertFalse(is_unknown_status_response(bytes.fromhex("554400335f")))
 
     def test_protocol_uuids(self) -> None:
         """Verify standard Nordic UART Service UUIDs."""
