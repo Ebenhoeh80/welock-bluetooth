@@ -39,6 +39,7 @@ try:
         WRITE_UUID,
         is_battery_response,
         is_status_response,
+        is_unknown_status_response,
         parse_battery_response,
         parse_status_response,
     )
@@ -52,6 +53,7 @@ except ImportError:
         WRITE_UUID,
         is_battery_response,
         is_status_response,
+        is_unknown_status_response,
         parse_battery_response,
         parse_status_response,
     )
@@ -195,6 +197,7 @@ async def _collect(
                     "header": raw[:2].hex(),
                     "is_battery_response": is_battery_response(raw),
                     "is_status_response": is_status_response(raw),
+                    "is_unknown_status_response": is_unknown_status_response(raw),
                 }
                 if include_raw_frames:
                     entry["hex"] = raw.hex()
@@ -223,6 +226,19 @@ async def _collect(
                         }
                     except Exception as exc:  # noqa: BLE001
                         entry["parse_error"] = _exc_details(exc)
+                elif is_unknown_status_response(raw):
+                    entry["unknown_status"] = {
+                        "shape": "5-byte 55 44 / type 0x00",
+                        "decoded": False,
+                        "cloud_request_allowed": False,
+                        "unlock_write_allowed": False,
+                    }
+                    advice = (
+                        "The lock returned an observed 5-byte 55 44 / type-0x00 status reply. "
+                        "It is not decoded or used for cloud/unlock writes."
+                    )
+                    if advice not in report["advice"]:
+                        report["advice"].append(advice)
                 report["frames"].append(entry)
 
             await client.start_notify(chars[NOTIFY_UUID], on_notify)

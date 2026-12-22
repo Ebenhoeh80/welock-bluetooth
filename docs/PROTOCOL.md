@@ -43,10 +43,11 @@ TOUCAEBL51 opt-in. It does not claim a hardware-confirmed unlock or infer a loca
 
 **Hardware observation (owner, 10 Dec 2026):** three read-only runs returned 5-byte notifications
 with shape `55 44 00 <varying byte> 5E`. These are not among the app-derived types and are shorter
-than the parser's 9-byte minimum. The integration ignores them and times out before a cloud request
-or an unlock write. The meaning of the five bytes is unknown. A GATT write with response only
-acknowledges the write at the transport layer; it does not establish that the lock processed the
-request as a challenge query. The 19-byte experimental path uses the complete frame and waits for
+than the parser's 9-byte minimum. The integration now recognizes this shape explicitly, reports it
+as an unknown status reply, and stops before a cloud request or unlock write. It is no longer
+reported as a timeout with no notification. The meaning of the five bytes is unknown. A GATT write
+with response only acknowledges the write at the transport layer; it does not establish that the
+lock processed the request as a challenge query. The 19-byte experimental path uses the complete frame and waits for
 hardware correlation before being promoted from unconfirmed to supported.
 The battery sensor continues to use byte 2 of the `55 30` answer, and the local command table stays
 hidden because the challenge layout is not proven to fit the 256-command assumption.

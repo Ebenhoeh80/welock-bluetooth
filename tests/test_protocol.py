@@ -8,6 +8,7 @@ from tools.welock_protocol import (
     BatteryResponse,
     is_battery_response,
     is_status_response,
+    is_unknown_status_response,
     parse_battery_response,
     parse_status_response,
     validate_raw_unlock_command,
@@ -120,6 +121,18 @@ class TestWeLockProtocol(unittest.TestCase):
                 self.assertFalse(is_status_response(raw))
                 with self.assertRaises(ValueError):
                     parse_status_response(raw)
+
+    def test_owner_reported_short_status_is_recognized_as_unknown(self) -> None:
+        for raw in (
+            bytes.fromhex("554400a15e"),
+            bytes.fromhex("5544007f5e"),
+            bytes.fromhex("554400335e"),
+        ):
+            with self.subTest(raw=raw.hex()):
+                self.assertTrue(is_unknown_status_response(raw))
+                self.assertFalse(is_status_response(raw))
+
+        self.assertFalse(is_unknown_status_response(bytes.fromhex("554400335f")))
 
     def test_parse_status_response_keeps_full_frame_hex(self) -> None:
         raw = bytes(range(20))

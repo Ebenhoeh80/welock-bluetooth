@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Added explicit recognition of the observed 5-byte TOUCAEBL51 `55 44 00 <varying> 5E` status reply. Diagnostics now distinguish "no recognized reply" from "unknown reply received", keep it fail-closed, and never request the cloud or write an unlock command for this shape.
+
 ## [3.3.0-rc.2] - 2026-12-15
 
 ### Added

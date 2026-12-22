@@ -317,7 +317,7 @@ async def test_the_app_path_ignores_short_unknown_status_frames_without_cloud_re
         provider_calls += 1
         return APP_COMMAND
 
-    with pytest.raises(ble.WeLockBleError):
+    with pytest.raises(ble.WeLockBleError, match="Unknown 55 44 status reply"):
         await _run(hass, client, command_provider=provider, status_request="app")
 
     assert client.written == [BATTERY_REQUEST, STATUS_REQUEST]

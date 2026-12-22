@@ -45,9 +45,10 @@ lokales Challenge-Feld ab.
 
 **Hardwarebeobachtung (Besitzer, 10.12.2026):** Drei rein lesende Durchläufe lieferten 5-Byte-
 Benachrichtigungen der Form `55 44 00 <wechselndes Byte> 5E`. Sie gehören nicht zu den aus der App
-abgeleiteten Antworttypen und unterschreiten die Mindestlänge von 9 Byte. Die Integration ignoriert
-sie und läuft vor einem Cloud-Aufruf oder dem Schreiben eines Entsperrbefehls in einen Timeout. Die
-Bedeutung der fünf Bytes ist unbekannt. Ein GATT-Write mit Antwort bestätigt nur den Write auf
+abgeleiteten Antworttypen und unterschreiten die Mindestlänge von 9 Byte. Die Integration erkennt
+diese Form jetzt ausdrücklich, meldet sie als unbekannte Statusantwort und stoppt vor einem
+Cloud-Aufruf oder Unlock-Write. Sie wird nicht mehr fälschlich als Timeout ohne empfangene Notification
+ausgegeben. Die Bedeutung der fünf Bytes ist unbekannt. Ein GATT-Write mit Antwort bestätigt nur den Write auf
 Transportebene; er belegt nicht, dass das Schloss die Anfrage als Challenge-Abfrage verarbeitet hat.
 Der experimentelle 19-Byte-Pfad nutzt den vollständigen Frame und wartet auf Hardwarekorrelation,
 bevor er von unbestätigt zu unterstützt hochgestuft werden kann. Der Akkusensor nutzt weiterhin Byte 2 der

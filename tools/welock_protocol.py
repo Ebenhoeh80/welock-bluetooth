@@ -61,6 +61,11 @@ def is_status_response(value: bytes) -> bool:
     )
 
 
+def is_unknown_status_response(value: bytes) -> bool:
+    """Recognize the observed 5-byte 55 44 / type-0x00 reply without decoding it."""
+    return len(value) == 5 and value[:2] == b"\x55\x44" and value[2] == 0x00 and value[4] == 0x5E
+
+
 def parse_status_response(value: bytes) -> BatteryResponse:
     """Parse an app-protocol challenge answer (55 <x> <type> ...)."""
     if len(value) < STATUS_MIN_LENGTH or value[0] != STATUS_RESPONSE_HEADER:
