@@ -8,6 +8,10 @@ from unittest.mock import patch
 import tools.welock_diag_bundle as diag
 
 
+class BleakErrorLike(Exception):
+    """Mimics a BLE library error whose message carries device/session details."""
+
+
 class RedactAddressTests(unittest.TestCase):
     def test_redacts_mac_fully(self) -> None:
         self.assertEqual(diag._redact_address("AA:BB:CC:DD:EE:FF"), "XX:XX:XX:XX:XX:XX")
@@ -37,6 +41,20 @@ class ExcDetailsTests(unittest.TestCase):
         err.code = 14  # type: ignore[attr-defined]
         details = diag._exc_details(err)
         self.assertEqual(details["code"], 14)
+
+    def test_redacts_addresses_accounts_and_secrets_in_error_text(self) -> None:
+        err = BleakErrorLike(
+            "Device AA:BB:CC:DD:EE:FF failed for owner@example.com "
+            "token=supersecret 0123456789ABCDEF0123456789ABCDEF"
+        )
+        details = diag._exc_details(err)
+        text = " ".join(str(v) for v in details.values())
+        self.assertNotIn("AA:BB:CC:DD:EE:FF", text)
+        self.assertNotIn("owner@example.com", text)
+        self.assertNotIn("supersecret", text)
+        self.assertNotIn("0123456789ABCDEF0123456789ABCDEF", text)
+        self.assertIn("XX:XX:XX:XX:XX:XX", text)
+        self.assertIn("REDACTED_HEX", text)
 
 
 class CollectBundleTests(unittest.TestCase):
