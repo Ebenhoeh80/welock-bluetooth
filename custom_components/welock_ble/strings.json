@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Step 1/3: WeLock cloud login",
-        "description": "Log in with your WeLock app account. The cloud is only used to load your locks and, when unlocking, to compute the one-time unlock command.\n\n**Note:** every login ends other sessions of this account, e.g. the WeLock app on your phone. Make sure the app is not in use right now.",
+        "description": "Log in with your WeLock app account. The cloud loads your locks, computes unlock commands and supports optional on-demand read-only services.\n\n**Note:** every login ends other sessions of this account, e.g. the WeLock app on your phone. Make sure the app is not in use right now.",
         "data": {
           "username": "Email / WeLock account",
           "password": "Password"
@@ -64,15 +64,13 @@
           "auto_relock_delay": "Show as unlocked for (seconds)",
           "battery_interval": "Read battery over Bluetooth every (hours, 0 = only when unlocking)",
           "scan_interval": "Check Bluetooth reachability every (seconds)",
-          "local_unlock": "Use learned commands for offline unlocking (learned only while this option is on, verified on a single lock: 45 of 45; off by default; also available as the Offline unlock switch)",
-          "experimental_unlock": "Allow the experimental 19-byte 55-30 TOUCAEBL51 unlock path (not hardware-confirmed; cloud + BLE only)"
+          "local_unlock": "Use learned commands for offline unlocking (learned only while this option is on, verified on a single lock: 45 of 45; off by default; also available as the Offline unlock switch)"
         },
         "data_description": {
           "auto_relock_delay": "How long the lock shows 'unlocked' after an unlock. The knob stays engaged for about 10 s.",
           "battery_interval": "How often the battery is read over Bluetooth, in hours. 0 reads it only on unlock and saves the lock's battery.",
           "scan_interval": "How often reachability and signal strength are refreshed from the Bluetooth cache, in seconds. This creates no radio traffic.",
-          "local_unlock": "Unlock without the cloud when the challenge value is already known. Commands are learned from cloud answers only while this option is on; they were verified on a single lock (45 of 45 offline unlocks). Off by default.",
-          "experimental_unlock": "Enable only for an authorized TOUCAEBL51 test. The full 19-byte 55-30 frame is sent as randomFactorData; unknown status frames are rejected and no local command cache is used."
+          "local_unlock": "Unlock without the cloud when the challenge value is already known. Commands are learned from cloud answers only while this option is on; they were verified on a single lock (45 of 45 offline unlocks). Off by default."
         }
       }
     }
@@ -91,6 +89,9 @@
     "sensor": {
       "battery": {
         "name": "Battery"
+      },
+      "battery_last_read": {
+        "name": "Battery last read"
       },
       "signal_strength": {
         "name": "Signal strength"
@@ -152,7 +153,25 @@
       "fields": {
         "page_size": {
           "name": "Number of entries",
-          "description": "How many of the most recent access-log entries to fetch."
+          "description": "Maximum number of entries per page."
+        },
+        "device_id": {
+          "name": "Lock",
+          "description": "Select one WeLock device. If omitted, all loaded locks are fetched."
+        },
+        "page_no": {
+          "name": "Page",
+          "description": "Page number starting at 1. Only page 1 can produce new-entry events."
+        }
+      }
+    },
+    "fetch_permissions": {
+      "name": "Fetch cloud permissions",
+      "description": "Admin only. Read one lock's cloud permissions on demand. Login may end other sessions, including the WeLock app. Local profiles are unknown; the response contains personal data.",
+      "fields": {
+        "device_id": {
+          "name": "Lock",
+          "description": "The configured WeLock device to query."
         }
       }
     },
@@ -172,6 +191,12 @@
     }
   },
   "exceptions": {
+    "permissions_device": {
+      "message": "Select exactly one loaded WeLock device."
+    },
+    "permissions_failed": {
+      "message": "Could not fetch cloud permissions. Check the connection and account."
+    },
     "unlock_not_supported": {
       "message": "Unlock is not supported for this lock model because it has not been confirmed on hardware."
     },
@@ -207,6 +232,9 @@
     },
     "import_not_supported": {
       "message": "This lock model always asks the cloud for its unlock command; a local command table would never be used, so nothing was imported."
+    },
+    "access_wrong_device": {
+      "message": "The selected device is not a loaded WeLock device."
     }
   },
   "issues": {
