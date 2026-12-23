@@ -9,11 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-- Linux and PowerShell diagnostic wrappers now expose `--include-raw-frames` / `-IncludeRawFrames` so an owner can collect exact read-only BLE frames with the same one-command bundle and log workflow.
+### Added
+- A battery last-read timestamp and Bluetooth source identify the age and origin of the last
+  usable reading without extra connections. The value and timestamp start unknown after reload
+  or restart; failed and undecodable reads retain the previous reading.
+- Admin-only `welock_ble.fetch_permissions` returns a filtered, on-demand cloud permission snapshot for one selected device. Local profiles remain unknown; the action creates no sensor or Recorder state. A cloud login may end the WeLock app session.
+- On-demand cloud access history supports device selection and pages, bounded persistent
+  snapshots, freshness/errors and conservative `welock_ble_access` events. Existing calls
+  without a device still fetch every loaded lock. First-page baselines never emit events;
+  missing IDs or overlap can suppress detection. Cloud login still ends app sessions.
+- The app's state-1 `FP1` classification is exposed as additional `method_detail`; the
+  existing `method` remains `local`. This is not hardware verification.
 
 ### Fixed
+- Linux and PowerShell diagnostic wrappers now expose `--include-raw-frames` / `-IncludeRawFrames` so an owner can collect exact read-only BLE frames with the same one-command bundle and log workflow.
 - Added explicit recognition of the observed 5-byte TOUCAEBL51 `55 44 00 <varying> <varying>` status reply family; the final byte is not assumed fixed. Diagnostics now distinguish "no recognized reply" from "unknown reply received", keep it fail-closed, and never request the cloud or write an unlock command for this shape.
+- Serialize cloud login and request together per account across integration clients, including setup
+  and reauthentication, so concurrent operations do not invalidate each other's tokens. Tokens are
+  cleared on request failure or cancellation; unlock requests are never automatically retried.
+  This coordination is process-local, groups trimmed case-insensitive account names, and cannot
+  prevent logins from the app, other processes, or unrecognized account aliases. After a timeout or
+  cancellation, the cloud might still finish an earlier request; its outcome is unknown. Simultaneous
+  use of the same account on different event loops fails closed rather than sharing an unsafe lock.
+- Malformed cloud access-log responses no longer appear as successful empty histories.
+- An undecodable or out-of-range battery reading now schedules the same short retry as a BLE error.
 
 ## [3.3.0-rc.2] - 2026-12-15
 
@@ -32,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - The TOUCAEBL51 experimental path no longer invents a challenge field or switches to `55 44`. It waits for a 5-byte `55 31 01 ...` reply before reporting hardware confirmation; unknown layouts remain fail-closed.
+
 
 ## [3.2.0-rc.2] - 2026-12-11
 

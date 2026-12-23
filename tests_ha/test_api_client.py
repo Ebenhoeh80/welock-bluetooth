@@ -130,6 +130,39 @@ async def test_the_device_list_and_access_log_are_parsed() -> None:
     assert records[0].method == "app" and records[0].success is True
 
 
+async def test_config_flow_waits_for_existing_account_request(hass, monkeypatch) -> None:
+    """The temporary setup client shares the active integration client's gate."""
+    from custom_components.welock_ble.config_flow import _async_login_and_list
+
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    calls: list[tuple[bool, str]] = []
+    first = WeLockApiClient("user@example.com", "pw", None)
+
+    async def post(client, path, form, token=None):
+        calls.append((client is first, path))
+        if client is first and path == ENDPOINT_DEVICES:
+            entered.set()
+            await release.wait()
+        if path == ENDPOINT_AUTH:
+            return 200, LOGIN_OK
+        assert token == "tok"
+        return 200, {"code": 0, "data": []}
+
+    monkeypatch.setattr(WeLockApiClient, "_post", post)
+    monkeypatch.setattr(
+        "custom_components.welock_ble.config_flow.async_get_clientsession", lambda hass: None
+    )
+    one = asyncio.create_task(first.async_get_devices())
+    await asyncio.wait_for(entered.wait(), 1)
+    flow = asyncio.create_task(_async_login_and_list(hass, "user@example.com", "pw"))
+    await asyncio.sleep(0)
+    assert calls == [(True, ENDPOINT_AUTH), (True, ENDPOINT_DEVICES)]
+    release.set()
+    await asyncio.gather(one, flow)
+    assert calls[2:] == [(False, ENDPOINT_AUTH), (False, ENDPOINT_DEVICES)]
+
+
 async def test_empty_or_wrong_credentials_are_rejected() -> None:
     client, _ = _client({}, user="", password="")
     with pytest.raises(InvalidAuth):

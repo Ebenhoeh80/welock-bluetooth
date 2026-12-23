@@ -6,15 +6,46 @@ fetch_access_log:
     and therefore ends other sessions of the account (for example the WeLock
     app on your phone), so use it only when you need it.
   fields:
+    device_id:
+      name: Lock
+      description: Select one WeLock device. If omitted, all configured locks are fetched.
+      selector:
+        device:
+          integration: welock_ble
+    page_no:
+      name: Page
+      description: Page to fetch, starting at 1. Only page 1 can produce new-entry events.
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 1000
+          mode: box
     page_size:
       name: Number of entries
-      description: How many of the most recent access-log entries to fetch.
+      description: Maximum entries per page.
       default: 20
       selector:
         number:
           min: 1
           max: 100
           mode: box
+
+fetch_permissions:
+  name: Fetch cloud permissions
+  description: >-
+    Admin only. Fetch a filtered cloud permission snapshot for one selected lock.
+    This logs in and may end other sessions, including the WeLock app. Local
+    profiles are unknown. The response may contain personal data; do not save it
+    in entity states or automation logs unless you accept the privacy risks.
+  fields:
+    device_id:
+      name: Lock
+      description: The configured WeLock device to query.
+      required: true
+      selector:
+        device:
+          integration: welock_ble
 
 import_commands:
   name: Import command table

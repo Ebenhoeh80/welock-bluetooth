@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import asdict
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -16,11 +17,13 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service import async_register_admin_service
 
-from .api import WeLockApiClient
+from .access_history import AccessHistory
+from .api import InvalidAuth, WeLockApiClient, WeLockApiError
 from .cache import CommandCache, parse_command_table
 from .const import (
     CONF_ADDRESS,
@@ -34,6 +37,7 @@ from .const import (
     MAX_IMPORT_FILE_BYTES,
     SERVICE_CLEAR_COMMANDS,
     SERVICE_FETCH_ACCESS_LOG,
+    SERVICE_FETCH_PERMISSIONS,
     SERVICE_IMPORT_COMMANDS,
 )
 from .coordinator import WeLockConfigEntry, WeLockCoordinator
@@ -58,7 +62,9 @@ _FETCH_ACCESS_LOG_SCHEMA = vol.Schema(
     {
         vol.Optional("page_size", default=DEFAULT_ACCESS_LOG_PAGE_SIZE): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=100)
-        )
+        ),
+        vol.Optional("page_no", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=1000)),
+        vol.Optional("device_id"): vol.All(str, vol.Length(min=1)),
     }
 )
 
@@ -84,12 +90,67 @@ def _read_table_file(config_dir: str, name: str) -> Any:
 
 
 async def _async_fetch_access_log(hass: HomeAssistant, call: ServiceCall) -> None:
-    page_size = call.data["page_size"]
-    # Each lock is a separate cloud login; most accounts have a single lock.
-    for entry in hass.config_entries.async_loaded_entries(DOMAIN):
-        coordinator = entry.runtime_data
-        count = await coordinator.async_fetch_access_log(page_size)
-        _LOGGER.debug("Fetched %d access-log entries for %s", count, coordinator.device_number)
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if device_id := call.data.get("device_id"):
+        device = dr.async_get(hass).async_get(device_id)
+        entries = [
+            entry
+            for entry in entries
+            if device is not None
+            and (
+                device.config_entry_id == entry.entry_id
+                if hasattr(device, "config_entry_id")
+                else entry.entry_id in device.config_entries
+            )
+            and (DOMAIN, entry.runtime_data.address) in device.identifiers
+        ]
+        if not entries:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="access_wrong_device"
+            )
+    # Without a device selector the original all-locks behaviour is preserved.
+    for entry in entries:
+        count = await entry.runtime_data.async_fetch_access_log(
+            call.data["page_size"], call.data["page_no"]
+        )
+        _LOGGER.debug("Fetched %d access-log entries", count)
+
+
+async def _async_fetch_permissions(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any]:
+    """Return a filtered snapshot for exactly one selected, loaded device."""
+    device = dr.async_get(hass).async_get(call.data["device_id"])
+    matches = [
+        entry
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+        if device is not None
+        and entry.entry_id in device.config_entries
+        and (DOMAIN, entry.data[CONF_ADDRESS]) in device.identifiers
+    ]
+    if len(matches) != 1:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="permissions_device"
+        )
+    entry = matches[0]
+    # A separate client prevents this request from sharing an in-flight token with unlocks.
+    api = WeLockApiClient(
+        entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD], async_get_clientsession(hass)
+    )
+    try:
+        permissions = await api.async_get_permissions(entry.data[CONF_DEVICE_NUMBER])
+    except InvalidAuth:
+        entry.async_start_reauth(hass)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="reauth_required"
+        ) from None
+    except WeLockApiError:
+        # Never pass cloud messages or response contents into logs or service errors.
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="permissions_failed"
+        ) from None
+    return {
+        "cloud_permissions": [asdict(permission) for permission in permissions],
+        "local_profiles": None,
+    }
 
 
 async def _async_import_commands(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any]:
@@ -157,6 +218,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         partial(_async_fetch_access_log, hass),
         schema=_FETCH_ACCESS_LOG_SCHEMA,
     )
+    # Permission data identifies people and is only returned to an administrator.
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_FETCH_PERMISSIONS,
+        partial(_async_fetch_permissions, hass),
+        schema=vol.Schema({vol.Required("device_id"): vol.All(str, vol.Length(min=1, max=64))}),
+        supports_response=SupportsResponse.ONLY,
+    )
     # Both services change the table of stored unlock commands, i.e. credentials for a
     # physical lock. Only administrators may import or wipe them.
     async_register_admin_service(
@@ -190,6 +260,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: WeLockConfigEntry) -> bo
     stats = UnlockStats(hass, entry.entry_id)
     await stats.async_load()
     coordinator = WeLockCoordinator(hass, entry, api, cache, stats)
+    await coordinator.access_history.async_load()
+    coordinator.access_records = coordinator.access_history.records
     await coordinator.async_config_entry_first_refresh()
 
     entry.runtime_data = coordinator
@@ -227,9 +299,10 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Remove the learned command cache and the statistics when the entry is deleted."""
+    """Remove the command cache, statistics and access history when the entry is deleted."""
     await CommandCache(hass, entry.entry_id).async_clear()
     await UnlockStats(hass, entry.entry_id).async_clear()
+    await AccessHistory(hass, entry.entry_id).async_clear()
     clear_issues(hass, entry.entry_id)
 
 
