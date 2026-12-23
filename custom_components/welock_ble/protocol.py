@@ -13,7 +13,8 @@ BATTERY_REQUEST = bytes((0x55, 0x30)) + bytes(13)
 BATTERY_RESPONSE_HEADER = bytes((0x55, 0x30))
 BATTERY_RESPONSE_LENGTH = 4  # 55 30 <random_factor> <battery>
 # Some locks (e.g. toucaebl51, issue #34) answer with the same header but 19 bytes.
-# The layout is not decoded yet, so no value is guessed from it.
+# Byte 2 is the confirmed battery value for TOUCAEBL51; no challenge field is guessed.
+# The complete frame is kept as randomFactorData for the explicit experimental path.
 EXTENDED_STATUS_RESPONSE_LENGTH = 19
 UNLOCK_COMMAND_LENGTH = 15
 UNLOCK_COMMAND_PREFIX = b"U1"
@@ -42,18 +43,17 @@ MAX_UNLOCK_COMMAND_LENGTH = 40
 class BatteryResponse:
     """Status answer of the lock.
 
-    ``random_factor`` and ``battery`` are ``None`` when the lock answered with a
-    recognised but undecoded status frame. Such an answer proves reachability,
-    but it must not be used to build an unlock command or to invent a battery
-    percentage.
+    ``random_factor`` is ``None`` for the 19-byte TOUCAEBL51 frame. Its byte 2
+    is the confirmed battery and the complete frame is kept as randomFactorData
+    for the explicit experimental cloud path; no challenge field is guessed.
     """
 
     random_factor: int | None
     battery: int | None
     # The raw frame of an undecoded answer, kept for per-model battery reading only.
     status_frame: bytes | None = field(default=None, compare=False)
-    # Hex of the challenge answer frame. The cloud asks for it as ``randomFactorData``
-    # and it is only set by ``parse_status_response``.
+    # Hex of a known status frame. The cloud asks for it as ``randomFactorData``;
+    # it is set for app-status replies and 19-byte TOUCAEBL51 frames.
     random_factor_data: str | None = field(default=None, compare=False)
 
 
@@ -71,7 +71,12 @@ def parse_battery_response(value: bytes) -> BatteryResponse:
     if len(value) == BATTERY_RESPONSE_LENGTH:
         return BatteryResponse(random_factor=value[2], battery=value[3])
     if len(value) == EXTENDED_STATUS_RESPONSE_LENGTH:
-        return BatteryResponse(random_factor=None, battery=None, status_frame=value)
+        return BatteryResponse(
+            random_factor=None,
+            battery=None,
+            status_frame=value,
+            random_factor_data=None,
+        )
     raise ValueError(f"Unexpected battery response length: {len(value)} bytes")
 
 
@@ -88,6 +93,15 @@ def is_status_response(value: bytes) -> bool:
         and value[:2] != BATTERY_RESPONSE_HEADER
         and value[2] in STATUS_TYPES_WITH_CHALLENGE
     )
+
+
+def is_unknown_status_response(value: bytes) -> bool:
+    """Return True for an observed, but not decoded, 55 44 status notification.
+
+    The 5-byte ``55 44 00 <varying> <varying>`` shape is intentionally fail-closed.
+    It identifies that the lock answered, without exposing the frame or guessing fields.
+    """
+    return len(value) == 5 and value[:2] == b"\x55\x44" and value[2] == 0x00
 
 
 def parse_status_response(value: bytes) -> BatteryResponse:
@@ -126,7 +140,7 @@ def validate_unlock_command(command: bytes) -> bytes:
 
 
 def is_valid_random_factor_data(value: str | None) -> bool:
-    """Return whether a value is a known app-protocol status frame as hex."""
+    """Return whether a value is a known status frame supplied as hex."""
     if not isinstance(value, str):
         return False
     value = value.strip().lower()
@@ -136,11 +150,19 @@ def is_valid_random_factor_data(value: str | None) -> bool:
         return False
     if re.fullmatch(r"[0-9a-f]+", value) is None:
         return False
-    return is_status_response(bytes.fromhex(value))
+    raw = bytes.fromhex(value)
+    is_extended_55_30 = (
+        len(raw) == EXTENDED_STATUS_RESPONSE_LENGTH and raw[:2] == BATTERY_RESPONSE_HEADER
+    )
+    return is_status_response(raw) or is_extended_55_30
 
 
 def validate_random_factor_data(value: str | None) -> str:
-    """Validate an app-protocol status frame supplied to the cloud as hex."""
+    """Validate status bytes supplied to the cloud as hex.
+
+    This accepts both the separate app status frame (0x11-0x14) and a 19-byte
+    TOUCAEBL51 55-30 frame. It deliberately does not accept arbitrary hex.
+    """
     if not isinstance(value, str):
         raise ValueError("randomFactorData is missing")
     value = value.strip().lower()
@@ -150,8 +172,12 @@ def validate_random_factor_data(value: str | None) -> str:
         raise ValueError("randomFactorData is too large")
     if re.fullmatch(r"[0-9a-f]+", value) is None:
         raise ValueError("randomFactorData is not valid hex")
-    if not is_status_response(bytes.fromhex(value)):
-        raise ValueError("randomFactorData is not a known app status frame")
+    raw = bytes.fromhex(value)
+    is_extended_55_30 = (
+        len(raw) == EXTENDED_STATUS_RESPONSE_LENGTH and raw[:2] == BATTERY_RESPONSE_HEADER
+    )
+    if not is_status_response(raw) and not is_extended_55_30:
+        raise ValueError("randomFactorData is not a known status frame")
     return value
 
 

@@ -8,6 +8,7 @@ from tools.welock_protocol import (
     BatteryResponse,
     is_battery_response,
     is_status_response,
+    is_unknown_status_response,
     parse_battery_response,
     parse_status_response,
     validate_raw_unlock_command,
@@ -45,13 +46,15 @@ class TestWeLockProtocol(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_battery_response(bytes((0x55, 0x31, 0x7A, 0x58)))
 
-    def test_parse_undecoded_19_byte_response(self) -> None:
-        """A 19-byte status frame (issue #34) is accepted, but no value is read from it."""
+    def test_parse_19_byte_response_uses_battery_and_keeps_full_frame(self) -> None:
+        """A 19-byte status frame keeps battery/hex for the experimental app path."""
         raw = bytes.fromhex("55306484A60B6C5248B215E51427892A12DBAC")
         self.assertEqual(len(raw), 19)
         parsed = parse_battery_response(raw)
         self.assertIsNone(parsed.random_factor)
         self.assertIsNone(parsed.battery)
+        self.assertEqual(parsed.status_frame, raw)
+        self.assertIsNone(parsed.random_factor_data)
 
     def test_parse_19_byte_response_still_checks_the_header(self) -> None:
         """Verify the 19-byte form is rejected when the header is wrong."""
@@ -118,6 +121,20 @@ class TestWeLockProtocol(unittest.TestCase):
                 self.assertFalse(is_status_response(raw))
                 with self.assertRaises(ValueError):
                     parse_status_response(raw)
+
+    def test_owner_reported_short_status_is_recognized_as_unknown(self) -> None:
+        for raw in (
+            bytes.fromhex("554400a15e"),
+            bytes.fromhex("5544007f5e"),
+            bytes.fromhex("554400335e"),
+            bytes.fromhex("554400335f"),
+            bytes.fromhex("5544003350"),
+        ):
+            with self.subTest(raw=raw.hex()):
+                self.assertTrue(is_unknown_status_response(raw))
+                self.assertFalse(is_status_response(raw))
+
+        self.assertFalse(is_unknown_status_response(bytes.fromhex("554400335f00")))
 
     def test_parse_status_response_keeps_full_frame_hex(self) -> None:
         raw = bytes(range(20))

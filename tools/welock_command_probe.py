@@ -37,6 +37,7 @@ try:
         BatteryResponse,
         is_battery_response,
         is_status_response,
+        is_unknown_status_response,
         parse_battery_response,
         parse_status_response,
     )
@@ -51,6 +52,7 @@ except ImportError:
         BatteryResponse,
         is_battery_response,
         is_status_response,
+        is_unknown_status_response,
         parse_battery_response,
         parse_status_response,
     )
@@ -113,6 +115,13 @@ async def probe(
                             response.set_exception(exc)
                 elif not status_response.done() and is_status_response(raw):
                     status_response.set_result(parse_status_response(raw))
+                elif not status_response.done() and is_unknown_status_response(raw):
+                    status_response.set_exception(
+                        RuntimeError(
+                            "Unknown 55 44 status reply received (5-byte type 0x00); "
+                            "no challenge, cloud request or unlock write is used"
+                        )
+                    )
                 return
             if response.done():
                 return
@@ -136,8 +145,8 @@ async def probe(
                 state = await asyncio.wait_for(status_response, timeout)
             except asyncio.TimeoutError as exc:
                 raise RuntimeError(
-                    "Das Schloss antwortet nicht auf die 55 44-Statusanfrage; "
-                    "es wird kein Befehl angefragt."
+                    "No recognized 55 44 status reply was received before timeout; "
+                    "no cloud request or unlock write is used"
                 ) from exc
             if state.random_factor is None or state.battery is None:
                 raise RuntimeError(
@@ -223,6 +232,13 @@ def run_interactive(
     as_json: bool = False,
 ) -> int:
     """Ausführung für Command-Probe oder autorisierten Unlock."""
+    if send_unlock and app_status:
+        msg = "55-44-App-Status ist für TOUCAEBL51 nicht hardwarebestätigt; Live-Unlock ist blockiert."
+        if as_json:
+            print(json.dumps({"error": "app_status_unlock_blocked", "message": msg}))
+        else:
+            print(f"Fehler: {msg}", file=sys.stderr)
+        return 1
     if BleakScanner is None:
         _, msg = check_bleak_installed()
         if as_json:
@@ -441,8 +457,8 @@ def build_arg_parser(description: str) -> argparse.ArgumentParser:
         "--app-status",
         action="store_true",
         help=(
-            "Challenge aus der 55 44-Statusanfrage der App lesen (für Modelle wie "
-            "TOUCAEBL51, deren 55 30-Format nicht entschlüsselt ist)."
+            "Read-only App-Statusanfrage 55 44 prüfen. Mit --unlock wird Live-Unlock "
+            "bewusst blockiert, bis das Format hardwarebestätigt ist."
         ),
     )
     parser.add_argument(

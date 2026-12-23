@@ -145,7 +145,74 @@ async def test_a_status_check_reads_battery_and_challenge_and_disconnects(
     assert report.scanner is not None and "proxy-source-1" not in report.scanner
 
 
-async def test_an_undecoded_status_answer_passes_the_check_without_values(
+async def test_a_status_read_retries_a_transient_gatt_unlikely_error(hass: HomeAssistant) -> None:
+    class RetryClient(FakeClient):
+        def __init__(self) -> None:
+            super().__init__()
+            self.failures_remaining = 2
+
+        async def write_gatt_char(self, uuid: str, data: bytes, response: bool = False) -> None:
+            self.written.append(bytes(data))
+            if data == BATTERY_REQUEST and self.failures_remaining:
+                self.failures_remaining -= 1
+                raise BleakError("GATT Protocol Error: Unlikely Error (14)")
+            if data == BATTERY_REQUEST and self.answer_status:
+                self.callback(None, bytearray(self.status))
+
+    client = RetryClient()
+    state = await _run(hass, client)
+    assert state.battery == 80
+    assert client.written == [BATTERY_REQUEST] * 3
+
+
+async def test_other_bleak_errors_are_not_retried(hass: HomeAssistant) -> None:
+    client = FakeClient()
+
+    async def fail(uuid: str, data: bytes, response: bool = False) -> None:
+        client.written.append(bytes(data))
+        raise BleakError("GATT Protocol Error: Failed")
+
+    client.write_gatt_char = fail  # type: ignore[method-assign]
+    with pytest.raises(ble.WeLockBleError):
+        await _run(hass, client)
+    assert client.written == [BATTERY_REQUEST]
+    assert client.disconnected
+
+
+async def test_an_unlock_write_is_never_retried(hass: HomeAssistant) -> None:
+    client = FakeClient()
+
+    async def provider(state):
+        return COMMAND
+
+    original = client.write_gatt_char
+
+    async def counted(uuid: str, data: bytes, response: bool = False) -> None:
+        if data == COMMAND:
+            client.written.append(bytes(data))
+            raise BleakError("GATT Protocol Error: Unlikely Error (14)")
+        await original(uuid, data, response=response)
+
+    client.write_gatt_char = counted  # type: ignore[method-assign]
+    with pytest.raises(ble.WeLockBleError):
+        await _run(hass, client, command_provider=provider)
+    assert client.written == [BATTERY_REQUEST, COMMAND]
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("GATT Protocol Error: Unlikely Error (14)", True),
+        ("GATT Protocol Error: 0x0e", True),
+        ("GATT Protocol Error: Failed", False),
+        ("write failed at 0xef", False),
+    ],
+)
+def test_retryable_status_error_detection_is_narrow(message: str, expected: bool) -> None:
+    assert ble._is_retryable_status_error(BleakError(message)) is expected
+
+
+async def test_an_extended_status_answer_passes_model_neutral_check_without_values(
     hass: HomeAssistant,
 ) -> None:
     client = FakeClient(status=UNDECODED_STATUS)
@@ -168,6 +235,49 @@ async def test_the_app_path_asks_55_44_and_takes_the_challenge_from_its_answer(
     # The verified 55 30 frame is kept for the battery sensor.
     assert state.status_frame == UNDECODED_STATUS
     assert report.status_ms is not None and client.disconnected
+
+
+async def test_the_extended_status_path_never_confirms_from_55_31_01(
+    hass: HomeAssistant,
+) -> None:
+    class SuccessClient(FakeClient):
+        async def write_gatt_char(self, uuid, data, response=False):
+            self.written.append(bytes(data))
+            if data == BATTERY_REQUEST:
+                self.callback(None, bytearray(UNDECODED_STATUS))
+            elif self.confirm:
+                self.callback(None, bytearray(bytes.fromhex("553101293C")))
+
+    client = SuccessClient(status=UNDECODED_STATUS)
+    report = ble.ExchangeReport()
+
+    async def provider(state):
+        return bytes.fromhex("553177776757777767374141414175")
+
+    await _run(hass, client, command_provider=provider, status_request="extended", report=report)
+    assert report.command_written
+    assert not report.confirmed
+
+
+async def test_the_extended_status_path_uses_the_19_byte_frame_as_random_factor_data(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeClient(status=UNDECODED_STATUS)
+    report = ble.ExchangeReport()
+
+    async def provider(state):
+        assert state.random_factor is None
+        assert state.battery == 100
+        assert state.random_factor_data == UNDECODED_STATUS.hex()
+        return bytes.fromhex("553177776757777767374141414175")
+
+    state = await _run(
+        hass, client, command_provider=provider, status_request="extended", report=report
+    )
+    assert state.status_frame == UNDECODED_STATUS
+    assert client.written == [BATTERY_REQUEST, bytes.fromhex("553177776757777767374141414175")]
+    assert report.command_written
+    assert not report.confirmed
 
 
 async def test_the_app_path_waits_for_the_battery_answer_before_the_status_request(
@@ -207,7 +317,7 @@ async def test_the_app_path_ignores_short_unknown_status_frames_without_cloud_re
         provider_calls += 1
         return APP_COMMAND
 
-    with pytest.raises(ble.WeLockBleError):
+    with pytest.raises(ble.WeLockBleError, match="Unknown 55 44 status reply"):
         await _run(hass, client, command_provider=provider, status_request="app")
 
     assert client.written == [BATTERY_REQUEST, STATUS_REQUEST]

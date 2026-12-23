@@ -54,7 +54,7 @@ Home Assistant                          Schloss (BLE)              WeLock-Cloud
 
 * Die Cloud wird **nur** bei Einrichtung, erneuter Anmeldung und beim Entriegeln kontaktiert. Es gibt **kein Cloud-Polling**.
 * Erreichbarkeit und Signalstärke kommen aus dem Home-Assistant-Bluetooth-Stack, der Akkustand direkt vom Schloss.
-* Jeder Entriegelungsbefehl hängt am Ein-Byte-Challenge-Wert (`randomFactor`) des Schlosses, der nur **256** mögliche Werte hat. Ein abgefangener Befehl kann daher erneut funktionieren, wenn derselbe Wert wieder auftritt — der BLE-Verkehr ist **nicht** replay-sicher. Gelernte Befehle werden zudem lokal im Home-Assistant-Speicher zwischengespeichert.
+* Bei verifizierten Ein-Byte-Challenge-Modellen hängt jeder Entriegelungsbefehl am `randomFactor`-Wert des Schlosses, der nur **256** mögliche Werte hat. Ein abgefangener Befehl kann daher erneut funktionieren, wenn derselbe Wert wieder auftritt — der BLE-Verkehr ist **nicht** replay-sicher. Gelernte Befehle werden zudem lokal im Home-Assistant-Speicher zwischengespeichert; TOUCAEBL51 und andere nicht verifizierte Layouts verwenden diesen Cache nicht.
 
 ---
 
@@ -165,7 +165,7 @@ Die genauen Entity-IDs hängen vom BLE-Namen und von der HA-Sprache ab.
 
 Der Cloud-Entriegelungsbefehl hängt **allein vom `randomFactor`-Byte** der
 BLE-Challenge ab (nicht von Akkustand oder BLE-Schlüssel). Es gibt daher höchstens
-**256 verschiedene Befehle** pro Schloss. Solange die Option Offline-Entsperren
+**256 verschiedene Befehle** für ein **verifiziertes Ein-Byte-Challenge-Modell**. Solange die Option Offline-Entsperren
 aktiv ist, **lernt** die Integration jeden von der Cloud gelieferten Befehl und
 speichert ihn pro Konfigurationseintrag. Bei ausgeschalteter Option wird nichts
 gelernt oder gespeichert.
@@ -363,7 +363,7 @@ WeLock-Cloud wird nur zum Entsperren, bei der Einrichtung und für das optionale
   schwaches Signal ist der übliche Grund für langsames Entsperren (siehe [Fehlerbehebung](#-fehlerbehebung)).
 - Jede Cloud-Anmeldung beendet andere Sitzungen des Kontos (zum Beispiel die WeLock-App).
 - Offline-Entsperren wurde an einem einzelnen Schloss (eine Firmware) geprüft und funktioniert nur für Challenge-Werte, die die Integration gelernt hat.
-- TOUCAEBL51 (experimentelles Pre-Release): Die Integration stellt für den aus der App abgeleiteten `55 44`-Pfad eine ausdrückliche Opt-in-Option bereit, aber dieser Pfad ist nicht hardwarebestätigt. Er verlangt einen validierten Statusrahmen und `randomFactorData`, verwendet keine lokale Befehlstabelle und meldet einen Versuch nie als bestätigt, solange ein physisches Bestätigungsprotokoll nicht bekannt ist. Unbekannte 5-Byte-Antworten vom Typ `0x00` brechen vor Cloud-Aufruf oder Unlock-Write ab. Der Besitzer erhielt diese Antworten in drei rein lesenden Durchläufen am 10. Dezember. Verlasse dich beim Zugang nicht auf diesen experimentellen Pfad.
+- TOUCAEBL51: Der aus dem App-Parser 4.5.8 abgeleitete 19-Byte-`55 30`-Pfad bleibt hardwaregegated. Er sendet den vollständigen Statusrahmen als `randomFactorData` nur für rein lesende und Cloud-Korrelationsprüfungen, verwendet keine lokale Befehlstabelle und aktiviert keinen Live-Unlock oder bestätigten Zustand, bevor Echo- und Suffix-Semantik hardwarebestätigt sind. Unbekannte Statuslayouts brechen vor Cloud-Aufruf oder Unlock-Write ab. Verlasse dich beim Zugang nicht auf diesen Pfad.
 
 ## 🗑️ Entfernen
 
@@ -484,7 +484,10 @@ Einrichtung, Optionen und Entitäten sind lokalisiert: 🇩🇪 Deutsch · 🇬�
 
 Die Projektdokumentation ist auf **[English](README.md)**, **[Deutsch](README.de.md)**, **[Français](README.fr.md)** und **[Español](README.es.md)** verfügbar.
 
-Technische Notizen: [Protokoll (DE)](docs/PROTOCOL.de.md) · [protocol (EN)](docs/PROTOCOL.md) ·
+Technische Notizen: [Architektur (DE)](docs/ARCHITECTURE.de.md) · [architecture (EN)](docs/ARCHITECTURE.md) ·
+[API (DE)](docs/API.de.md) · [API (EN)](docs/API.md) ·
+[Betrieb (DE)](docs/OPERATIONS.de.md) · [operations (EN)](docs/OPERATIONS.md) ·
+[Protokoll (DE)](docs/PROTOCOL.de.md) · [protocol (EN)](docs/PROTOCOL.md) ·
 [Technik (DE)](docs/ENGINEERING.de.md) · [engineering (EN)](docs/ENGINEERING.md) ·
 [Changelog (DE)](CHANGELOG.de.md) · [changelog (EN)](CHANGELOG.md).
 
@@ -507,9 +510,12 @@ welock-bluetooth/
 │   ├── sensor.py                  # Batterie, Signalstärke
 │   ├── binary_sensor.py           # Bluetooth erreichbar
 │   ├── diagnostics.py             # Diagnosedaten (geschwärzt)
+│   ├── cache.py                   # Befehls-Cache für verifizierte Modelle
+│   ├── stats.py                   # Entsperrstatistik und Verlauf
+│   ├── health.py / issues.py      # Verbindungsqualität und Repair-Issues
 │   ├── strings.json               # Basistexte (EN)
 │   └── translations/              # de, en, es, fr
-├── docs/                          # Protokoll- und Techniknotizen (DE/EN)
+├── docs/                          # Architektur, API, Betrieb, Protokoll und Technik (DE/EN)
 ├── tools/                         # BLE- & Cloud-Diagnosetools (siehe tools/README.md)
 ├── tests/                         # Unit-Tests + optionaler Live-Smoke-Test (Marker "live")
 ├── src/, index.html, package.json # Begleitende Web-App (AI Studio)

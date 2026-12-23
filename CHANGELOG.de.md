@@ -9,13 +9,29 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Behoben
+- Linux- und PowerShell-Diagnose-Wrapper stellen jetzt `--include-raw-frames` / `-IncludeRawFrames` bereit, damit Owner exakte, rein lesende BLE-Rahmen mit demselben Ein-Befehl-Bundle- und Logablauf erfassen können.
+
+### Behoben
+- Die beobachtete 5-Byte-TOUCAEBL51-Antwortfamilie `55 44 00 <wechselnd> <wechselnd>` wird nun ausdrücklich erkannt; das finale Byte wird nicht als fest angenommen. Diagnostik unterscheidet „keine erkannte Antwort“ von „unbekannte Antwort empfangen“, bleibt fail-closed und fordert für diese Form weder Cloud noch Unlock-Write an.
+
+## [3.3.0-rc.2] - 2026-12-15
+
+### Hinzugefügt
+- Zweisprachige Referenzen für Architektur, API und Betrieb mit Evidenzgrenzen für Befehle, Persistenz, Lebenszyklus, Diagnostics und Sicherheit ergänzt.
+- Hardware-Gate und rein lesende 19-Byte-TOUCAEBL51-Capture-Unterstützung ergänzt. Kein Live-Unlock oder bestätigtes 55-31-Ergebnis, bevor Echo- und Suffix-Semantik bewiesen sind.
+- Technischen Dokumentationsindex in englische und deutsche README eingebunden.
+
+### Behoben
+- Der `--frame-data`-Challenge-Probe meldet jetzt einen sicheren, begrenzten Cloud-/Anfrage-Fehlerhinweis statt einer generischen Fehlermeldung. Dadurch lässt sich eine fehlgeschlagene TOUCAEBL51-Capture-Korrelation diagnostizieren, ohne private Daten offenzulegen.
+
 ## [3.3.0-rc.1] - 2026-12-14
 
 ### Hinzugefügt
-- Für TOUCAEBL51 gibt es jetzt eine explizite experimentelle Unlock-Option. Sie bleibt standardmäßig aus, verwendet keine lokale Befehlstabelle, verlangt einen validierten App-Statusrahmen und `randomFactorData` und meldet einen nicht hardwarebestätigten Write nie als bestätigt.
+- Für TOUCAEBL51 gibt es jetzt eine explizite experimentelle Unlock-Option. Sie bleibt standardmäßig aus, verwendet keine lokale Befehlstabelle und sendet den 19-Byte-`55 30`-Rahmen als validiertes `randomFactorData` mit dem Akku aus Byte 2.
 
 ### Behoben
-- Setup, Akkulesungen und Unlocks können den modellbezogenen App-Statuspfad für TOUCAEBL51 nutzen. Unbekannte 5-Byte-Antworten vom Typ `0x00` bleiben fail-closed.
+- Der experimentelle TOUCAEBL51-Pfad erfindet kein Challenge-Feld und wechselt nicht auf `55 44`. Er wartet vor einer Hardwarebestätigung auf eine 5-Byte-Antwort `55 31 01 ...`; unbekannte Layouts bleiben fail-closed.
 
 ## [3.2.0-rc.2] - 2026-12-11
 

@@ -35,6 +35,7 @@ from custom_components.welock_ble.api import (  # noqa: E402
     WeLockApiClient,
     WeLockApiError,
     access_records_from_attributes,
+    build_unlock_form,
     parse_access_records,
     parse_device_list,
     parse_envelope,
@@ -43,7 +44,9 @@ from custom_components.welock_ble.api import (  # noqa: E402
 from custom_components.welock_ble.protocol import (  # noqa: E402
     BATTERY_REQUEST,
     format_mac,
+    is_valid_random_factor_data,
     parse_battery_response,
+    validate_random_factor_data,
     validate_unlock_command,
 )
 
@@ -130,6 +133,31 @@ class TestProtocol(unittest.TestCase):
         for bad in (b"U1SHORT", b"X1ABCDEFGHIJKLM", b"U1ABCDEFGHIJK-M"):
             with self.assertRaises(ValueError):
                 validate_unlock_command(bad)
+
+    def test_validate_random_factor_data_accepts_extended_19_byte_frame(self) -> None:
+        frame = bytes.fromhex("55303C79B76C8F3D920F265554CF36A3F6690D")
+        self.assertEqual(validate_random_factor_data(frame.hex()), frame.hex())
+        self.assertTrue(is_valid_random_factor_data(frame.hex()))
+        with self.assertRaises(ValueError):
+            validate_random_factor_data("0043")
+
+    def test_extended_unlock_form_uses_full_frame_and_no_random_factor(self) -> None:
+        frame = bytes.fromhex("55303C79B76C8F3D920F265554CF36A3F6690D")
+        form = build_unlock_form(
+            "12345678",
+            "WeLockTEST",
+            None,
+            60,
+            frame.hex(),
+            require_random_factor_data=True,
+        )
+        self.assertNotIn("randomFactor", form)
+        self.assertEqual(form["battery"], "60")
+        self.assertEqual(form["randomFactorData"], frame.hex())
+        with self.assertRaises(LockUnavailable):
+            build_unlock_form(
+                "12345678", "WeLockTEST", None, 101, frame.hex(), require_random_factor_data=True
+            )
 
     def test_format_mac(self) -> None:
         self.assertEqual(format_mac("aabbccddeeff"), "AA:BB:CC:DD:EE:FF")

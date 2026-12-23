@@ -36,20 +36,42 @@ The status request alone does **not** unlock; it is also used to read the batter
 
 Some locks answer the status request with 19 bytes that also start with `55 30`
 (seen on toucaebl51, see [issue #34](https://github.com/Ebenhoeh80/welock-bluetooth/issues/34)).
-Byte 2 of that answer carries the battery level, but it holds no challenge value. The integration
-then sends the app-derived 30-byte **status/challenge request** (`55 44` followed by zeros). The
-APK analysis says reply types `0x11` to `0x14` have the challenge at byte 6, battery at byte 8, and
-the whole frame is sent to the cloud as `randomFactorData`; this layout was not verified against
-this lock.
+Byte 2 of that answer carries the battery level, but it holds no independently decoded challenge
+value. App 4.5.8 stores the whole 19-byte frame as `randomFactorData` and sends the battery from
+byte 2 to the unlock cloud request. The integration exposes this only as an explicit, experimental
+TOUCAEBL51 opt-in. It does not claim a hardware-confirmed unlock or infer a local challenge field.
 
 **Hardware observation (owner, 10 Dec 2026):** three read-only runs returned 5-byte notifications
-with shape `55 44 00 <varying byte> 5E`. These are not among the app-derived types and are shorter
-than the parser's 9-byte minimum. The integration ignores them and times out before a cloud request
-or an unlock write. The meaning of the five bytes is unknown. A GATT write with response only
-acknowledges the write at the transport layer; it does not establish that the lock processed the
-request as a challenge query. Do not attempt an unlock until the response format is understood.
+with the 5-byte shape `55 44 00 <varying byte> <varying byte>`. Earlier observations ended in `5E`, while a later independent run reported a different final byte. These are not among the app-derived types and are shorter
+than the parser's 9-byte minimum. The integration now recognizes this shape explicitly, reports it
+as an unknown status reply, and stops before a cloud request or unlock write. It is no longer
+reported as a timeout with no notification. The meaning of the five bytes is unknown. A GATT write
+with response only acknowledges the write at the transport layer; it does not establish that the
+lock processed the request as a challenge query. The 19-byte experimental path uses the complete frame and waits for
+hardware correlation before being promoted from unconfirmed to supported.
 The battery sensor continues to use byte 2 of the `55 30` answer, and the local command table stays
 hidden because the challenge layout is not proven to fit the 256-command assumption.
+
+## Observed command families and known unknowns
+
+Static app and runtime evidence separates the operations below, but it does not establish every
+payload or model-specific opcode:
+
+| Operation family | Observation | Evidence level |
+|---|---|---|
+| Status/battery (`55 30`) | 15-byte request and 4-byte or 19-byte notification layouts | hardware-observed for several app/lock families; model layout still required |
+| 19-byte extended status (`55 30`) | full frame sent as `randomFactorData`, battery from byte 2 | experimental for TOUCAEBL51; unlock not hardware-confirmed |
+| Status app variant (`55 44`) | 30-byte app-derived status request; short unknown notifications have been observed | app-derived; not used as the primary TOUCAEBL51 unlock mapping |
+| Unlock command | cloud response beginning with `U1` on verified 4-byte models | hardware-verified on the direct-BLE reference model |
+| App/raw unlock write | app response or capture may yield more than 15 bytes | not reconstructed as a public, safe format |
+| `55 31` reply family | 5-byte notifications such as `55 31 01 ...` have been observed after official-app sequences | owner-observed confirmation/status family; no public lock/unlock mapping |
+| Reset, activation and lock-delay operations | names exist in app/cloud code | not implemented or confirmed by this integration |
+
+The integration does not expose a separate lock command. The `lock` entity only represents the
+assumed unlocked display state and does not send a manufacturer-documented lock payload.
+
+Do not treat a matching-looking opcode, a repeated frame or a 5-byte notification as an unlock or
+lock command without a paired, model-specific hardware capture and a successful mechanical check.
 
 ## Where the unlock command comes from
 

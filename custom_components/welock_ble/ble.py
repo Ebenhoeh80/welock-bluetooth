@@ -9,10 +9,11 @@ import asyncio
 import contextlib
 import hashlib
 import logging
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from bleak.exc import BleakError
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
@@ -22,12 +23,14 @@ from homeassistant.core import HomeAssistant
 from .const import BLE_TIMEOUT, CONFIRM_TIMEOUT, TEARDOWN_TIMEOUT
 from .protocol import (
     BATTERY_REQUEST,
+    EXTENDED_STATUS_RESPONSE_LENGTH,
     NOTIFY_UUID,
     STATUS_REQUEST,
     WRITE_UUID,
     BatteryResponse,
     is_battery_response,
     is_status_response,
+    is_unknown_status_response,
     parse_battery_response,
     parse_status_response,
     validate_raw_unlock_command,
@@ -52,10 +55,9 @@ CommandProvider = Callable[[BatteryResponse], Awaitable[bytes]]
 # Receives the coroutine that closes the connection and runs it in the background.
 TeardownRunner = Callable[[Awaitable[None]], None]
 # ``None`` = keep the verified battery request (55 30) for models with a known challenge.
-# ``"app"`` = experimental: also issue the app's separate 55 44 status request after the
-# battery answer, then parse only the known app response types. Its role in _sendOpen and the
-# TOUCAEBL51 response layout are not hardware-verified. The battery reading stays unchanged.
-ChallengeRequest = str | None
+# ``"app"`` = experimental: also issue the app's separate 55 44 status request.
+# ``"extended"`` = use the 19-byte 55 30 answer as randomFactorData for TOUCAEBL51.
+ChallengeRequest = Literal["app", "extended"] | None
 
 
 @dataclass
@@ -110,6 +112,51 @@ def _elapsed_ms(since: float) -> int:
     return round((time.monotonic() - since) * 1000)
 
 
+_STATUS_REQUEST_ATTEMPTS = 3
+_STATUS_REQUEST_RETRY_DELAY = 0.05
+# ATT error 0x0e (14) is reported as "Unlikely Error"; accept that text or an
+# explicit code, but never a bare hex fragment that could occur in unrelated text.
+_UNLIKELY_ERROR_PATTERN = re.compile(r"unlikely[_ ]error|gatt protocol error:\s*14|\b0x0?e\b", re.I)
+
+
+def _is_retryable_status_error(error: BaseException) -> bool:
+    """Return True only for the transient GATT Unlikely Error (ATT 0x0e / 14).
+
+    This is deliberately narrow: pairing, range and proxy problems must keep
+    failing fast instead of being hidden behind retries.
+    """
+    parts = (
+        error,
+        getattr(error, "reason", None),
+        getattr(error, "code", None),
+        getattr(error, "error_code", None),
+        getattr(error, "description", None),
+    )
+    if any(isinstance(part, int) and part == 14 for part in parts):
+        return True
+    return (
+        _UNLIKELY_ERROR_PATTERN.search(" ".join(str(part) for part in parts if part is not None))
+        is not None
+    )
+
+
+async def _async_write_status_request(
+    client: BleakClientWithServiceCache,
+    data: bytes,
+    *,
+    response: bool,
+) -> None:
+    """Write a read-only status request, retrying only GATT 14/Unlikely Error."""
+    for attempt in range(_STATUS_REQUEST_ATTEMPTS):
+        try:
+            await client.write_gatt_char(WRITE_UUID, data, response=response)
+            return
+        except BleakError as err:
+            if not _is_retryable_status_error(err) or attempt + 1 >= _STATUS_REQUEST_ATTEMPTS:
+                raise
+            await asyncio.sleep(_STATUS_REQUEST_RETRY_DELAY * (attempt + 1))
+
+
 def lock_in_range(hass: HomeAssistant, address: str) -> bool:
     """Return True if a connectable adapter or proxy currently sees the lock."""
     return bluetooth.async_ble_device_from_address(hass, address, connectable=True) is not None
@@ -131,16 +178,26 @@ class _Notifications:
 
     def on_notify(self, _sender: object, data: bytearray) -> None:
         """Receive a notification from the lock."""
+        raw = bytes(data)
         if self.waiting_for_followup and not self.followup.done():
-            self.followup.set_result(None)
+            if self._status_request is None:
+                self.followup.set_result(None)
+            # Experimental app/extended paths do not yet have hardware-confirmed echo semantics.
+            # They remain unconfirmed even when a 55-31 notification is present.
             return
         if self.status.done():
             return
-        raw = bytes(data)
         if is_battery_response(raw):
             self._handle_battery_answer(raw)
         elif self._status_request == "app" and is_status_response(raw):
             self._handle_challenge_answer(raw)
+        elif self._status_request == "app" and is_unknown_status_response(raw):
+            self.status.set_exception(
+                ValueError(
+                    "Unknown 55 44 status reply received (5-byte type 0x00); "
+                    "no challenge or cloud/unlock write is used"
+                )
+            )
 
     def _handle_battery_answer(self, raw: bytes) -> None:
         """Keep the battery answer; on the verified path it is also the status answer."""
@@ -150,6 +207,26 @@ class _Notifications:
             self.status.set_exception(err)
             return
         self.battery_frame = parsed.status_frame
+        if (
+            self._status_request == "extended"
+            and parsed.status_frame is not None
+            and len(parsed.status_frame) == EXTENDED_STATUS_RESPONSE_LENGTH
+        ):
+            battery = parsed.status_frame[2]
+            if 0 <= battery <= 100:
+                parsed = BatteryResponse(
+                    random_factor=None,
+                    battery=battery,
+                    status_frame=parsed.status_frame,
+                    random_factor_data=parsed.status_frame.hex(),
+                )
+            else:
+                parsed = BatteryResponse(
+                    random_factor=None,
+                    battery=None,
+                    status_frame=parsed.status_frame,
+                    random_factor_data=None,
+                )
         self.battery_seen.set()
         # The experimental path waits for a separate 55 44 answer matching the
         # app-derived parser (0x11..0x14); verified models and read-only battery checks
@@ -231,7 +308,7 @@ async def _async_read_status(
     """Ask the lock for its challenge and battery and wait for the answer."""
     phase = time.monotonic()
     await client.start_notify(NOTIFY_UUID, notifications.on_notify)
-    await client.write_gatt_char(WRITE_UUID, BATTERY_REQUEST, response=False)
+    await _async_write_status_request(client, BATTERY_REQUEST, response=False)
     if status_request == "app":
         # Experimental app-derived sequence: read 55 30 first, then issue the separate
         # 55 44 status request. Only replies matching the known parser are passed onward;
@@ -240,7 +317,7 @@ async def _async_read_status(
         # The 30-byte app request exceeds the default ATT payload; use an acknowledged
         # GATT write, as in the owner's read-only test. This is only transport-level
         # confirmation; the status frame still has to pass the strict app parser.
-        await client.write_gatt_char(WRITE_UUID, STATUS_REQUEST, response=True)
+        await _async_write_status_request(client, STATUS_REQUEST, response=True)
     state = await asyncio.wait_for(notifications.status, timeout)
     if report is not None:
         report.status_ms = _elapsed_ms(phase)
@@ -263,26 +340,25 @@ async def _async_send_command(
     command = await command_provider(state)
     command = (
         validate_raw_unlock_command(command)
-        if status_request == "app"
+        if status_request in ("app", "extended")
         else validate_unlock_command(command)
     )
     if report is not None:
         report.command_ms = _elapsed_ms(phase)
-    # App-protocol confirmation is not yet hardware-proven. A write is therefore
-    # recorded, but never promoted to a confirmed unlock for this experimental path.
-    if status_request != "app":
-        notifications.waiting_for_followup = True
+    # Verified 55-30 models wait for a follow-up notification. The experimental
+    # app/extended paths wait too, but never treat any notification as confirmation
+    # until their echo/suffix semantics are hardware-proven.
+    notifications.waiting_for_followup = True
     phase = time.monotonic()
     await client.write_gatt_char(WRITE_UUID, command, response=False)
     if report is not None:
         report.command_written = True
-    if status_request != "app":
-        try:
-            await asyncio.wait_for(notifications.followup, confirm_timeout)
-            if report is not None:
-                report.confirmed = True
-        except asyncio.TimeoutError:
-            _LOGGER.debug("No confirmation notification from %s after unlock", address)
+    try:
+        await asyncio.wait_for(notifications.followup, confirm_timeout)
+        if report is not None:
+            report.confirmed = True
+    except asyncio.TimeoutError:
+        _LOGGER.debug("No confirmation notification from %s after unlock", address)
     if report is not None:
         report.confirm_ms = _elapsed_ms(phase)
 

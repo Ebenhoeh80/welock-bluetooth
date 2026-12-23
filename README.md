@@ -56,7 +56,7 @@ Home Assistant                          Lock (BLE)                 WeLock cloud
 
 * The cloud is contacted **only** during setup, re-authentication and unlocking. There is **no cloud polling**.
 * Reachability and signal strength come from the Home Assistant Bluetooth stack; the battery level is read directly from the lock.
-* Each unlock command is tied to the lock's one-byte challenge (`randomFactor`), which has only **256** possible values, so a captured command can work again whenever the same challenge value recurs — the BLE traffic is **not** replay-proof. Learned commands are also cached locally in Home Assistant's storage.
+* On verified one-byte-challenge models, each unlock command is tied to the lock's `randomFactor`, which has only **256** possible values, so a captured command can work again whenever the same challenge value recurs — the BLE traffic is **not** replay-proof. Learned commands are also cached locally in Home Assistant's storage; TOUCAEBL51 and other unverified layouts do not use this cache.
 
 ---
 
@@ -167,7 +167,7 @@ The exact entity IDs depend on the BLE name and the HA language.
 
 The cloud unlock command depends **only on the `randomFactor` byte** of the BLE
 challenge (not on the battery level or the BLE key). There are therefore at most
-**256 distinct commands** per lock. While the offline-unlock option is on, the
+**256 distinct commands** for a **verified one-byte-challenge model**. While the offline-unlock option is on, the
 integration **learns** every command the cloud returns and stores it per config
 entry. With the option off, no commands are learned or stored.
 
@@ -354,7 +354,7 @@ optional access log.
   reason for slow unlocks (see [Troubleshooting](#-troubleshooting)).
 - Every cloud login ends other sessions of the account (for example the WeLock app).
 - Offline unlocking was verified on a single lock (one firmware) and only works for challenge values the integration has learned.
-- TOUCAEBL51 (experimental pre-release): the integration exposes an explicit opt-in for the app-derived `55 44` cloud+BLE path, but this path is not hardware-confirmed. It requires a validated status frame and `randomFactorData`, uses no local command cache, and reports an attempted write as unconfirmed until a physical confirmation protocol is known. Unknown 5-byte type-`0x00` replies stop before cloud contact or unlock writing. In three read-only runs on 10 December, the owner received these replies. Do not rely on this experimental path for access.
+- TOUCAEBL51: the 19-byte `55 30` path derived from the app 4.5.8 parser is hardware-gated. It sends the full status frame as `randomFactorData` only for read-only/capture and cloud-correlation tests, uses no local command cache, and does not enable a live unlock or confirmed result until echo and Suffix semantics are hardware-proven. Unknown status layouts stop before cloud contact or unlock writing. Do not rely on this path for access.
 
 ## 🗑️ Removal
 
@@ -473,7 +473,10 @@ mode: single
 Setup, options and entities are localised: 🇩🇪 Deutsch · 🇬🇧 English · 🇪🇸 Español · 🇫🇷 Français.
 
 The project documentation is available in **[English](README.md)**, **[Deutsch](README.de.md)**, **[Français](README.fr.md)** and **[Español](README.es.md)**.
-Technical notes: [protocol (EN)](docs/PROTOCOL.md) · [Protokoll (DE)](docs/PROTOCOL.de.md) ·
+Technical notes: [architecture (EN)](docs/ARCHITECTURE.md) · [Architektur (DE)](docs/ARCHITECTURE.de.md) ·
+[API (EN)](docs/API.md) · [API (DE)](docs/API.de.md) ·
+[operations (EN)](docs/OPERATIONS.md) · [Betrieb (DE)](docs/OPERATIONS.de.md) ·
+[protocol (EN)](docs/PROTOCOL.md) · [Protokoll (DE)](docs/PROTOCOL.de.md) ·
 [engineering (EN)](docs/ENGINEERING.md) · [Technik (DE)](docs/ENGINEERING.de.md) ·
 [changelog (EN)](CHANGELOG.md) · [Changelog (DE)](CHANGELOG.de.md).
 
@@ -496,9 +499,12 @@ welock-bluetooth/
 │   ├── sensor.py                  # Battery, signal strength
 │   ├── binary_sensor.py           # Bluetooth reachable
 │   ├── diagnostics.py             # Diagnostics (redacted)
+│   ├── cache.py                   # Verified-model command cache
+│   ├── stats.py                   # Unlock statistics and history
+│   ├── health.py / issues.py      # Connection quality and repair issues
 │   ├── strings.json               # Base strings (EN)
 │   └── translations/              # de, en, es, fr
-├── docs/                          # Protocol and engineering notes (EN/DE)
+├── docs/                          # Architecture, API, operations, protocol and engineering (EN/DE)
 ├── tools/                         # BLE & cloud diagnostic tools (see tools/README.md)
 ├── tests/                         # Unit tests + optional live smoke test (marker "live")
 ├── src/, index.html, package.json # Companion web app (AI Studio)
