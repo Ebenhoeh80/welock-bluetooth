@@ -44,7 +44,7 @@ experimentellen TOUCAEBL51-Pfad bereit. Sie behauptet keinen hardwarebestätigte
 lokales Challenge-Feld ab.
 
 **Hardwarebeobachtung (Besitzer, 10.12.2026):** Drei rein lesende Durchläufe lieferten 5-Byte-
-Benachrichtigungen der Form `55 44 00 <wechselndes Byte> 5E`. Sie gehören nicht zu den aus der App
+5-Byte-Benachrichtigungen der Form `55 44 00 <wechselndes Byte> <wechselndes Byte>`. Frühere Beobachtungen endeten auf `5E`, eine spätere unabhängige Rückmeldung meldete ein anderes finales Byte. Sie gehören nicht zu den aus der App
 abgeleiteten Antworttypen und unterschreiten die Mindestlänge von 9 Byte. Die Integration erkennt
 diese Form jetzt ausdrücklich, meldet sie als unbekannte Statusantwort und stoppt vor einem
 Cloud-Aufruf oder Unlock-Write. Sie wird nicht mehr fälschlich als Timeout ohne empfangene Notification

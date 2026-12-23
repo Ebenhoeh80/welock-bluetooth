@@ -15,6 +15,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Address,
     [string]$OutDir = "./diagnostics",
     [switch]$IncludeAppStatus,
+    [switch]$IncludeRawFrames,
     [switch]$CollectHaLog,
     [string]$HaLogPath = "/config/home-assistant.log",
     [switch]$RunToucaeProbe,
@@ -32,6 +33,7 @@ $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $diagOut = Join-Path $OutDir "welock-diag-$stamp.json"
 $argsList = @("tools/welock_diag_bundle.py", $Address, "--out", $diagOut)
 if ($IncludeAppStatus) { $argsList += "--include-app-status" }
+if ($IncludeRawFrames) { $argsList += "--include-raw-frames" }
 Write-Host "Running read-only BLE diagnostic bundle (no unlock)..."
 python @argsList
 

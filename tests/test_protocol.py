@@ -127,12 +127,14 @@ class TestWeLockProtocol(unittest.TestCase):
             bytes.fromhex("554400a15e"),
             bytes.fromhex("5544007f5e"),
             bytes.fromhex("554400335e"),
+            bytes.fromhex("554400335f"),
+            bytes.fromhex("5544003350"),
         ):
             with self.subTest(raw=raw.hex()):
                 self.assertTrue(is_unknown_status_response(raw))
                 self.assertFalse(is_status_response(raw))
 
-        self.assertFalse(is_unknown_status_response(bytes.fromhex("554400335f")))
+        self.assertFalse(is_unknown_status_response(bytes.fromhex("554400335f00")))
 
     def test_parse_status_response_keeps_full_frame_hex(self) -> None:
         raw = bytes(range(20))

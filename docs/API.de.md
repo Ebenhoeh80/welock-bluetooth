@@ -141,7 +141,7 @@ Nordic-UART-UUIDs:
 | Vier-Byte-Status `55 30 rr bb` | 4 Byte | für `SECBREBL01` verifiziert |
 | 19-Byte-Status `55 30 ...` | 19 Byte | Akku/Setup für TOUCAEBL51 bestätigt; vollständiger Frame experimentell als `randomFactorData`, Unlock unbestätigt |
 | App-Status `55 44 ...` | 30-Byte-Write | aus App abgeleitet; nicht als Unlock-Challenge bestätigt |
-| 5-Byte-Antwort `55 44 00 ... 5E` | 5 Byte | unbekannt; fail-closed |
+| 5-Byte-Antwort `55 44 00 ...` | finales Byte variiert | unbekannt; fail-closed; kein Cloud- oder Unlock-Write |
 | Cloud-Command | 15 Byte `U1...` | verifiziertes Vier-Byte-Modell |
 | App-/Raw-Command | bis 40 Byte | nur Länge validiert, nicht hardwarebestätigt |
 

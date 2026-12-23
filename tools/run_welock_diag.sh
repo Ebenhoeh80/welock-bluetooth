@@ -7,7 +7,7 @@ set -euo pipefail
 usage() {
   cat <<'USAGE'
 Usage:
-  ./tools/run_welock_diag.sh --address AA:BB:CC:DD:EE:FF [--include-app-status] [--collect-ha-log --ha-log /config/home-assistant.log] [--probe --capture frame1.hex|u1-1.hex --capture frame2.hex|u1-2.hex --number 4XXXX --name BLE-NAME --account user@example.com]
+  ./tools/run_welock_diag.sh --address AA:BB:CC:DD:EE:FF [--include-app-status] [--include-raw-frames] [--collect-ha-log --ha-log /config/home-assistant.log] [--probe --capture frame1.hex|u1-1.hex --capture frame2.hex|u1-2.hex --number 4XXXX --name BLE-NAME --account user@example.com]
 
 Notes:
 - No unlock command is sent.
@@ -19,6 +19,7 @@ USAGE
 ADDRESS=""
 OUT_DIR="./diagnostics"
 INCLUDE_APP_STATUS=0
+INCLUDE_RAW_FRAMES=0
 COLLECT_HA_LOG=0
 HA_LOG="/config/home-assistant.log"
 RUN_PROBE=0
@@ -33,6 +34,7 @@ while [[ $# -gt 0 ]]; do
     --address) ADDRESS="$2"; shift 2;;
     --out-dir) OUT_DIR="$2"; shift 2;;
     --include-app-status) INCLUDE_APP_STATUS=1; shift;;
+    --include-raw-frames) INCLUDE_RAW_FRAMES=1; shift;;
     --collect-ha-log) COLLECT_HA_LOG=1; shift;;
     --ha-log) HA_LOG="$2"; shift 2;;
     --probe) RUN_PROBE=1; shift;;
@@ -59,6 +61,7 @@ diag_out="$OUT_DIR/welock-diag-$stamp.json"
 echo "Running read-only BLE diagnostic bundle (no unlock)..."
 cmd=(python3 tools/welock_diag_bundle.py "$ADDRESS" --out "$diag_out")
 if [[ $INCLUDE_APP_STATUS -eq 1 ]]; then cmd+=(--include-app-status); fi
+if [[ $INCLUDE_RAW_FRAMES -eq 1 ]]; then cmd+=(--include-raw-frames); fi
 "${cmd[@]}"
 
 if [[ $COLLECT_HA_LOG -eq 1 ]]; then

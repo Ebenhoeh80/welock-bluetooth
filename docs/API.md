@@ -160,7 +160,7 @@ The Nordic UART service is:
 | 4-byte status `55 30 rr bb` | 4 bytes | verified for `SECBREBL01` and documented for direct-BLE models. |
 | 19-byte status `55 30 ...` | 19 bytes | setup/battery confirmed for TOUCAEBL51; full frame may be sent experimentally as `randomFactorData`, unlock unconfirmed. |
 | app status `55 44 ...` | 30-byte write request | app-derived parser exists; not proven to be the unlock challenge for TOUCAEBL51. |
-| unknown `55 44 00 ... 5E` reply | 5 bytes in owner captures | unknown; fail-closed; no cloud or unlock write. |
+| unknown `55 44 00 ...` reply | 5 bytes in owner captures; final byte varies | unknown; fail-closed; no cloud or unlock write. |
 | cloud unlock command | 15 bytes starting `U1` on verified models | 4-byte model command path verified. |
 | app/raw unlock command | up to 40 bytes | only length/shape validated; format not hardware-confirmed across TOUCAEBL51. |
 

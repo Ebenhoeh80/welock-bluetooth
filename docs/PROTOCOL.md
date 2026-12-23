@@ -42,7 +42,7 @@ byte 2 to the unlock cloud request. The integration exposes this only as an expl
 TOUCAEBL51 opt-in. It does not claim a hardware-confirmed unlock or infer a local challenge field.
 
 **Hardware observation (owner, 10 Dec 2026):** three read-only runs returned 5-byte notifications
-with shape `55 44 00 <varying byte> 5E`. These are not among the app-derived types and are shorter
+with the 5-byte shape `55 44 00 <varying byte> <varying byte>`. Earlier observations ended in `5E`, while a later independent run reported a different final byte. These are not among the app-derived types and are shorter
 than the parser's 9-byte minimum. The integration now recognizes this shape explicitly, reports it
 as an unknown status reply, and stops before a cloud request or unlock write. It is no longer
 reported as a timeout with no notification. The meaning of the five bytes is unknown. A GATT write
