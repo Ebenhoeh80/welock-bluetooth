@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0-rc.3] - 2026-12-25
+
 ### Added
 - A battery last-read timestamp and Bluetooth source identify the age and origin of the last
   usable reading without extra connections. The value and timestamp start unknown after reload
