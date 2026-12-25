@@ -9,6 +9,8 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [3.3.0-rc.3] - 2026-12-25
+
 ### Hinzugefügt
 - Ein Zeitstempel der letzten Batterielesung und die Bluetooth-Herkunft zeigen Alter und Quelle
   des letzten brauchbaren Werts ohne zusätzliche Verbindungen. Wert und Zeitstempel sind nach
