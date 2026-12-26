@@ -148,6 +148,21 @@ class FlowTests(unittest.TestCase):
                 self.assertEqual(kit.analyze(bad, out), 1)
             self.assertIn("verdict.checks", out.getvalue())
 
+    def test_analyze_never_prints_secret_categories_or_values(self) -> None:
+        from tests.test_re_contract import sample_document
+
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = sample_document()
+            doc["model"] = "aa:bb:cc:dd:ee:ff"
+            secret = Path(tmp) / "secret.json"
+            secret.write_text(__import__("json").dumps(doc), encoding="utf-8")
+            out = io.StringIO()
+            self.assertEqual(kit.analyze(secret, out), 1)
+            text = out.getvalue()
+            self.assertIn("Refused: secret suspicion", text)
+            self.assertNotIn("Bluetooth address", text)
+            self.assertNotIn("aa:bb:cc:dd:ee:ff", text)
+
 
 if __name__ == "__main__":
     unittest.main()

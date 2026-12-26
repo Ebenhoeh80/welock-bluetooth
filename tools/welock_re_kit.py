@@ -377,7 +377,8 @@ def analyze(path: Path, out: TextIO | None = None) -> int:
         return 1
     findings = contract.recheck_secrets(raw)
     if findings:
-        out.write("Refused: secret suspicion (" + ", ".join(findings) + ").\n")
+        # Never print finding categories or matched values.
+        out.write("Refused: secret suspicion. Review the file locally.\n")
         return 1
     try:
         doc = json.loads(raw)
