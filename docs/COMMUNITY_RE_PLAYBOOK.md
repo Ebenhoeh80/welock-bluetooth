@@ -76,7 +76,9 @@ Bluetooth request. At the end it prints a preview **without raw frames** and ask
 `yes` before writing the local file. Say `no` if you do not want to save.
 
 If more than one of your locks is nearby, move so only the target lock is in range and retry.
-If no answer arrives, stand closer, close the app and retry with `--count 10`.
+If no answer arrives, stand closer, close the app and retry with `--count 10`. If a later BLE write or
+GATT cleanup fails, the kit preserves already collected notifications, shows the partial preview and
+allows the redacted result to be saved and submitted as `NEEDS_MORE_DATA` or another recomputed verdict.
 
 ## Step 4 — Verify the result locally (offline)
 
@@ -125,6 +127,7 @@ and hardware evidence plus a mechanical check, and remains fail-closed until the
 | `None of your locks was found nearby` / `No lock of your account was found nearby` | Stand next to the lock, enable Bluetooth, close the WeLock app, retry |
 | `More than one of your locks is nearby` | Move away from other locks and retry |
 | `no answer in time` | Stand closer, retry with `--count 10`; still no answer → submit `NEEDS_MORE_DATA` |
+| `no answer in time or write was interrupted` | The kit preserves earlier notifications and saves a partial result only after a separate yes. Submit the recomputed verdict; do not infer unlock semantics. |
 | `Refused: secret suspicion` or `Not saved: the content contains ...` | Do **not** remove the check; inspect which value triggered it on your own computer, remove it only if it is truly your own identifier, and re-run |
 | `Contract failure (...)` | Re-run the capture with an unmodified script; do not hand-edit the JSON |
 

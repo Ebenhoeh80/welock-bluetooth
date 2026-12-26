@@ -78,7 +78,10 @@ Netzwerk- oder Bluetooth-Anfrage ab. Am Ende erscheint eine Vorschau **ohne Rohf
 separate `yes`-Abfrage vor dem Speichern. Bei `no` wird nichts geschrieben.
 
 Sind mehrere deiner Schlösser in Reichweite, entferne dich von den anderen und wiederhole.
-Kommt keine Antwort, gehe näher heran, schließe die App und wiederhole mit `--count 10`.
+Kommt keine Antwort, gehe näher heran, schließe die App und wiederhole mit `--count 10`. Scheitert ein
+späterer BLE-Write oder das GATT-Cleanup, bewahrt das Kit bereits gesammelte Benachrichtigungen,
+zeigt eine Teilvorschau und erlaubt, das redigierte Ergebnis als `NEEDS_MORE_DATA` oder mit einem
+neu berechneten anderen Verdict zu speichern und einzureichen.
 
 ## Schritt 4 — Ergebnis lokal prüfen (offline)
 
@@ -128,6 +131,7 @@ gekoppelte App-/Hardware-Evidenz und eine mechanische Prüfung und bleibt bis da
 | `None of your locks was found nearby` / `No lock of your account was found nearby` | Dicht ans Schloss stellen, Bluetooth aktivieren, WeLock-App schließen, erneut versuchen |
 | `More than one of your locks is nearby` | Von anderen Schlössern entfernen und erneut versuchen |
 | `no answer in time` | Näher herangehen, mit `--count 10` wiederholen; weiterhin keine Antwort → `NEEDS_MORE_DATA` einreichen |
+| `no answer in time or write was interrupted` | Das Kit bewahrt frühere Benachrichtigungen und speichert erst nach separatem Ja ein Teilergebnis. Das neu berechnete Verdict einreichen; keine Unlock-Semantik ableiten. |
 | `Refused: secret suspicion` oder `Not saved: the content contains ...` | Prüfung **nicht** entfernen; auf dem eigenen Rechner prüfen, welcher Wert ausgelöst hat, und nur bei eigener Kennung bereinigen/erneut starten |
 | `Contract failure (...)` | Erfassung mit unverändertem Skript wiederholen; JSON nicht von Hand bearbeiten |
 
