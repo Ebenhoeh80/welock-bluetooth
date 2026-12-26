@@ -72,6 +72,30 @@ Die Probe sendet keine Befehle an das Schloss. Mehr-Capture-Cross-Abgleich ist n
 
 ---
 
+## Community Reverse-Engineering Kit (rein lesend, für Besitzer)
+
+Für neue Schlossmodelle steht jetzt ein geführter, rein lesender Weg zur Verfügung:
+
+- [Community-Anleitung (DE)](../docs/COMMUNITY_RE_PLAYBOOK.de.md) · [Playbook (EN)](../docs/COMMUNITY_RE_PLAYBOOK.md)
+- [Plan & Strategie (DE)](../docs/COMMUNITY_RE_PLAN.de.md) · [Plan & strategy (EN)](../docs/COMMUNITY_RE_PLAN.md)
+- [Besitzer-Analyse (Minimalpfad)](../docs/OWNER_ANALYSIS.md)
+
+Werkzeuge: `welock_re_kit.py` (GATT-Inventar, `55 30`/optional `55 44`-Statuserfassung, Vorschau,
+`--analyze`), `welock_re_contract.py` (Ergebnis-Schema 2, neu berechnetes Verdict, Redaktionsprüfung)
+und `welock_analysis_inbox.py` (GET-only-Prüfung eingehender Issues für den Maintainer, Schema 1 und 2).
+Das Kit sendet ausschließlich die beiden bekannten Statusanfragen, niemals einen Entsperrbefehl,
+und speichert für unbekannte Frame-Layouts keine Rohbytes. Ein Status-Verdict ist **kein** Beleg für
+Entsperr- oder Challenge-Semantik.
+
+```bash
+python tools/welock_re_kit.py --explain
+python tools/welock_re_kit.py --account you@example.com --count 8
+python tools/welock_re_kit.py --analyze welock-re-result-MODEL-....json
+python tools/welock_analysis_inbox.py
+```
+
+---
+
 ## Read-only Diagnose-Bundle (für Issue-Reports)
 
 `welock_diag_bundle.py` sammelt BLE-/GATT-Evidenz für die Issues #34 (19-Byte-Antwort) und #58 (GATT 14). Es sendet **keinen** Unlock-Befehl, maskiert die MAC-Adresse standardmäßig vollständig und lässt Roh-Frames weg, solange sie nicht ausdrücklich angefordert werden.

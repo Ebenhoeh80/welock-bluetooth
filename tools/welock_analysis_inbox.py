@@ -21,8 +21,10 @@ from pathlib import Path
 from typing import Any
 
 try:
+    import welock_re_contract as contract
     from welock_owner_analysis import SECRET_PATTERNS, SecretFound, find_secrets, write_document
 except ImportError:
+    from tools import welock_re_contract as contract
     from tools.welock_owner_analysis import (
         SECRET_PATTERNS,
         SecretFound,
@@ -163,10 +165,16 @@ def check_issue(issue: dict[str, Any], save_dir: Path | None) -> str:
         doc = json.loads(text)
     except json.JSONDecodeError:
         return f"#{number} SCHEMA_FEHLER (json)"
-    problems = validate_document(doc)
-    if problems:
-        return f"#{number} SCHEMA_FEHLER ({', '.join(problems)})"
-    line = f"#{number} OK {summarise(doc)}"
+    if doc.get("schema") == contract.SCHEMA_VERSION:
+        problems = contract.validate_document(doc)
+        if problems:
+            return f"#{number} SCHEMA_FEHLER ({', '.join(problems)})"
+        line = f"#{number} {doc['verdict']['status']} {contract.summarise(doc)}"
+    else:
+        problems = validate_document(doc)
+        if problems:
+            return f"#{number} SCHEMA_FEHLER ({', '.join(problems)})"
+        line = f"#{number} OK {summarise(doc)}"
     if save_dir is not None:
         try:
             path = write_document(save_dir, doc, [])

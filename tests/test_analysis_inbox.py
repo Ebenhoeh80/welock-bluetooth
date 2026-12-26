@@ -156,6 +156,34 @@ class IssueCheckTests(unittest.TestCase):
             self.assertEqual(len(list(save.iterdir())), 1)
 
 
+class CommunityKitInboxTests(unittest.TestCase):
+    def test_schema_2_issue_is_reported_with_recomputed_verdict(self) -> None:
+        from tests.test_re_contract import sample_document
+
+        line = inbox.check_issue(issue_with(json.dumps(sample_document())), None)
+        self.assertTrue(line.startswith("#7 READY_FOR_STATUS_SUPPORT"))
+        self.assertIn("model=TOUCAEBL51", line)
+        self.assertNotIn("5530013c", line)
+
+    def test_schema_2_with_forged_verdict_is_rejected(self) -> None:
+        from tests.test_re_contract import sample_document
+
+        doc = sample_document()
+        doc["verdict"]["checks"]["unlock_verified"] = True
+        line = inbox.check_issue(issue_with(json.dumps(doc)), None)
+        self.assertIn("SCHEMA_FEHLER (verdict.checks)", line)
+
+    def test_schema_2_with_secret_is_rejected_without_values(self) -> None:
+        from tests.test_re_contract import sample_document
+
+        doc = copy.deepcopy(sample_document())
+        doc["model"] = "TOUCAEBL51"
+        doc["observation"]["gatt"]["nus_write_uuid"] = "aa:bb:cc:dd:ee:ff"
+        line = inbox.check_issue(issue_with(json.dumps(doc)), None)
+        self.assertIn("GEHEIMNIS_VERDACHT", line)
+        self.assertNotIn("aa:bb:cc:dd:ee:ff", line)
+
+
 class MainTests(unittest.TestCase):
     def test_main_prints_one_line_per_issue_and_no_raw_content(self) -> None:
         import contextlib

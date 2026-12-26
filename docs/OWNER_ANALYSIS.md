@@ -6,6 +6,13 @@ If you own a WeLock lock that this integration does not fully support yet, this 
 It reads your lock and writes one JSON file. You send that file to the maintainer with the issue
 form below, and the maintainer uses it to work out the lock's layout.
 
+> **Full community reverse-engineering kit:** for GATT inventory, multiple status layouts,
+> local verdict verification and a structured result contract, see
+> [COMMUNITY_RE_PLAYBOOK.md](COMMUNITY_RE_PLAYBOOK.md) and
+> [COMMUNITY_RE_PLAN.md](COMMUNITY_RE_PLAN.md) (Deutsch:
+> [Anleitung](COMMUNITY_RE_PLAYBOOK.de.md), [Plan](COMMUNITY_RE_PLAN.de.md)).
+> This minimal 5-frame path remains supported.
+
 > **Warning: the issue you open is public.** Everything in it, including the JSON file, is visible
 > to everyone. Only send the file from your own lock, and only after you have read all of it.
 
