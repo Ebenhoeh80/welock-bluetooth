@@ -1,0 +1,77 @@
+name: Community reverse-engineering result
+description: Submit a redacted, locally verified read-only result for your own WeLock lock
+title: "[COMMUNITY RE]: "
+labels: ["owner-analysis", "community-re"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Warning: this issue is public.** Everything you post here, including the JSON file, is visible to everyone and may stay visible even if the issue is deleted later.
+        > Only submit results from your own lock and your own account, and only after reading the whole file.
+        > Never post passwords, tokens, account data, device numbers, Bluetooth addresses, raw HCI logs, unlock commands or challenge payloads.
+
+        <details>
+        <summary>Deutsch</summary>
+
+        > **Warnung: Dieses Issue ist öffentlich.** Alles, was du hier einträgst, einschließlich der JSON-Datei, ist für alle sichtbar und kann auch nach einem späteren Löschen sichtbar bleiben.
+        > Reiche nur Ergebnisse deines eigenen Schlosses und deines eigenen Kontos ein, und erst nachdem du die gesamte Datei gelesen hast.
+        > Poste nie Passwörter, Tokens, Kontodaten, Gerätenummern, Bluetooth-Adressen, rohe HCI-Logs, Entsperrbefehle oder Challenge-Daten.
+
+        </details>
+
+        Steps: [playbook](https://github.com/Ebenhoeh80/welock-bluetooth/blob/main/docs/COMMUNITY_RE_PLAYBOOK.md) · [Anleitung](https://github.com/Ebenhoeh80/welock-bluetooth/blob/main/docs/COMMUNITY_RE_PLAYBOOK.de.md) · [plan](https://github.com/Ebenhoeh80/welock-bluetooth/blob/main/docs/COMMUNITY_RE_PLAN.md)
+  - type: textarea
+    id: result_json
+    attributes:
+      label: Result JSON (schema 2, from welock_re_kit.py)
+      description: Paste the full content of your welock-re-result-*.json file into the single code block below.
+      render: json
+      value: |
+        ```json
+        {
+          "PASTE_THE_FULL_CONTENT_OF_YOUR_WELOCK_RE_KIT_RESULT_FILE_HERE": true
+        }
+        ```
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Lock Model (optional)
+      description: Model name shown in the app or on the lock, if known. The JSON already contains the cloud model name.
+      placeholder: "e.g. TOUCAEBL51"
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware / App Version (optional)
+      description: Versions shown in the WeLock app, if known. No account data.
+      placeholder: "e.g. firmware 1.2.3, app 4.5.8"
+  - type: dropdown
+    id: unlock_tested
+    attributes:
+      label: Was an unlock attempted for this result?
+      description: This kit never sends an unlock; please state honestly if you tried anything separately.
+      options:
+        - "No unlock was attempted (expected for this kit)"
+        - "Yes, an unlock was attempted separately (describe without payloads)"
+    validations:
+      required: true
+  - type: textarea
+    id: local_verdict
+    attributes:
+      label: Local --analyze Output (optional, redacted)
+      description: Paste the redacted summary/verdict lines, not raw frame bytes.
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      description: All four confirmations are required.
+      options:
+        - label: "I used only my own lock, my own account and my own computer."
+          required: true
+        - label: "I ran the read-only kit (no unlock write, no cloud unlock command request)."
+          required: true
+        - label: "I read the whole JSON file and it contains no secrets, identifiers or unlock commands."
+          required: true
+        - label: "I understand that this issue and the JSON are public and that a status verdict does not prove unlock support."
+          required: true

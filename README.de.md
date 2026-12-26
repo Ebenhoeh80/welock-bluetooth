@@ -464,6 +464,8 @@ Zu jedem `.sh` gibt es ein gleichnamiges `.ps1` für Windows. Alle Parameter, Pr
 
 **Besitzer-Analyse für neue Schlossmodelle:** [`tools/welock_owner_analysis.py`](tools/welock_owner_analysis.py) liest dein Schloss aus und schreibt eine JSON-Datei, die du über das Issue-Formular schicken kannst. Starte mit `--explain`, um vorher alle Schritte zu sehen. Anleitung: [docs/OWNER_ANALYSIS.de.md](docs/OWNER_ANALYSIS.de.md).
 
+**Community-Reverse-Engineering-Kit:** [`tools/welock_re_kit.py`](tools/welock_re_kit.py) ergänzt rein lesendes GATT-Inventar, mehrere Statuslayouts, lokale `--analyze`-Verdictprüfung und einen redigierten Ergebnisvertrag – ohne Unlock-Writes und ohne Cloud-Befehlsanfragen. Siehe [Anleitung](docs/COMMUNITY_RE_PLAYBOOK.de.md), [Plan & Strategie](docs/COMMUNITY_RE_PLAN.de.md) und [English](docs/COMMUNITY_RE_PLAYBOOK.md).
+
 ---
 
 ## 🧪 Entwicklung & Tests

@@ -7,6 +7,13 @@ dieses Skript helfen. Es liest dein Schloss aus und schreibt eine JSON-Datei. Du
 dem Maintainer über das Issue-Formular unten, und der Maintainer leitet daraus das Format des
 Schlosses ab.
 
+> **Vollständiges Community-Reverse-Engineering-Kit:** für GATT-Inventar, mehrere Statuslayouts,
+> lokale Verdict-Prüfung und einen strukturierten Ergebnisvertrag siehe
+> [COMMUNITY_RE_PLAYBOOK.de.md](COMMUNITY_RE_PLAYBOOK.de.md) und
+> [COMMUNITY_RE_PLAN.de.md](COMMUNITY_RE_PLAN.de.md) (English:
+> [Playbook](COMMUNITY_RE_PLAYBOOK.md), [Plan](COMMUNITY_RE_PLAN.md)).
+> Der minimale 5-Frame-Pfad bleibt unterstützt.
+
 > **Warnung: Das Issue, das du öffnest, ist öffentlich.** Alles darin, einschließlich der JSON-Datei,
 > ist für alle sichtbar. Sende nur die Datei deines eigenen Schlosses, und erst nachdem du sie
 > vollständig gelesen hast.

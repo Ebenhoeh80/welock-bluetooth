@@ -451,6 +451,8 @@ Every `.sh` has an identically named `.ps1` for Windows. All parameters, protoco
 
 **Owner analysis for new lock models:** [`tools/welock_owner_analysis.py`](tools/welock_owner_analysis.py) reads your lock and writes one JSON file, which you can send with the issue form. Start with `--explain` to see every step first. Guide: [docs/OWNER_ANALYSIS.md](docs/OWNER_ANALYSIS.md).
 
+**Community reverse-engineering kit:** [`tools/welock_re_kit.py`](tools/welock_re_kit.py) adds a read-only GATT inventory, multiple status layouts, local `--analyze` verdict verification and a redacted result contract — no unlock writes, no cloud unlock requests. See the [playbook](docs/COMMUNITY_RE_PLAYBOOK.md), [strategy and roadmap](docs/COMMUNITY_RE_PLAN.md) and [Deutsch](docs/COMMUNITY_RE_PLAYBOOK.de.md).
+
 ---
 
 ## 🧪 Development & tests
