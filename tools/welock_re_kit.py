@@ -123,7 +123,11 @@ class ReadOnlyReLock:
         await self._client.start_notify(uuid, callback)
 
     async def stop_notify(self, uuid: str) -> None:
-        await self._client.stop_notify(uuid)
+        try:
+            await self._client.stop_notify(uuid)
+        except Exception:
+            # Cleanup must never mask a capture result or a more useful original error.
+            return
 
 
 def gatt_from_services(services: Any) -> dict[str, Any]:
@@ -182,11 +186,29 @@ async def collect_frames(
     index = 0
     await lock.start_notify(NOTIFY_UUID, on_notify)
     try:
+        stop_capture = False
         for payload, amount in requests:
-            kind = await lock.write(WRITE_UUID, payload)
+            try:
+                kind = await lock.write(WRITE_UUID, payload)
+            except Exception:
+                if progress is not None:
+                    progress(
+                        "55_30" if payload == bytes(BATTERY_REQUEST) else "55_44",
+                        1,
+                        amount,
+                        False,
+                    )
+                stop_capture = True
+                break
             for step in range(1, amount + 1):
                 if step > 1:
-                    kind = await lock.write(WRITE_UUID, payload)
+                    try:
+                        kind = await lock.write(WRITE_UUID, payload)
+                    except Exception:
+                        if progress is not None:
+                            progress(kind, step, amount, False)
+                        stop_capture = True
+                        break
                 try:
                     data = await asyncio.wait_for(answers.get(), timeout)
                     got = True
@@ -219,6 +241,8 @@ async def collect_frames(
                     progress(kind, step, amount, got)
                 if gap > 0:
                     await asyncio.sleep(gap)
+            if stop_capture:
+                break
     finally:
         await lock.stop_notify(NOTIFY_UUID)
     return frames
@@ -335,7 +359,15 @@ async def capture(
     device = await BleakScanner.find_device_by_address(address, timeout=SCAN_TIMEOUT_SECONDS)
     if device is None:
         raise RuntimeError("The lock was not found. Move closer and try again.")
-    async with BleakClient(device, timeout=SCAN_TIMEOUT_SECONDS) as client:
+
+    client = BleakClient(device, timeout=SCAN_TIMEOUT_SECONDS)
+    gatt: dict[str, Any] = gatt_from_services(None)
+    frames: list[dict[str, Any]] = []
+    try:
+        try:
+            await client.connect()
+        except Exception:
+            raise RuntimeError("Bluetooth connection failed. Move closer and try again.") from None
         gatt = gatt_from_services(getattr(client, "services", None))
         lock = ReadOnlyReLock(client)
         frames = await collect_frames(
@@ -344,10 +376,15 @@ async def capture(
             count_44,
             progress=lambda kind, step, amount, got: print(
                 f"  {kind} {step} of {amount}: "
-                + ("notification received" if got else "no answer in time")
+                + ("notification received" if got else "no answer in time or write was interrupted")
             ),
         )
-        return gatt, frames
+    finally:
+        try:
+            await client.disconnect()
+        except Exception:
+            pass
+    return gatt, frames
 
 
 def save_checked(document: dict[str, Any], known: Sequence[str], out_dir: Path) -> Path:
@@ -428,8 +465,8 @@ def run(args: argparse.Namespace, ask: Callable[[str], str]) -> int:
     announce(step)
     try:
         gatt, frames = asyncio.run(capture(address, args.count, args.status_44))
-    except (RuntimeError, OSError) as exc:
-        print(f"Bluetooth step failed: {exc}")
+    except Exception as exc:
+        print(f"Bluetooth step failed: {type(exc).__name__}")
         return 1
     requests = [
         {"kind": kind, "length": contract.REQUEST_LENGTHS[kind], "count": amount}

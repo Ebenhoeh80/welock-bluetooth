@@ -63,6 +63,51 @@ class ReadOnlyTests(unittest.TestCase):
             [bytes(BATTERY_REQUEST)] * 2 + [bytes(STATUS_REQUEST)],
         )
 
+    def test_write_failure_preserves_collected_partial_frames(self) -> None:
+        class WriteFailClient(FakeClient):
+            async def write_gatt_char(self, uuid: str, data: bytes, response: bool = False) -> None:
+                self.writes.append((uuid, bytes(data)))
+                if len(self.writes) >= 2:
+                    raise RuntimeError("GATT service discovery lost")
+                reply = self.replies.pop(0) if self.replies else None
+                if reply is not None and self.callback is not None:
+                    self.callback(self, bytearray(reply))
+
+        client = WriteFailClient([b"\x55\x30\x01\x3c"])
+        lock = kit.ReadOnlyReLock(client)
+        frames = asyncio.run(kit.collect_frames(lock, 8, 4, timeout=0.01, gap=0.0, settle=0.0))
+        self.assertEqual(len(frames), 1)
+        self.assertEqual(frames[0]["classification"], "known_4b")
+        self.assertEqual(frames[0]["hex"], "5530013c")
+        self.assertTrue(client.stopped)
+
+    def test_status44_write_failure_preserves_all_status30_frames(self) -> None:
+        class Status44FailClient(FakeClient):
+            async def write_gatt_char(self, uuid: str, data: bytes, response: bool = False) -> None:
+                self.writes.append((uuid, bytes(data)))
+                if bytes(data) == bytes(STATUS_REQUEST):
+                    raise RuntimeError("Failed to initiate write")
+                reply = self.replies.pop(0) if self.replies else None
+                if reply is not None and self.callback is not None:
+                    self.callback(self, bytearray(reply))
+
+        client = Status44FailClient([b"\x55\x30\x01\x3c" for _ in range(8)])
+        lock = kit.ReadOnlyReLock(client)
+        frames = asyncio.run(kit.collect_frames(lock, 8, 4, timeout=0.01, gap=0.0, settle=0.0))
+        self.assertEqual(len(frames), 8)
+        self.assertTrue(all(frame["classification"] == "known_4b" for frame in frames))
+
+    def test_stop_notify_failure_never_masks_collected_frames(self) -> None:
+        class StopFailClient(FakeClient):
+            async def stop_notify(self, uuid: str) -> None:
+                raise RuntimeError("service discovery lost")
+
+        client = StopFailClient([b"\x55\x30\x01\x3c"])
+        lock = kit.ReadOnlyReLock(client)
+        frames = asyncio.run(kit.collect_frames(lock, 1, 0, timeout=0.01, gap=0.0, settle=0.0))
+        self.assertEqual(len(frames), 1)
+        self.assertEqual(frames[0]["classification"], "known_4b")
+
     def test_gatt_extraction_reports_uuids_and_properties_only(self) -> None:
         service = type(
             "Service",
