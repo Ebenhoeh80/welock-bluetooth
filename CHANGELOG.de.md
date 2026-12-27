@@ -9,6 +9,35 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [3.3.0-rc.4] - 2026-12-27
+
+### Hinzugefügt
+- Community-Reverse-Engineering-Kit für Besitzer: `tools/welock_re_kit.py` liest das
+  GATT-Inventar, sendet nur die bekannten rein lesenden Statusanfragen (`55 30` und optional
+  `55 44`), redigiert unbekannte Frame-Layouts, zeigt eine Vorschau ohne Rohframes und speichert
+  genau eine lokale JSON-Datei erst nach der exakten Bestätigungsphrase und einem separaten
+  `yes`. `tools/welock_re_contract.py` prüft Schema 3 und berechnet das Verdict fail-closed neu,
+  ohne Challenge- oder Unlock-Behauptung. `tools/welock_analysis_inbox.py` akzeptiert Schema 1, 2
+  und 3 mit GET-only-Zugriff. Ein zweisprachiges Playbook, ein Plan und das Issue-Formular
+  `Community reverse-engineering result` dokumentieren den Ablauf. Teilerfassungen bleiben
+  erhalten, wenn ein späterer BLE-Write oder das GATT-Cleanup scheitert.
+- Schema-3-Formmetadaten für unbekannte Frame-Layouts erfassen nur, ob der erwartete Header
+  passte und welche Bytepositionen relativ zum ersten Frame derselben Anfrage-/Längengruppe
+  konstant bleiben oder wechseln, sowie den Erfassungsausgang (`completed`, `stop_reason`,
+  `stopped_request`, `stopped_step`, `notify_stop_error`). Keine rohen unbekannten Bytes werden
+  gespeichert. Schema-2-Ergebnisdateien älterer Kit-Revisionen bleiben mit `--analyze` und der
+  Inbox lesbar.
+- `tools/welock_challenge_probe.py` akzeptiert 4-40-Byte-Statusframes mit `55 30` oder `55 44`
+  und sendet weiterhin nichts an das Schloss. Der Standard für das Akku-Byte gilt nur für die
+  dokumentierten 19-Byte- und 4-Byte-`55 30`-Layouts; andere Layouts verlangen ein
+  ausdrückliches `--battery`.
+
+### Geändert
+- Eine abgebrochene Erfassung oder ein fehlgeschlagenes Beenden der Benachrichtigung liefert
+  jetzt `NEEDS_MORE_DATA` mit dem ausdrücklichen Grund `capture_interrupted` oder
+  `notify_stop_failed` statt eines Ready-Verdicts.
+- `--analyze` und die Vorschau zeigen den Erfassungszustand (vollständig oder abgebrochen).
+
 ## [3.3.0-rc.3] - 2026-12-25
 
 ### Hinzugefügt
