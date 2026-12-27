@@ -2,6 +2,7 @@
 
 German version: [COMMUNITY_RE_PLAN.de.md](COMMUNITY_RE_PLAN.de.md).
 For the step-by-step contributor instructions see [COMMUNITY_RE_PLAYBOOK.md](COMMUNITY_RE_PLAYBOOK.md).
+Current model evidence and open-issue priorities: [EVIDENCE.md](EVIDENCE.md).
 Status: `VERIFIED` (static + local tests), 2026-12-27. **No live hardware verification** of the
 collector or of the extended challenge probe is claimed.
 
