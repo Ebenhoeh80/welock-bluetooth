@@ -32,7 +32,7 @@ Alle Werkzeuge sind plattformunabhängig geschrieben und verfügen über passend
 
 ## Experimentelle Multi-Capture-Challenge-Probe
 
-`welock_challenge_probe.py` kann mehrere lokale 19-Byte-`55 30`-Captures mit jeweils einem offiziellen 15-Byte-`U1`-Frame kreuzvalidieren. Für jeden Kandidaten werden die Kandidatenarten `u8`, `u16le` und `u16be` getestet. Ein Feld gilt nur dann als eindeutig, wenn sein Wert aus jedem Capture-Paar exakt das jeweilige Cloud-U1-Frame erzeugt.
+`welock_challenge_probe.py` kann mehrere lokale 4-40-Byte-Status-Captures mit Header `55 30` oder `55 44` und jeweils einem offiziellen 15-Byte-`U1`-Frame kreuzvalidieren. Für jeden Kandidaten ab Byteposition 2 werden die Kandidatenarten `u8`, `u16le` und `u16be` getestet (49 Felder bei 19 Byte, bis zu 112 bei 40 Byte). Ein Feld gilt nur dann als eindeutig, wenn sein Wert aus jedem Capture-Paar exakt das jeweilige Cloud-U1-Frame erzeugt. Für Layouts ohne bekannte Akku-Position (z. B. 5-Byte-`55 44` oder 5-Byte-`55 30`) muss `--battery` ausdrücklich angegeben werden; Standard ist Byte 2 bei 19-Byte-`55 30` und Byte 3 bei 4-Byte-`55 30`.
 
 ```bash
 python tools/welock_challenge_probe.py \
@@ -47,7 +47,7 @@ Die Positionsargumente für genau ein Capture-Paar bleiben weiterhin verfügbar:
 python tools/welock_challenge_probe.py frame.hex u1.hex --number <device-number> --name <device-name>
 ```
 
-Für das 19-Byte-TOUCAEBL51-Format kann die vollständige Antwort ohne Feldguessing geprüft werden:
+Für unterstützte Statusframes (z. B. das 19-Byte-TOUCAEBL51-Format oder ein 5-Byte-`55 30`-Frame) kann die vollständige Antwort ohne Feldguessing als `randomFactorData` geprüft werden:
 
 ```bash
 python tools/welock_challenge_probe.py \
@@ -56,7 +56,7 @@ python tools/welock_challenge_probe.py \
   --number <device-number> --name <device-name>
 ```
 
-Dieser Modus sendet keinen lokalen `randomFactor` und übermittelt stattdessen den vollständigen Frame als `randomFactorData` zusammen mit dem Akku aus Byte 2. Das Ergebnis kann eine Übereinstimmung oder eine Ablehnung liefern, ersetzt aber keine Hardwarebestätigung und keinen realen Write.
+Dieser Modus sendet keinen lokalen `randomFactor` und übermittelt stattdessen den vollständigen Frame als `randomFactorData` zusammen mit dem Akku (Standard Byte 2 bei 19-Byte-`55 30`, sonst `--battery`). Das Ergebnis kann eine Übereinstimmung oder eine Ablehnung liefern, ersetzt aber keine Hardwarebestätigung und keinen realen Write. Je nach Framelänge fragt die Probe die Cloud bis zu 112 Mal pro Capture-Paar.
 
 Redacted-Ausgaben sind beispielsweise:
 
@@ -80,12 +80,14 @@ Für neue Schlossmodelle steht jetzt ein geführter, rein lesender Weg zur Verf�
 - [Plan & Strategie (DE)](../docs/COMMUNITY_RE_PLAN.de.md) · [Plan & strategy (EN)](../docs/COMMUNITY_RE_PLAN.md)
 - [Besitzer-Analyse (Minimalpfad)](../docs/OWNER_ANALYSIS.md)
 
-Werkzeuge: `welock_re_kit.py` (GATT-Inventar, `55 30`/optional `55 44`-Statuserfassung, Vorschau,
-`--analyze`), `welock_re_contract.py` (Ergebnis-Schema 2, neu berechnetes Verdict, Redaktionsprüfung)
-und `welock_analysis_inbox.py` (GET-only-Prüfung eingehender Issues für den Maintainer, Schema 1 und 2).
+Werkzeuge: `welock_re_kit.py` (GATT-Inventar, `55 30`/optional `55 44`-Statuserfassung,
+Erfassungsausgang, Vorschau, `--analyze`), `welock_re_contract.py` (Ergebnis-Schema 3 mit
+Altprüfung für Schema 2, neu berechnetes Verdict, Redaktionsprüfung) und `welock_analysis_inbox.py`
+(GET-only-Prüfung eingehender Issues für den Maintainer, Schema 1, 2 und 3).
 Das Kit sendet ausschließlich die beiden bekannten Statusanfragen, niemals einen Entsperrbefehl,
-und speichert für unbekannte Frame-Layouts keine Rohbytes. Ein Status-Verdict ist **kein** Beleg für
-Entsperr- oder Challenge-Semantik.
+und speichert für unbekannte Frame-Layouts keine Rohbytes - nur Länge, Header-Treffer und
+konstante/wechselnde Positionen. Ein Status-Verdict ist **kein** Beleg für Entsperr- oder
+Challenge-Semantik.
 
 ```bash
 python tools/welock_re_kit.py --explain

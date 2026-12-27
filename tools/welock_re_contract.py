@@ -5,7 +5,7 @@ A result document is produced locally by `welock_re_kit.py` and checked by
 
 - no account data, device number, e-mail or Bluetooth address;
 - no unlock command and no cloud unlock request;
-- no raw bytes for unknown frame layouts (length and varying positions only).
+- no raw bytes for unknown frame layouts (length, header match and position equality only).
 
 The verdict is never trusted from the submitter: `verdict_for()` recomputes it
 from the observations. It can certify a *status/battery* layout only. Unlock
@@ -27,9 +27,12 @@ except ImportError:
     from tools.welock_owner_analysis import find_secrets
     from tools.welock_protocol import NOTIFY_UUID, WRITE_UUID
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+LEGACY_SCHEMA_VERSIONS = (2,)
+SUPPORTED_SCHEMA_VERSIONS = (2, 3)
 TOOL_NAME = "welock_re_kit"
-TOOL_VERSION = "1"
+TOOL_VERSION = "2"
+TOOL_VERSIONS = {2: "1", 3: "2"}
 
 KNOWN_FRAME_LENGTHS = (0, 4, 19)
 REQUESTS = ("55_30", "55_44")
@@ -38,6 +41,7 @@ MAX_FRAMES = 40
 MAX_REQUESTS = len(REQUESTS)
 MAX_GATT_ENTRIES = 20
 MAX_POSITIONS = 64
+STOP_REASONS = ("none", "write_error")
 
 DOCUMENT_KEYS = {
     "schema",
@@ -50,6 +54,16 @@ DOCUMENT_KEYS = {
     "verdict",
 }
 OBSERVATION_KEYS = {"gatt", "requests", "frames", "frame_shapes", "unknown_shapes"}
+OBSERVATION_KEYS_V3 = OBSERVATION_KEYS | {"capture"}
+CAPTURE_KEYS = {
+    "completed",
+    "stop_reason",
+    "stopped_request",
+    "stopped_step",
+    "notify_stop_error",
+}
+FRAME_KEYS = {"request", "index", "length", "hex", "classification"}
+UNKNOWN_FRAME_KEYS = FRAME_KEYS | {"header_match", "position_matches"}
 GATT_KEYS = {"service_uuids", "characteristics", "nus_write_uuid", "nus_notify_uuid"}
 VERDICT_KEYS = {"status", "evidence", "checks", "next_action"}
 
@@ -95,44 +109,80 @@ def positions_by_variance(frames: Sequence[bytes], length: int) -> tuple[list[in
 
 
 def build_shapes(
-    frames: Sequence[dict[str, Any]],
+    frames: Sequence[dict[str, Any]], schema: int = SCHEMA_VERSION
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Cluster recorded frames by (request, length) and report position variance only."""
-    grouped: dict[tuple[str, int], list[bytes | None]] = {}
+    grouped: dict[tuple[str, int], list[dict[str, Any]]] = {}
     for frame in frames:
         key = (str(frame["request"]), int(frame["length"]))
-        text = frame.get("hex")
-        if text is None:
-            grouped.setdefault(key, []).append(None)
-            continue
-        if not isinstance(text, str):
-            continue
-        payload = bytes.fromhex(text) if text else b""
-        if frame["length"] != len(payload):
-            continue
-        grouped.setdefault(key, []).append(payload)
+        grouped.setdefault(key, []).append(frame)
     shapes: list[dict[str, Any]] = []
     unknown: list[dict[str, Any]] = []
-    for (request, length), samples in sorted(grouped.items()):
+    for (request, length), entries in sorted(grouped.items()):
         if length in KNOWN_FRAME_LENGTHS:
-            known_samples = [sample for sample in samples if sample is not None]
+            known_samples: list[bytes] = []
+            for frame in entries:
+                text = frame.get("hex")
+                if not isinstance(text, str):
+                    continue
+                payload = bytes.fromhex(text) if text else b""
+                if length != len(payload):
+                    continue
+                known_samples.append(payload)
             constant, varying = positions_by_variance(known_samples, length)
             shapes.append(
                 {
                     "request": request,
                     "length": length,
-                    "count": len(samples),
+                    "count": len(known_samples),
                     "constant_positions": constant,
                     "varying_positions": varying,
                 }
             )
-        else:
-            # No raw bytes are kept for unknown layouts, so positions cannot be computed.
+        elif schema >= 3:
+            # Schema 3 records only privacy-safe shape metadata: whether the frame starts
+            # with the expected header and which positions equal the first frame of its
+            # (request, length) group. No byte values are stored or derivable from it.
+            header_matches = sum(1 for frame in entries if frame.get("header_match") is True)
+            matches = [frame.get("position_matches") for frame in entries]
+            constant_v3: list[int] | None
+            varying_v3: list[int] | None
+            if (
+                length <= MAX_POSITIONS
+                and matches
+                and all(isinstance(item, list) for item in matches)
+            ):
+                varying_set: set[int] = set()
+                for item in matches:
+                    if not isinstance(item, list):
+                        continue
+                    same = set(item)
+                    varying_set.update(
+                        position for position in range(length) if position not in same
+                    )
+                varying_v3 = sorted(varying_set)
+                constant_v3 = [
+                    position for position in range(length) if position not in varying_set
+                ]
+            else:
+                constant_v3, varying_v3 = None, None
             unknown.append(
                 {
                     "request": request,
                     "length": length,
-                    "count": len(samples),
+                    "count": len(entries),
+                    "constant_positions": constant_v3,
+                    "varying_positions": varying_v3,
+                    "header_match_count": header_matches,
+                }
+            )
+        else:
+            # Schema 2 kept no per-frame shape metadata, so no positions can be computed.
+            unknown.append(
+                {
+                    "request": request,
+                    "length": length,
+                    "count": len(entries),
                     "varying_positions": None,
                 }
             )
@@ -174,6 +224,12 @@ def verdict_for(doc: dict[str, Any]) -> dict[str, Any]:
         evidence.append("standard_nus_uuids")
     else:
         reasons.append("nonstandard_nus")
+    capture = obs.get("capture")
+    if isinstance(capture, dict):
+        if capture.get("completed") is False:
+            reasons.append("capture_interrupted")
+        if capture.get("notify_stop_error") is True:
+            reasons.append("notify_stop_failed")
     if len(known_4b) >= 2 and not known_19b and not unknown_30:
         evidence.append("known_4b_status_layout")
         if battery_ok is True:
@@ -208,6 +264,11 @@ def verdict_for(doc: dict[str, Any]) -> dict[str, Any]:
         if known_4b and known_19b:
             reasons.append("mixed_status_layouts")
         status, next_action = NEEDS_DATA_STATUS, "collect_more_read_only_captures"
+    if isinstance(capture, dict) and (
+        capture.get("completed") is False or capture.get("notify_stop_error") is True
+    ):
+        # A partial capture or failed notification cleanup must never look ready.
+        status, next_action = NEEDS_DATA_STATUS, "collect_more_read_only_captures"
     return {
         "status": status,
         "evidence": evidence,
@@ -224,11 +285,13 @@ def validate_document(doc: Any) -> list[str]:
     problems: list[str] = []
     if set(doc) != DOCUMENT_KEYS:
         problems.append("keys")
-    if doc.get("schema") != SCHEMA_VERSION or type(doc.get("schema")) is not int:
+    schema = doc.get("schema")
+    if type(schema) is not int or schema not in SUPPORTED_SCHEMA_VERSIONS:
         problems.append("schema")
+        return problems
     if doc.get("tool") != TOOL_NAME:
         problems.append("tool")
-    if doc.get("tool_version") != TOOL_VERSION:
+    if doc.get("tool_version") != TOOL_VERSIONS[schema]:
         problems.append("tool_version")
     if not isinstance(doc.get("model"), str) or not re.fullmatch(
         r"[A-Za-z0-9]{3,32}", doc["model"]
@@ -244,13 +307,18 @@ def validate_document(doc: Any) -> list[str]:
         problems.append("created")
 
     obs = doc.get("observation")
-    if not isinstance(obs, dict) or set(obs) != OBSERVATION_KEYS:
+    expected_obs = OBSERVATION_KEYS_V3 if schema >= 3 else OBSERVATION_KEYS
+    if not isinstance(obs, dict) or set(obs) != expected_obs:
         problems.append("observation")
         return problems
     problems.extend(_gatt_problems(obs["gatt"]))
     problems.extend(_requests_problems(obs["requests"]))
-    problems.extend(_frames_problems(obs["frames"]))
-    problems.extend(_shapes_problems(obs["frame_shapes"], obs["unknown_shapes"], obs["frames"]))
+    problems.extend(_frames_problems(obs["frames"], schema))
+    problems.extend(
+        _shapes_problems(obs["frame_shapes"], obs["unknown_shapes"], obs["frames"], schema)
+    )
+    if schema >= 3:
+        problems.extend(_capture_problems(obs["capture"], obs["requests"]))
     if not problems:
         problems.extend(_verdict_problems(doc.get("verdict"), doc))
     return problems
@@ -314,19 +382,58 @@ def _requests_problems(requests: Any) -> list[str]:
     return problems
 
 
-def _frames_problems(frames: Any) -> list[str]:
+def _capture_problems(capture: Any, requests: Any) -> list[str]:
+    if not isinstance(capture, dict) or set(capture) != CAPTURE_KEYS:
+        return ["observation.capture"]
+    problems: list[str] = []
+    if type(capture["completed"]) is not bool:
+        problems.append("observation.capture.completed")
+    if capture["stop_reason"] not in STOP_REASONS:
+        problems.append("observation.capture.stop_reason")
+    if capture["stop_reason"] == "none":
+        if capture["completed"] is not True:
+            problems.append("observation.capture.completed")
+        if capture["stopped_request"] is not None:
+            problems.append("observation.capture.stopped_request")
+        if capture["stopped_step"] is not None:
+            problems.append("observation.capture.stopped_step")
+    elif capture["stop_reason"] == "write_error":
+        if capture["completed"] is not False:
+            problems.append("observation.capture.completed")
+        stopped_request = capture["stopped_request"]
+        if stopped_request not in REQUESTS:
+            problems.append("observation.capture.stopped_request")
+        step = capture["stopped_step"]
+        if type(step) is not int or not 1 <= step <= 20:
+            problems.append("observation.capture.stopped_step")
+        elif isinstance(requests, list) and stopped_request in REQUESTS:
+            requested = [
+                item["count"]
+                for item in requests
+                if isinstance(item, dict) and item.get("kind") == stopped_request
+            ]
+            if not requested or step > requested[0]:
+                problems.append("observation.capture.stopped_step")
+    if type(capture["notify_stop_error"]) is not bool:
+        problems.append("observation.capture.notify_stop_error")
+    return problems
+
+
+def _frames_problems(frames: Any, schema: int) -> list[str]:
     if not isinstance(frames, list) or not 1 <= len(frames) <= MAX_FRAMES:
         return ["observation.frames"]
     problems: list[str] = []
+    seen_unknown: set[tuple[str, int]] = set()
     for index, frame in enumerate(frames):
         name = f"observation.frames[{index}]"
-        if not isinstance(frame, dict) or set(frame) != {
-            "request",
-            "index",
-            "length",
-            "hex",
-            "classification",
-        }:
+        if not isinstance(frame, dict):
+            problems.append(name)
+            continue
+        classification = frame.get("classification")
+        expected_keys = (
+            UNKNOWN_FRAME_KEYS if schema >= 3 and classification == "unknown" else FRAME_KEYS
+        )
+        if set(frame) != expected_keys:
             problems.append(name)
             continue
         if frame["request"] not in REQUESTS:
@@ -342,6 +449,8 @@ def _frames_problems(frames: Any) -> list[str]:
                 problems.append(name + ".hex")
             if frame["classification"] != "unknown":
                 problems.append(name + ".classification")
+            if schema >= 3:
+                problems.extend(_unknown_metadata_problems(name, frame, length, seen_unknown))
             continue
         text = frame["hex"]
         if not isinstance(text, str) or len(text) != 2 * length or not HEX.fullmatch(text):
@@ -353,10 +462,45 @@ def _frames_problems(frames: Any) -> list[str]:
     return problems
 
 
-def _shapes_problems(shapes: Any, unknown: Any, frames: Sequence[dict[str, Any]]) -> list[str]:
+def _unknown_metadata_problems(
+    name: str,
+    frame: dict[str, Any],
+    length: int,
+    seen_unknown: set[tuple[str, int]],
+) -> list[str]:
+    problems: list[str] = []
+    if type(frame.get("header_match")) is not bool:
+        problems.append(name + ".header_match")
+    matches = frame.get("position_matches")
+    key = (frame["request"], length)
+    first = key not in seen_unknown
+    seen_unknown.add(key)
+    if length > MAX_POSITIONS:
+        if matches is not None:
+            problems.append(name + ".position_matches")
+        return problems
+    if (
+        not isinstance(matches, list)
+        or not all(type(item) is int for item in matches)
+        or matches != sorted(set(matches))
+        or any(not 0 <= item < length for item in matches)
+    ):
+        problems.append(name + ".position_matches")
+        return problems
+    if first and matches != list(range(length)):
+        problems.append(name + ".position_matches")
+    return problems
+
+
+def _shapes_problems(
+    shapes: Any,
+    unknown: Any,
+    frames: Sequence[dict[str, Any]],
+    schema: int,
+) -> list[str]:
     if not isinstance(shapes, list) or not isinstance(unknown, list):
         return ["observation.frame_shapes", "observation.unknown_shapes"]
-    expected_shapes, expected_unknown = build_shapes(frames)
+    expected_shapes, expected_unknown = build_shapes(frames, schema)
     if shapes != expected_shapes:
         return ["observation.frame_shapes"]
     if unknown != expected_unknown:

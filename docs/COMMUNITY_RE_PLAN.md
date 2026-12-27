@@ -2,8 +2,8 @@
 
 German version: [COMMUNITY_RE_PLAN.de.md](COMMUNITY_RE_PLAN.de.md).
 For the step-by-step contributor instructions see [COMMUNITY_RE_PLAYBOOK.md](COMMUNITY_RE_PLAYBOOK.md).
-Status: `VERIFIED` (static + local tests), 2026-12-26. **No live hardware verification** of the
-new collector is claimed.
+Status: `VERIFIED` (static + local tests), 2026-12-27. **No live hardware verification** of the
+collector or of the extended challenge probe is claimed.
 
 ## 1. Objective and division of work
 
@@ -57,10 +57,13 @@ duplicating them:
   `tools/welock_protocol.py` (`BATTERY_REQUEST`, `STATUS_REQUEST`, NUS UUIDs),
   read-only cloud endpoints in `tools/welock_cloud_login.py` (`DEVICES_PATH`).
 - **New in this kit:** `tools/welock_re_kit.py` (GATT inventory, `55 30`/optional `55 44`
-  capture, shape clustering, preview, `--analyze`), `tools/welock_re_contract.py` (schema 2,
-  recomputed verdict, redaction recheck).
-- **Extended additively:** `tools/welock_analysis_inbox.py` accepts both schema 1
-  (`welock_owner_analysis`) and schema 2 (`welock_re_kit`) issues with GET-only `gh api`.
+  capture, capture outcome, shape clustering, preview, `--analyze`), `tools/welock_re_contract.py`
+  (schema 3, schema 2 legacy validation, recomputed verdict, redaction recheck).
+- **Extended additively:** `tools/welock_analysis_inbox.py` accepts schema 1
+  (`welock_owner_analysis`), schema 2 and schema 3 (`welock_re_kit`) issues with GET-only
+  `gh api`. `tools/welock_challenge_probe.py` accepts 4-40 byte status frames starting with
+  `55 30` or `55 44`; it still sends nothing to the lock and asks the cloud unlock-command
+  endpoint for candidate fields (up to 112 requests for a 40-byte frame).
 - **New form:** `.github/ISSUE_TEMPLATE/community-re-result.yml`.
 
 Hard safety rules in code, not just in prose:
@@ -71,8 +74,14 @@ Hard safety rules in code, not just in prose:
 2. The kit never imports or calls `request_unlock_command()` or any cloud unlock endpoint.
 3. There is no `--yes` switch and no non-interactive save. The exact phrase
    `I UNDERSTAND AND ACCEPT` and a separate `yes` before saving are required.
-4. Frames of unknown length are stored as `length`, `count` and `varying_positions: null` —
-   never raw hex. Known lengths (0, 4, 19 bytes) follow the existing owner-analysis policy.
+4. Frames of unknown length are never stored as raw hex. Schema 3 records only privacy-safe
+   shape metadata: `header_match` (whether the frame starts with the request header) and
+   `position_matches` (positions equal to the first frame of the same request/length group).
+   Shapes report `constant_positions`, `varying_positions` and `header_match_count`; no byte
+   values or cross-position equality are derivable. Frames longer than 64 bytes keep length and
+   count only. Known lengths (0, 4, 19 bytes) follow the existing owner-analysis policy.
+   `capture` records `completed`, `stop_reason`, `stopped_request`, `stopped_step` and
+   `notify_stop_error`, so interrupted partial captures stay explicit and schema-valid.
 5. `save_checked()` rejects the document if `find_secrets()` finds a Bluetooth address, e-mail,
    `U1...` command or known owner identifier, or if the contract validator finds any problem.
 
@@ -84,11 +93,15 @@ Hard safety rules in code, not just in prose:
 - [x] Additive maintainer inbox support for schema 2.
 - [x] Bilingual plan, playbook, issue form and index links.
 - [x] Regression tests for contract, collector gate, redaction and inbox.
-- [ ] PR review, CI green, merge to `main` (no tag or release; documentation/tool addition only).
+- [x] PR review, CI green, merge to `main` (#70, #71).
 
-### Phase 2 — First real owner results
+### Phase 2 — First real owner results (schema 3)
 - Owners of open hardware-blocked issues (#34 TOUCAEBL51, #58 SBR00PRO09, #67 TouchEBL41) run
   the kit on their own devices and submit the redacted JSON via the new form.
+- Issue #58 reported a 5-byte `55 30` answer whose byte positions were previously lost; issue
+  #34 reported a write interruption after partial `55 30` frames. Schema 3 keeps header match,
+  constant/varying positions and the capture outcome for exactly these cases; the challenge probe
+  can now test 4-40 byte `55 30`/`55 44` frames.
 - Maintainer runs `welock_analysis_inbox.py` and records `READY_FOR_STATUS_SUPPORT` /
   `EXPERIMENTAL_19B_FALLBACK` / `NEEDS_MORE_DATA` per issue, with evidence level.
 - Zero new unlock claims without paired hardware + app evidence.
@@ -112,8 +125,10 @@ Hard safety rules in code, not just in prose:
   hardware captures are expected from owners in Phase 2.
 - **No claim about app-side protocols:** the kit does not reconstruct HCI snoops, cloud keys,
   reset/activation opcodes or unlock payloads.
-- **Existing tool risks remain out of scope:** `welock_unlock.py`, `welock_offline_oracle.py`
-  and other legacy research tools can send writes or many cloud unlock-command requests. Owners
+- **Existing tool risks remain out of scope:** `welock_unlock.py`, `welock_offline_oracle.py`,
+  `welock_challenge_probe.py` and other legacy research tools can send writes or many cloud
+  unlock-command requests (the extended challenge probe issues up to 112 cloud requests per
+  40-byte frame and capture, can end the app session and never sends to the lock). Owners
   following this playbook never need to run them. Narrowing those legacy gates is a separate task.
 - **No access to third-party devices or accounts:** running the kit against someone else's lock
   is out of scope and prohibited by the disclaimer and issue confirmations.

@@ -1,9 +1,10 @@
-"""Find which field of a 19-byte status answer is the challenge, locally and without writing to a lock.
+"""Find which field of a 4-40 byte status answer is the challenge, locally, without a lock write.
 
 For every candidate field the WeLock cloud is asked for an unlock command, and the answer is
-compared with the official command from a local capture. Only the name of the matching field
-is printed. Command bytes, addresses, tokens and account data are never printed or logged.
-Nothing is sent to the lock.
+compared with the official command from a local capture. Supported are 4-40 byte frames starting
+with 55 30 or 55 44, so a 5-byte unknown status frame can be tested too. Only the name of the
+matching field is printed. Command bytes, addresses, tokens and account data are never printed
+or logged. Nothing is sent to the lock.
 """
 
 from __future__ import annotations
@@ -34,18 +35,20 @@ except ImportError:
         post_form,
     )
 
-STATUS_LENGTH = 19
+STATUS_LENGTH = 19  # legacy default for the TOUCAEBL51 example
 STATUS_HEADER = b"\x55\x30"
+MIN_STATUS_LENGTH = 4
+MAX_STATUS_LENGTH = 40
+STATUS_HEADERS = (b"\x55\x30", b"\x55\x44")
 BATTERY_INDEX = 2  # byte 2 matched the cloud battery level in issue #34; the battery is passed on
 COMMAND_LENGTH = 15
 COMMAND_PREFIX = b"U1"
 # Candidate names and values are derived; private frame or command bytes are never rendered.
 FIRST_CANDIDATE_INDEX = 2
-LAST_CANDIDATE_INDEX = 18
-LAST_PAIR_START = 17
 _SAFE_ERROR_DETAILS = {
     "The frame has no plausible battery level.",
     "A capture battery value is outside the 0 to 100 percent range.",
+    "A battery value is required for this frame layout.",
 }
 
 
@@ -75,10 +78,11 @@ class UnlockOracle(Protocol):
 def candidates(frame: bytes) -> list[tuple[str, int]]:
     """Return u8, u16le and u16be candidates (49 fields for a 19-byte frame)."""
     validate_frame(frame)
+    last = len(frame) - 1
     found: list[tuple[str, int]] = []
-    for index in range(FIRST_CANDIDATE_INDEX, LAST_CANDIDATE_INDEX + 1):
+    for index in range(FIRST_CANDIDATE_INDEX, last + 1):
         found.append((f"u8[{index}]", frame[index]))
-    for index in range(FIRST_CANDIDATE_INDEX, LAST_PAIR_START + 1):
+    for index in range(FIRST_CANDIDATE_INDEX, last):
         found.append((f"u16le[{index}:{index + 2}]", frame[index] | (frame[index + 1] << 8)))
         found.append((f"u16be[{index}:{index + 2}]", (frame[index] << 8) | frame[index + 1]))
     return found
@@ -94,8 +98,31 @@ def load_hex(path: Path) -> bytes:
 
 
 def validate_frame(frame: bytes) -> None:
-    if len(frame) != STATUS_LENGTH or frame[:2] != STATUS_HEADER:
-        raise ValueError("The status frame must be 19 bytes starting with 55 30.")
+    if not MIN_STATUS_LENGTH <= len(frame) <= MAX_STATUS_LENGTH or frame[:2] not in STATUS_HEADERS:
+        raise ValueError("The status frame must be 4 to 40 bytes starting with 55 30 or 55 44.")
+
+
+def frame_label(frame: bytes) -> str:
+    return f"{len(frame)}-Byte-{frame[:2].hex('-')}"
+
+
+def default_battery_index(frame: bytes) -> int | None:
+    """Return the documented battery byte for known layouts only; never guess others."""
+    if frame[:2] == b"\x55\x30":
+        if len(frame) == 19:
+            return BATTERY_INDEX
+        if len(frame) == 4:
+            return 3
+    return None
+
+
+def capture_battery(frame: bytes, explicit: int | None) -> int:
+    if explicit is not None:
+        return explicit
+    index = default_battery_index(frame)
+    if index is None:
+        raise ValueError("A battery value is required for this frame layout.")
+    return frame[index]
 
 
 def validate_command(command: bytes) -> None:
@@ -156,6 +183,8 @@ def cross_capture_matches(
         oracle = oracle_factory(frame)
         pair_matches: set[str] = set()
         for name in surviving:
+            if name not in frame_candidates:
+                continue
             value = frame_candidates[name]
             try:
                 command = oracle.command_for(value)
@@ -174,7 +203,7 @@ def cross_capture_matches(
 def frame_data_matches(
     pairs: Sequence[tuple[bytes, bytes]], oracle_factory
 ) -> tuple[bool, int, str | None]:
-    """Test the 19-byte frame as the cloud's randomFactorData, without guessing fields."""
+    """Test the complete status frame as the cloud's randomFactorData, without guessing fields."""
     if not pairs:
         raise ValueError("At least one capture pair is required.")
     matched = True
@@ -197,12 +226,18 @@ def frame_data_matches(
     return matched, failures, first_error
 
 
-def frame_data_verdict(matched: bool, failures: int, first_error: str | None = None) -> str:
+def frame_data_verdict(
+    matched: bool,
+    failures: int,
+    first_error: str | None = None,
+    frame: bytes | None = None,
+) -> str:
     if failures:
         detail = f" ({first_error})" if first_error else ""
         return f"Fehler: Cloud-Anfrage oder -Antwort fehlgeschlagen{detail}"
     if matched:
-        return "Treffer: randomFactorData (19-Byte-55-30)"
+        label = frame_label(frame) if frame is not None else "19-Byte-55-30"
+        return f"Treffer: randomFactorData ({label})"
     return "kein Treffer"
 
 
@@ -244,7 +279,7 @@ class CloudOracle:
         return self._command_from_data(data)
 
     def command_for_frame(self, frame: bytes) -> bytes:
-        """Ask the cloud with the 19-byte status frame, as randomFactorData."""
+        """Ask the cloud with the complete status frame, as randomFactorData."""
         if self._session.access_token is None:
             raise CloudError("No active cloud login.")
         validate_frame(frame)
@@ -282,7 +317,7 @@ def main(argv: list[str] | None = None) -> int:
         "frame_file",
         type=Path,
         nargs="?",
-        help="File with one 19-byte status frame (hex).",
+        help="File with one 4-40 byte status frame (hex) starting with 55 30 or 55 44.",
     )
     parser.add_argument(
         "official_file",
@@ -315,12 +350,15 @@ def main(argv: list[str] | None = None) -> int:
         "--battery",
         type=int,
         default=None,
-        help="Battery value sent to the cloud (default: byte 2 of the frame).",
+        help=(
+            "Battery value sent to the cloud (default: known layout byte; "
+            "required for other layouts)."
+        ),
     )
     parser.add_argument(
         "--frame-data",
         action="store_true",
-        help="Send the complete 19-byte 55-30 frame as randomFactorData, without guessing a field.",
+        help="Send the complete status frame as randomFactorData, without guessing a field.",
     )
     parser.add_argument(
         "--account",
@@ -360,11 +398,22 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Fehler: {exc}", file=sys.stderr)
         return 1
 
-    frame = pairs[0][0]
-    battery = args.battery if args.battery is not None else frame[BATTERY_INDEX]
-    if not 0 <= battery <= 100:
+    explicit_battery = args.battery
+    if explicit_battery is not None and not 0 <= explicit_battery <= 100:
         print("Error: --battery must be between 0 and 100.", file=sys.stderr)
         return 1
+    for capture_frame, _ in pairs:
+        try:
+            resolved = capture_battery(capture_frame, explicit_battery)
+        except ValueError:
+            print(
+                "Error: this frame layout has no known battery byte; pass --battery (0-100).",
+                file=sys.stderr,
+            )
+            return 1
+        if not 0 <= resolved <= 100:
+            print("Error: --battery must be between 0 and 100.", file=sys.stderr)
+            return 1
 
     if not args.yes:
         print("This logs the WeLock app out of your account. No lock is contacted.")
@@ -385,29 +434,26 @@ def main(argv: list[str] | None = None) -> int:
     if args.frame_data:
 
         def frame_oracle_factory(capture_frame: bytes):
-            capture_battery = (
-                args.battery if args.battery is not None else capture_frame[BATTERY_INDEX]
-            )
-            if not 0 <= capture_battery <= 100:
+            value = capture_battery(capture_frame, explicit_battery)
+            if not 0 <= value <= 100:
                 raise ValueError("A capture battery value is outside the 0 to 100 percent range.")
-            return CloudOracle(session, args.number, args.name, capture_battery)
+            return CloudOracle(session, args.number, args.name, value)
 
         matched, failures, first_error = frame_data_matches(pairs, frame_oracle_factory)
-        print(frame_data_verdict(matched, failures, first_error))
+        print(frame_data_verdict(matched, failures, first_error, frame=pairs[0][0]))
     elif len(pairs) == 1:
         found = candidates(pairs[0][0])
+        battery = capture_battery(pairs[0][0], explicit_battery)
         oracle = CloudOracle(session, args.number, args.name, battery)
         matches, failures = find_match(oracle, pairs[0][1], found)
         print(verdict(matches, failures, len(found)))
     else:
 
         def oracle_factory(capture_frame: bytes):
-            capture_battery = (
-                args.battery if args.battery is not None else capture_frame[BATTERY_INDEX]
-            )
-            if not 0 <= capture_battery <= 100:
+            value = capture_battery(capture_frame, explicit_battery)
+            if not 0 <= value <= 100:
                 raise ValueError("A capture battery value is outside the 0 to 100 percent range.")
-            return CloudOracle(session, args.number, args.name, capture_battery)
+            return CloudOracle(session, args.number, args.name, value)
 
         matches, failures = cross_capture_matches(pairs, oracle_factory)
         print(cross_capture_verdict(matches, failures, len(pairs)))

@@ -36,6 +36,19 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(len(found), 49)
         self.assertEqual(len({name for name, _ in found}), 49)
 
+    def test_a_5_byte_55_44_frame_candidates(self) -> None:
+        frame = b"\x55\x44\x00\xaa\xbb"
+        self.assertEqual(
+            [name for name, _ in probe.candidates(frame)],
+            ["u8[2]", "u8[3]", "u8[4]", "u16le[2:4]", "u16be[2:4]", "u16le[3:5]", "u16be[3:5]"],
+        )
+
+    def test_a_40_byte_frame_is_supported(self) -> None:
+        frame = b"\x55\x30" + bytes(range(2, 40))
+        found = probe.candidates(frame)
+        self.assertEqual(len(found), 112)
+        self.assertEqual(len({name for name, _ in found}), 112)
+
     def test_byte_two_is_tested_as_single_byte_and_as_pair(self) -> None:
         names = {name for name, _ in probe.candidates(FRAME)}
         self.assertIn("u8[2]", names)
@@ -118,6 +131,16 @@ class MatchTests(unittest.TestCase):
         self.assertEqual(matches, [])
         self.assertEqual(probe.cross_capture_verdict(matches, failures, 2), "kein Treffer")
 
+    def test_cross_capture_drops_candidates_missing_in_shorter_frame(self) -> None:
+        short = b"\x55\x44\x12\x3c\x05"
+        official = fake_command(FRAME[2])
+        matches, failures = probe.cross_capture_matches(
+            [(FRAME, official), (short, official)],
+            lambda frame: FakeOracle(),
+        )
+        self.assertEqual(matches, ["u8[2]"])
+        self.assertEqual(failures, 0)
+
     def test_full_frame_match_is_tested_without_a_challenge_field(self) -> None:
         class FrameOracle:
             def __init__(self, frame: bytes) -> None:
@@ -139,6 +162,15 @@ class MatchTests(unittest.TestCase):
         self.assertEqual(
             probe.frame_data_verdict(matched, failures, first_error),
             "Treffer: randomFactorData (19-Byte-55-30)",
+        )
+        self.assertEqual(
+            probe.frame_data_verdict(matched, failures, first_error, frame=FRAME),
+            "Treffer: randomFactorData (19-Byte-55-30)",
+        )
+        short = b"\x55\x44\x00\x01\x02"
+        self.assertEqual(
+            probe.frame_data_verdict(True, 0, None, frame=short),
+            "Treffer: randomFactorData (5-Byte-55-44)",
         )
 
     def test_full_frame_mismatch_is_reported(self) -> None:
@@ -201,12 +233,28 @@ class VerdictTests(unittest.TestCase):
 
 
 class InputTests(unittest.TestCase):
-    def test_a_frame_must_be_19_bytes_with_header(self) -> None:
+    def test_a_frame_must_be_4_to_40_bytes_with_header(self) -> None:
         probe.validate_frame(FRAME)
+        probe.validate_frame(b"\x55\x44\x00\x3c")
+        probe.validate_frame(b"\x55\x30" + b"\x01" * 38)
+        for bad in (FRAME[:3], FRAME + b"\x00" * 22, b"\x55\x31" + FRAME[2:]):
+            with self.subTest(length=len(bad)):
+                with self.assertRaises(ValueError):
+                    probe.validate_frame(bad)
+
+    def test_default_battery_index_only_covers_known_layouts(self) -> None:
+        self.assertEqual(probe.default_battery_index(FRAME), 2)
+        self.assertEqual(probe.default_battery_index(b"\x55\x30\x01\x3c"), 3)
+        self.assertIsNone(probe.default_battery_index(b"\x55\x30\x00\x01\x02"))
+        self.assertIsNone(probe.default_battery_index(b"\x55\x44\x00\x01\x02\x03"))
+        self.assertIsNone(probe.default_battery_index(b"\x55\x44\x3c\x00\x00\x01\x02"))
+        self.assertEqual(probe.capture_battery(FRAME, None), FRAME[2])
+        self.assertEqual(
+            probe.capture_battery(b"\x55\x44\x00\x01\x02", 77),
+            77,
+        )
         with self.assertRaises(ValueError):
-            probe.validate_frame(FRAME[:18])
-        with self.assertRaises(ValueError):
-            probe.validate_frame(b"\x55\x31" + FRAME[2:])
+            probe.capture_battery(b"\x55\x44\x00\x01\x02", None)
 
     def test_a_command_must_be_15_bytes_starting_with_u1(self) -> None:
         probe.validate_command(fake_command(1))
@@ -236,6 +284,27 @@ class LiveGateTests(unittest.TestCase):
 
 
 class MainTests(unittest.TestCase):
+    def test_unknown_layout_requires_explicit_battery_before_login(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            frame = Path(directory) / "frame.hex"
+            official = Path(directory) / "u1.hex"
+            frame.write_text("5544000102", encoding="ascii")
+            official.write_text(fake_command(1).hex(), encoding="ascii")
+            with patch.object(probe, "CloudSession") as session:
+                result = probe.main(
+                    [
+                        str(frame),
+                        str(official),
+                        "--number",
+                        "123",
+                        "--name",
+                        "WeLockX",
+                        "--yes",
+                    ]
+                )
+        self.assertEqual(result, 1)
+        session.assert_not_called()
+
     def test_cross_capture_main_output_has_no_name_error(self) -> None:
         class Session:
             access_token = "TOKEN"

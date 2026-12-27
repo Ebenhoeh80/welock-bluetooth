@@ -49,6 +49,10 @@ reported as a timeout with no notification. The meaning of the five bytes is unk
 with response only acknowledges the write at the transport layer; it does not establish that the
 lock processed the request as a challenge query. The 19-byte experimental path uses the complete frame and waits for
 hardware correlation before being promoted from unconfirmed to supported.
+**Owner report (issue #58):** a SBR00PRO09 answers the read-only `55 30` request with a 5-byte
+frame instead of the 4-byte layout. Its byte fields are unknown; the integration reports the
+unexpected length and stops fail-closed without guessing a battery or challenge position.
+
 The battery sensor continues to use byte 2 of the `55 30` answer, and the local command table stays
 hidden because the challenge layout is not proven to fit the 256-command assumption.
 
@@ -59,7 +63,7 @@ payload or model-specific opcode:
 
 | Operation family | Observation | Evidence level |
 |---|---|---|
-| Status/battery (`55 30`) | 15-byte request and 4-byte or 19-byte notification layouts | hardware-observed for several app/lock families; model layout still required |
+| Status/battery (`55 30`) | 15-byte request and 4-byte, 19-byte or other notification lengths (5-byte reported for SBR00PRO09 in #58) | hardware-observed for several app/lock families; model layout still required |
 | 19-byte extended status (`55 30`) | full frame sent as `randomFactorData`, battery from byte 2 | experimental for TOUCAEBL51; unlock not hardware-confirmed |
 | Status app variant (`55 44`) | 30-byte app-derived status request; short unknown notifications have been observed | app-derived; not used as the primary TOUCAEBL51 unlock mapping |
 | Unlock command | cloud response beginning with `U1` on verified 4-byte models | hardware-verified on the direct-BLE reference model |

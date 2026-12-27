@@ -23,8 +23,8 @@ body:
   - type: textarea
     id: result_json
     attributes:
-      label: Result JSON (schema 2, from welock_re_kit.py)
-      description: Paste the full content of your welock-re-result-*.json file into the single code block below.
+      label: Result JSON (schema 3, from welock_re_kit.py)
+      description: Paste the full content of your welock-re-result-*.json file into the single code block below. Schema 2 files from older kit revisions are still accepted.
       render: json
       value: |
         ```json

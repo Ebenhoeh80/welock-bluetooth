@@ -20,8 +20,9 @@ It performs **read-only** analysis on your own lock:
 4. Up to 20 read-only `55 30` status requests and optionally up to 10 `55 44` status requests.
    These are the same status queries the integration already uses to read battery/challenge; they
    **do not unlock** the lock.
-5. Redaction, shape clustering, local verdict recomputation and one local JSON file that you
-   decide whether to save.
+5. Redaction, shape clustering (schema 3 keeps privacy-safe constant/varying byte positions,
+   header matches and the capture outcome for unknown layouts), local verdict recomputation and
+   one local JSON file that you decide whether to save.
 
 It **never** sends an unlock command, never calls a cloud unlock endpoint, never writes a lock
 setting and never publishes anything by itself. The verdict certifies a *status/battery layout*
@@ -77,8 +78,12 @@ Bluetooth request. At the end it prints a preview **without raw frames** and ask
 
 If more than one of your locks is nearby, move so only the target lock is in range and retry.
 If no answer arrives, stand closer, close the app and retry with `--count 10`. If a later BLE write or
-GATT cleanup fails, the kit preserves already collected notifications, shows the partial preview and
-allows the redacted result to be saved and submitted as `NEEDS_MORE_DATA` or another recomputed verdict.
+GATT cleanup fails, the kit preserves already collected notifications, records the capture outcome
+(`completed`, `stop_reason`, stopped request/step, notification-stop error), shows the partial
+preview and allows the redacted result to be saved and submitted as `NEEDS_MORE_DATA` or another
+recomputed verdict. Schema 3 result files record unknown layouts as length, header match and
+constant/varying positions only - never raw bytes. Result files from older schema 2 kit revisions
+remain readable by `--analyze` and the maintainer inbox.
 
 ## Step 4 — Verify the result locally (offline)
 
@@ -86,9 +91,9 @@ allows the redacted result to be saved and submitted as `NEEDS_MORE_DATA` or ano
 python welock_re_kit.py --analyze welock-re-result-MODEL-....json
 ```
 
-This checks the schema, recomputes the verdict, prints the redacted summary and the next action.
-**Do not edit the JSON to change the verdict** — the validator recomputes it and rejects forged
-claims.
+This checks the schema, recomputes the verdict, prints the redacted summary, the capture state
+and the next action. **Do not edit the JSON to change the verdict** — the validator recomputes it
+and rejects forged claims.
 
 Possible verdicts:
 
@@ -96,7 +101,7 @@ Possible verdicts:
 |---|---|---|
 | `READY_FOR_STATUS_SUPPORT` | Standard NUS UUIDs, consistent 4-byte `55 30` status layout, battery byte matches the cloud value | Open the `Community reverse-engineering result` issue, paste the single JSON block, add model/firmware if known |
 | `EXPERIMENTAL_19B_FALLBACK` | 19-byte `55 30` status layout with matching battery byte; unlock remains fail-closed | Same issue; state clearly that you did **not** test unlock |
-| `NEEDS_MORE_DATA` | No usable frames, unknown layouts, mismatched battery or nonstandard GATT | Same issue; include the redacted `steps`/open-points output and any non-sensitive model/firmware hint — do **not** send raw unknown frames |
+| `NEEDS_MORE_DATA` | No usable frames, unknown layouts, interrupted capture, mismatched battery or nonstandard GATT | Same issue; include the redacted `--analyze` output (capture state, open points such as `unknown_frame_shapes` or `capture_interrupted`) and any non-sensitive model/firmware hint — do **not** send raw unknown frames |
 
 ## Step 5 — Submit safely
 
@@ -127,7 +132,7 @@ and hardware evidence plus a mechanical check, and remains fail-closed until the
 | `None of your locks was found nearby` / `No lock of your account was found nearby` | Stand next to the lock, enable Bluetooth, close the WeLock app, retry |
 | `More than one of your locks is nearby` | Move away from other locks and retry |
 | `no answer in time` | Stand closer, retry with `--count 10`; still no answer → submit `NEEDS_MORE_DATA` |
-| `no answer in time or write was interrupted` | The kit preserves earlier notifications and saves a partial result only after a separate yes. Submit the recomputed verdict; do not infer unlock semantics. |
+| `no answer in time or write was interrupted` | The kit preserves earlier notifications, records the capture interruption and saves a partial result only after a separate yes. Submit the recomputed verdict; do not infer unlock semantics. |
 | `Refused: secret suspicion` or `Not saved: the content contains ...` | Do **not** remove the check; inspect which value triggered it on your own computer, remove it only if it is truly your own identifier, and re-run |
 | `Contract failure (...)` | Re-run the capture with an unmodified script; do not hand-edit the JSON |
 

@@ -157,7 +157,7 @@ class IssueCheckTests(unittest.TestCase):
 
 
 class CommunityKitInboxTests(unittest.TestCase):
-    def test_schema_2_issue_is_reported_with_recomputed_verdict(self) -> None:
+    def test_schema_3_issue_is_reported_with_recomputed_verdict(self) -> None:
         from tests.test_re_contract import sample_document
 
         line = inbox.check_issue(issue_with(json.dumps(sample_document())), None)
@@ -165,7 +165,14 @@ class CommunityKitInboxTests(unittest.TestCase):
         self.assertIn("model=TOUCAEBL51", line)
         self.assertNotIn("5530013c", line)
 
-    def test_schema_2_with_forged_verdict_is_rejected(self) -> None:
+    def test_schema_2_legacy_issue_is_still_accepted(self) -> None:
+        from tests.test_re_contract import legacy_schema2_document
+
+        line = inbox.check_issue(issue_with(json.dumps(legacy_schema2_document())), None)
+        self.assertTrue(line.startswith("#7 READY_FOR_STATUS_SUPPORT"))
+        self.assertNotIn("5530013c", line)
+
+    def test_schema_3_with_forged_verdict_is_rejected(self) -> None:
         from tests.test_re_contract import sample_document
 
         doc = sample_document()
@@ -173,7 +180,7 @@ class CommunityKitInboxTests(unittest.TestCase):
         line = inbox.check_issue(issue_with(json.dumps(doc)), None)
         self.assertIn("SCHEMA_FEHLER (verdict.checks)", line)
 
-    def test_schema_2_with_secret_is_rejected_without_values(self) -> None:
+    def test_schema_3_with_secret_is_rejected_without_values(self) -> None:
         from tests.test_re_contract import sample_document
 
         doc = copy.deepcopy(sample_document())

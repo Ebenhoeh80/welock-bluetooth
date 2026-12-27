@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0-rc.4] - 2026-12-27
+
+### Added
+- Community reverse-engineering kit for owners: `tools/welock_re_kit.py` reads the GATT
+  inventory, sends only the known read-only status requests (`55 30` and optional `55 44`),
+  redacts unknown frame layouts, previews without raw frames and saves one local JSON file only
+  after the exact confirmation phrase and a separate `yes`. `tools/welock_re_contract.py`
+  validates schema 3 and recomputes the verdict fail-closed without any challenge or unlock
+  claim. `tools/welock_analysis_inbox.py` accepts schema 1, 2 and 3 results with GET-only access.
+  A bilingual playbook, plan and `Community reverse-engineering result` issue form document the
+  process. Partial captures are preserved when a later BLE write or GATT cleanup fails.
+- Schema 3 shape metadata for unknown frame layouts records only whether the expected header
+  matched and which byte positions stay constant or vary relative to the first frame of the
+  same request/length group, plus the capture outcome (`completed`, `stop_reason`,
+  `stopped_request`, `stopped_step`, `notify_stop_error`). No raw unknown bytes are stored.
+  Schema 2 result files from older kit revisions remain readable by `--analyze` and the inbox.
+- `tools/welock_challenge_probe.py` accepts 4-40 byte status frames starting with `55 30` or
+  `55 44` and still sends nothing to the lock. The battery byte default applies only to the
+  documented 19-byte and 4-byte `55 30` layouts; other layouts require an explicit `--battery`.
+
+### Changed
+- An interrupted capture or a failed notification stop now yields `NEEDS_MORE_DATA` with an
+  explicit `capture_interrupted` or `notify_stop_failed` reason instead of a ready verdict.
+- `--analyze` and the preview show the capture state (complete or interrupted).
+
 ## [3.3.0-rc.3] - 2026-12-25
 
 ### Added
