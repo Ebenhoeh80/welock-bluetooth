@@ -1,8 +1,8 @@
 """Read owner analysis issues for the maintainer. Read-only: it only fetches and checks.
 
 It lists issues with the label "owner-analysis" through `gh api` (GET only), takes the single JSON
-block from each issue body, checks it against the file format written by welock_owner_analysis.py,
-and checks it again for secrets. It prints one status line per issue, with field names only, never
+block from each issue body, checks it against the file format written by welock_owner_analysis.py
+or the community kit contracts (schema 2 and 3), and checks it again for secrets. It prints one status line per issue, with field names only, never
 the content. It never comments, labels, closes or executes anything from an issue.
 
 Usage: python tools/welock_analysis_inbox.py [--repo OWNER/REPO] [--label LABEL] [--save DIR]
@@ -165,7 +165,7 @@ def check_issue(issue: dict[str, Any], save_dir: Path | None) -> str:
         doc = json.loads(text)
     except json.JSONDecodeError:
         return f"#{number} SCHEMA_FEHLER (json)"
-    if doc.get("schema") == contract.SCHEMA_VERSION:
+    if doc.get("schema") in contract.SUPPORTED_SCHEMA_VERSIONS:
         problems = contract.validate_document(doc)
         if problems:
             return f"#{number} SCHEMA_FEHLER ({', '.join(problems)})"

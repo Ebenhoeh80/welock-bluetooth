@@ -21,8 +21,9 @@ Es führt eine **rein lesende** Analyse auf deinem eigenen Schloss aus:
 4. Bis zu 20 rein lesende `55 30`-Statusanfragen und optional bis zu 10 `55 44`-Statusanfragen.
    Dies sind dieselben Statusabfragen, die die Integration bereits für Akku/Challenge nutzt; sie
    **entsperren das Schloss nicht**.
-5. Redaktion, Formen-Clustering, lokale Neuberechnung des Verdict und eine lokale JSON-Datei,
-   deren Speicherung du selbst entscheidest.
+5. Redaktion, Formen-Clustering (Schema 3 erhält für unbekannte Layouts datenschutzsichere
+   konstante/wechselnde Bytepositionen, Header-Treffer und den Erfassungsausgang), lokale
+   Neuberechnung des Verdict und eine lokale JSON-Datei, deren Speicherung du selbst entscheidest.
 
 Es sendet **niemals** einen Entsperrbefehl, ruft keinen Cloud-Unlock-Endpunkt auf, ändert keine
 Schlosseinstellung und veröffentlicht nichts von selbst. Das Verdict zertifiziert nur ein
@@ -80,8 +81,12 @@ separate `yes`-Abfrage vor dem Speichern. Bei `no` wird nichts geschrieben.
 Sind mehrere deiner Schlösser in Reichweite, entferne dich von den anderen und wiederhole.
 Kommt keine Antwort, gehe näher heran, schließe die App und wiederhole mit `--count 10`. Scheitert ein
 späterer BLE-Write oder das GATT-Cleanup, bewahrt das Kit bereits gesammelte Benachrichtigungen,
-zeigt eine Teilvorschau und erlaubt, das redigierte Ergebnis als `NEEDS_MORE_DATA` oder mit einem
-neu berechneten anderen Verdict zu speichern und einzureichen.
+erfasst den Ausgang (`completed`, `stop_reason`, betroffene Anfrage/Step, Fehler beim Beenden der
+Benachrichtigung), zeigt eine Teilvorschau und erlaubt, das redigierte Ergebnis als
+`NEEDS_MORE_DATA` oder mit einem neu berechneten anderen Verdict zu speichern und einzureichen.
+Schema-3-Ergebnisdateien erfassen unbekannte Layouts nur als Länge, Header-Treffer und konstante/
+wechselnde Positionen - niemals als Rohbytes. Ergebnisdateien älterer Schema-2-Kit-Revisionen
+bleiben mit `--analyze` und der Maintainer-Inbox lesbar.
 
 ## Schritt 4 — Ergebnis lokal prüfen (offline)
 
@@ -89,9 +94,9 @@ neu berechneten anderen Verdict zu speichern und einzureichen.
 python welock_re_kit.py --analyze welock-re-result-MODEL-....json
 ```
 
-Prüft das Schema, berechnet das Verdict neu und gibt die redigierte Zusammenfassung sowie den
-nächsten Schritt aus. **Bearbeite das JSON nicht, um das Verdict zu ändern** – der Prüfer
-berechnet es neu und weist gefälschte Behauptungen zurück.
+Prüft das Schema, berechnet das Verdict neu und gibt die redigierte Zusammenfassung, den
+Erfassungszustand sowie den nächsten Schritt aus. **Bearbeite das JSON nicht, um das Verdict zu
+ändern** – der Prüfer berechnet es neu und weist gefälschte Behauptungen zurück.
 
 Mögliche Verdicts:
 
@@ -99,7 +104,7 @@ Mögliche Verdicts:
 |---|---|---|
 | `READY_FOR_STATUS_SUPPORT` | Standard-NUS-UUIDs, konsistentes 4-Byte-`55 30`-Statuslayout, Akkubyte passt zum Cloud-Wert | Issue `Community reverse-engineering result` öffnen, einzelnen JSON-Block einfügen, Modell/Firmware falls bekannt ergänzen |
 | `EXPERIMENTAL_19B_FALLBACK` | 19-Byte-`55 30`-Statuslayout mit passendem Akkubyte; Unlock bleibt fail-closed | Gleiches Issue; ausdrücklich angeben, dass **kein** Entsperrtest erfolgte |
-| `NEEDS_MORE_DATA` | Keine verwertbaren Frames, unbekannte Layouts, Akkuabweichung oder nichtstandard-GATT | Gleiches Issue; redigierte `steps`/Offenpunkte-Ausgabe und unkritische Modell-/Firmwarehinweise ergänzen – **keine** rohen unbekannten Frames senden |
+| `NEEDS_MORE_DATA` | Keine verwertbaren Frames, unbekannte Layouts, abgebrochene Erfassung, Akkuabweichung oder nichtstandard-GATT | Gleiches Issue; redigierte `--analyze`-Ausgabe (Erfassungszustand, Offenpunkte wie `unknown_frame_shapes` oder `capture_interrupted`) und unkritische Modell-/Firmwarehinweise ergänzen – **keine** rohen unbekannten Frames senden |
 
 ## Schritt 5 — Sicher einreichen
 
@@ -131,7 +136,7 @@ gekoppelte App-/Hardware-Evidenz und eine mechanische Prüfung und bleibt bis da
 | `None of your locks was found nearby` / `No lock of your account was found nearby` | Dicht ans Schloss stellen, Bluetooth aktivieren, WeLock-App schließen, erneut versuchen |
 | `More than one of your locks is nearby` | Von anderen Schlössern entfernen und erneut versuchen |
 | `no answer in time` | Näher herangehen, mit `--count 10` wiederholen; weiterhin keine Antwort → `NEEDS_MORE_DATA` einreichen |
-| `no answer in time or write was interrupted` | Das Kit bewahrt frühere Benachrichtigungen und speichert erst nach separatem Ja ein Teilergebnis. Das neu berechnete Verdict einreichen; keine Unlock-Semantik ableiten. |
+| `no answer in time or write was interrupted` | Das Kit bewahrt frühere Benachrichtigungen, erfasst den Erfassungsabbruch und speichert erst nach separatem Ja ein Teilergebnis. Das neu berechnete Verdict einreichen; keine Unlock-Semantik ableiten. |
 | `Refused: secret suspicion` oder `Not saved: the content contains ...` | Prüfung **nicht** entfernen; auf dem eigenen Rechner prüfen, welcher Wert ausgelöst hat, und nur bei eigener Kennung bereinigen/erneut starten |
 | `Contract failure (...)` | Erfassung mit unverändertem Skript wiederholen; JSON nicht von Hand bearbeiten |
 

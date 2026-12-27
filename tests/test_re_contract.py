@@ -55,7 +55,15 @@ def sample_document() -> dict:
             "classification": "known_4b",
         },
         {"request": "55_30", "index": 3, "length": 0, "hex": "", "classification": "no_answer"},
-        {"request": "55_44", "index": 4, "length": 5, "hex": None, "classification": "unknown"},
+        {
+            "request": "55_44",
+            "index": 4,
+            "length": 5,
+            "hex": None,
+            "classification": "unknown",
+            "header_match": True,
+            "position_matches": [0, 1, 2, 3, 4],
+        },
     ]
     requests = [
         {"kind": "55_30", "length": 15, "count": 3},
@@ -69,6 +77,21 @@ def sample_document() -> dict:
         frames,
         __import__("datetime").datetime(2026, 12, 25, 10, 0, 0),
     )
+
+
+def legacy_schema2_document() -> dict:
+    doc = sample_document()
+    doc["schema"] = 2
+    doc["tool_version"] = "1"
+    del doc["observation"]["capture"]
+    for frame in doc["observation"]["frames"]:
+        frame.pop("header_match", None)
+        frame.pop("position_matches", None)
+    doc["observation"]["frame_shapes"], doc["observation"]["unknown_shapes"] = (
+        contract.build_shapes(doc["observation"]["frames"], 2)
+    )
+    doc["verdict"] = contract.verdict_for(doc)
+    return doc
 
 
 class ContractTests(unittest.TestCase):
@@ -157,6 +180,165 @@ class ContractTests(unittest.TestCase):
         doc = copy.deepcopy(sample_document())
         doc["verdict"]["checks"]["unlock_verified"] = True
         self.assertIn("verdict.checks", contract.validate_document(doc))
+
+    def test_schema2_document_is_still_validated(self) -> None:
+        doc = legacy_schema2_document()
+        self.assertEqual(contract.validate_document(doc), [])
+        self.assertEqual(doc["verdict"]["status"], contract.READY_STATUS)
+        self.assertEqual(
+            doc["observation"]["unknown_shapes"],
+            [{"request": "55_44", "length": 5, "count": 1, "varying_positions": None}],
+        )
+
+    def test_schema2_rejects_schema3_metadata_and_capture(self) -> None:
+        doc = legacy_schema2_document()
+        doc["observation"]["capture"] = sample_document()["observation"]["capture"]
+        self.assertIn("observation", contract.validate_document(doc))
+
+    def test_unknown_frames_report_constant_and_varying_positions(self) -> None:
+        frames = [
+            {
+                "request": "55_30",
+                "index": 1,
+                "length": 5,
+                "hex": None,
+                "classification": "unknown",
+                "header_match": True,
+                "position_matches": [0, 1, 2, 3, 4],
+            },
+            {
+                "request": "55_30",
+                "index": 2,
+                "length": 5,
+                "hex": None,
+                "classification": "unknown",
+                "header_match": True,
+                "position_matches": [0, 1, 2],
+            },
+        ]
+        doc = kit.build_document(
+            "SBR00PRO09",
+            80,
+            STANDARD_GATT,
+            [{"kind": "55_30", "length": 15, "count": 2}],
+            frames,
+            __import__("datetime").datetime(2026, 12, 27, 10, 0, 0),
+        )
+        self.assertEqual(contract.validate_document(doc), [])
+        self.assertEqual(
+            doc["observation"]["unknown_shapes"],
+            [
+                {
+                    "request": "55_30",
+                    "length": 5,
+                    "count": 2,
+                    "constant_positions": [0, 1, 2],
+                    "varying_positions": [3, 4],
+                    "header_match_count": 2,
+                }
+            ],
+        )
+        self.assertIsNone(doc["observation"]["frames"][0]["hex"])
+        self.assertEqual(doc["verdict"]["status"], contract.NEEDS_DATA_STATUS)
+        self.assertIn("unknown_frame_shapes", doc["verdict"]["reasons"])
+
+    def test_unknown_header_match_false_is_kept_as_count_only(self) -> None:
+        frames = [
+            {
+                "request": "55_30",
+                "index": 1,
+                "length": 5,
+                "hex": None,
+                "classification": "unknown",
+                "header_match": False,
+                "position_matches": [0, 1, 2, 3, 4],
+            }
+        ]
+        doc = kit.build_document(
+            "SBR00PRO09",
+            80,
+            STANDARD_GATT,
+            [{"kind": "55_30", "length": 15, "count": 1}],
+            frames,
+            __import__("datetime").datetime(2026, 12, 27, 10, 0, 0),
+        )
+        self.assertEqual(contract.validate_document(doc), [])
+        self.assertEqual(doc["observation"]["unknown_shapes"][0]["header_match_count"], 0)
+
+    def test_unknown_frame_without_shape_metadata_is_rejected(self) -> None:
+        doc = sample_document()
+        del doc["observation"]["frames"][3]["position_matches"]
+        problems = contract.validate_document(doc)
+        self.assertIn("observation.frames[3]", problems)
+
+    def test_first_unknown_frame_must_match_itself_at_every_position(self) -> None:
+        doc = sample_document()
+        doc["observation"]["frames"][3]["position_matches"] = [0, 1, 2, 3]
+        doc["observation"]["frame_shapes"], doc["observation"]["unknown_shapes"] = (
+            contract.build_shapes(doc["observation"]["frames"])
+        )
+        problems = contract.validate_document(doc)
+        self.assertIn("observation.frames[3].position_matches", problems)
+
+    def test_capture_interruption_is_validated_and_noted_for_needs_more_data(self) -> None:
+        doc = sample_document()
+        doc["observation"]["frames"] = [
+            {"request": "55_30", "index": 1, "length": 0, "hex": "", "classification": "no_answer"}
+        ]
+        doc["observation"]["frame_shapes"], doc["observation"]["unknown_shapes"] = (
+            contract.build_shapes(doc["observation"]["frames"])
+        )
+        doc["observation"]["capture"] = {
+            "completed": False,
+            "stop_reason": "write_error",
+            "stopped_request": "55_30",
+            "stopped_step": 2,
+            "notify_stop_error": False,
+        }
+        doc["verdict"] = contract.verdict_for(doc)
+        self.assertEqual(contract.validate_document(doc), [])
+        self.assertEqual(doc["verdict"]["status"], contract.NEEDS_DATA_STATUS)
+        self.assertIn("capture_interrupted", doc["verdict"]["reasons"])
+
+    def test_inconsistent_capture_metadata_is_rejected(self) -> None:
+        doc = sample_document()
+        doc["observation"]["capture"]["stop_reason"] = "write_error"
+        self.assertIn("observation.capture.completed", contract.validate_document(doc))
+
+    def test_interrupted_capture_cannot_report_ready(self) -> None:
+        doc = sample_document()
+        doc["observation"]["capture"] = {
+            "completed": False,
+            "stop_reason": "write_error",
+            "stopped_request": "55_44",
+            "stopped_step": 1,
+            "notify_stop_error": False,
+        }
+        doc["verdict"] = contract.verdict_for(doc)
+        self.assertEqual(contract.validate_document(doc), [])
+        self.assertEqual(doc["verdict"]["status"], contract.NEEDS_DATA_STATUS)
+        self.assertEqual(doc["verdict"]["next_action"], "collect_more_read_only_captures")
+        self.assertIn("capture_interrupted", doc["verdict"]["reasons"])
+
+    def test_notify_stop_failure_cannot_report_ready(self) -> None:
+        doc = sample_document()
+        doc["observation"]["capture"]["notify_stop_error"] = True
+        doc["verdict"] = contract.verdict_for(doc)
+        self.assertEqual(contract.validate_document(doc), [])
+        self.assertEqual(doc["verdict"]["status"], contract.NEEDS_DATA_STATUS)
+        self.assertIn("notify_stop_failed", doc["verdict"]["reasons"])
+
+    def test_capture_must_stop_at_a_requested_request(self) -> None:
+        doc = sample_document()
+        del doc["observation"]["requests"][1]
+        doc["observation"]["capture"] = {
+            "completed": False,
+            "stop_reason": "write_error",
+            "stopped_request": "55_44",
+            "stopped_step": 1,
+            "notify_stop_error": False,
+        }
+        self.assertIn("observation.capture.stopped_step", contract.validate_document(doc))
 
 
 if __name__ == "__main__":

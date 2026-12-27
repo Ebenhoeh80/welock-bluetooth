@@ -51,7 +51,12 @@ Cloud-Aufruf oder Unlock-Write. Sie wird nicht mehr fälschlich als Timeout ohne
 ausgegeben. Die Bedeutung der fünf Bytes ist unbekannt. Ein GATT-Write mit Antwort bestätigt nur den Write auf
 Transportebene; er belegt nicht, dass das Schloss die Anfrage als Challenge-Abfrage verarbeitet hat.
 Der experimentelle 19-Byte-Pfad nutzt den vollständigen Frame und wartet auf Hardwarekorrelation,
-bevor er von unbestätigt zu unterstützt hochgestuft werden kann. Der Akkusensor nutzt weiterhin Byte 2 der
+bevor er von unbestätigt zu unterstützt hochgestuft werden kann. **Besitzerbericht (Issue #58):** ein SBR00PRO09 antwortet auf die rein lesende `55 30`-Anfrage
+mit einem 5-Byte-Frame statt mit dem 4-Byte-Layout. Die Bytefelder sind unbekannt; die Integration
+meldet die unerwartete Länge und stoppt fail-closed, ohne eine Akku- oder Challenge-Position zu
+raten.
+
+Der Akkusensor nutzt weiterhin Byte 2 der
 `55 30`-Antwort. Die lokale Befehlstabelle bleibt ausgeblendet, weil nicht belegt ist, dass das
 Challenge-Format zur Annahme von 256 Befehlen passt.
 
@@ -62,7 +67,7 @@ Payload oder Opcode fest:
 
 | Operationsfamilie | Beobachtung | Evidenzstufe |
 |---|---|---|
-| Status/Akku (`55 30`) | 15-Byte-Request und 4-/19-Byte-Notification-Layouts | hardwarebeobachtet; modellspezifisches Layout bleibt nötig |
+| Status/Akku (`55 30`) | 15-Byte-Request und 4-, 19- oder andere Notification-Längen (5 Byte für SBR00PRO09 in #58 gemeldet) | hardwarebeobachtet; modellspezifisches Layout bleibt nötig |
 | Erweiterter 19-Byte-Status (`55 30`) | voller Frame als `randomFactorData`, Akku aus Byte 2 | experimentell für TOUCAEBL51; Unlock nicht hardwarebestätigt |
 | App-Statusvariante (`55 44`) | 30-Byte-App-Statusrequest; unbekannte kurze Notifications beobachtet | App-abgeleitet; nicht als primäres TOUCAEBL51-Unlock-Mapping verwendet |
 | Unlock-Command | Cloudantwort beginnt bei verifizierten Vier-Byte-Modellen mit `U1` | am Referenzmodell hardwareverifiziert |

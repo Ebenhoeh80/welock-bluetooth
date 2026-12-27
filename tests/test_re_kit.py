@@ -57,10 +57,51 @@ class ReadOnlyTests(unittest.TestCase):
         self.assertEqual(frames[1]["classification"], "no_answer")
         self.assertEqual(frames[2]["classification"], "unknown")
         self.assertIsNone(frames[2]["hex"])
+        self.assertTrue(frames[2]["header_match"])
+        self.assertEqual(frames[2]["position_matches"], [0, 1, 2, 3, 4])
         self.assertTrue(client.stopped)
         self.assertEqual(
             [data for _, data in client.writes],
             [bytes(BATTERY_REQUEST)] * 2 + [bytes(STATUS_REQUEST)],
+        )
+
+    def test_unknown_frames_record_header_match_and_position_variance(self) -> None:
+        client = FakeClient(
+            [
+                b"\x55\x30\x00\x01\x02",
+                b"\x55\x30\x00\x03\x04",
+                b"\x55\x31\x00\x01\x02",
+            ]
+        )
+        lock = kit.ReadOnlyReLock(client)
+        frames = asyncio.run(kit.collect_frames(lock, 3, 0, timeout=0.01, gap=0.0, settle=0.0))
+        self.assertEqual([frame["header_match"] for frame in frames], [True, True, False])
+        self.assertEqual(frames[0]["position_matches"], [0, 1, 2, 3, 4])
+        self.assertEqual(frames[1]["position_matches"], [0, 1, 2])
+        self.assertEqual(frames[2]["position_matches"], [0, 2, 3, 4])
+        self.assertTrue(all(frame["hex"] is None for frame in frames))
+        from tests.test_re_contract import STANDARD_GATT
+
+        document = kit.build_document(
+            "SBR00PRO09",
+            80,
+            STANDARD_GATT,
+            [{"kind": "55_30", "length": 15, "count": 3}],
+            frames,
+            datetime(2026, 12, 27, 10, 0, 0),
+        )
+        self.assertEqual(
+            document["observation"]["unknown_shapes"],
+            [
+                {
+                    "request": "55_30",
+                    "length": 5,
+                    "count": 3,
+                    "constant_positions": [0, 2],
+                    "varying_positions": [1, 3, 4],
+                    "header_match_count": 2,
+                }
+            ],
         )
 
     def test_write_failure_preserves_collected_partial_frames(self) -> None:
@@ -75,11 +116,24 @@ class ReadOnlyTests(unittest.TestCase):
 
         client = WriteFailClient([b"\x55\x30\x01\x3c"])
         lock = kit.ReadOnlyReLock(client)
-        frames = asyncio.run(kit.collect_frames(lock, 8, 4, timeout=0.01, gap=0.0, settle=0.0))
+        outcome: dict[str, object] = {}
+        frames = asyncio.run(
+            kit.collect_frames(lock, 8, 4, timeout=0.01, gap=0.0, settle=0.0, outcome=outcome)
+        )
         self.assertEqual(len(frames), 1)
         self.assertEqual(frames[0]["classification"], "known_4b")
         self.assertEqual(frames[0]["hex"], "5530013c")
         self.assertTrue(client.stopped)
+        self.assertEqual(
+            outcome,
+            {
+                "completed": False,
+                "stop_reason": "write_error",
+                "stopped_request": "55_30",
+                "stopped_step": 2,
+                "notify_stop_error": False,
+            },
+        )
 
     def test_status44_write_failure_preserves_all_status30_frames(self) -> None:
         class Status44FailClient(FakeClient):
@@ -93,9 +147,14 @@ class ReadOnlyTests(unittest.TestCase):
 
         client = Status44FailClient([b"\x55\x30\x01\x3c" for _ in range(8)])
         lock = kit.ReadOnlyReLock(client)
-        frames = asyncio.run(kit.collect_frames(lock, 8, 4, timeout=0.01, gap=0.0, settle=0.0))
+        outcome: dict[str, object] = {}
+        frames = asyncio.run(
+            kit.collect_frames(lock, 8, 4, timeout=0.01, gap=0.0, settle=0.0, outcome=outcome)
+        )
         self.assertEqual(len(frames), 8)
         self.assertTrue(all(frame["classification"] == "known_4b" for frame in frames))
+        self.assertEqual(outcome["stopped_request"], "55_44")
+        self.assertEqual(outcome["stopped_step"], 1)
 
     def test_stop_notify_failure_never_masks_collected_frames(self) -> None:
         class StopFailClient(FakeClient):
@@ -104,9 +163,14 @@ class ReadOnlyTests(unittest.TestCase):
 
         client = StopFailClient([b"\x55\x30\x01\x3c"])
         lock = kit.ReadOnlyReLock(client)
-        frames = asyncio.run(kit.collect_frames(lock, 1, 0, timeout=0.01, gap=0.0, settle=0.0))
+        outcome: dict[str, object] = {}
+        frames = asyncio.run(
+            kit.collect_frames(lock, 1, 0, timeout=0.01, gap=0.0, settle=0.0, outcome=outcome)
+        )
         self.assertEqual(len(frames), 1)
         self.assertEqual(frames[0]["classification"], "known_4b")
+        self.assertTrue(outcome["completed"])
+        self.assertTrue(outcome["notify_stop_error"])
 
     def test_gatt_extraction_reports_uuids_and_properties_only(self) -> None:
         service = type(
@@ -192,6 +256,27 @@ class FlowTests(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 self.assertEqual(kit.analyze(bad, out), 1)
             self.assertIn("verdict.checks", out.getvalue())
+
+    def test_analyze_reports_a_partial_capture_without_byte_values(self) -> None:
+        from tests.test_re_contract import sample_document
+
+        doc = sample_document()
+        doc["observation"]["capture"] = {
+            "completed": False,
+            "stop_reason": "write_error",
+            "stopped_request": "55_44",
+            "stopped_step": 1,
+            "notify_stop_error": False,
+        }
+        doc["verdict"] = contract.verdict_for(doc)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "partial.json"
+            path.write_text(__import__("json").dumps(doc), encoding="utf-8")
+            out = io.StringIO()
+            self.assertEqual(kit.analyze(path, out), 0)
+            text = out.getvalue()
+            self.assertIn("Capture: interrupted (write_error at 55_44 step 1)", text)
+            self.assertNotIn("5530013c", text)
 
     def test_analyze_never_prints_secret_categories_or_values(self) -> None:
         from tests.test_re_contract import sample_document

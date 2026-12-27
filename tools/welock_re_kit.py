@@ -4,7 +4,8 @@ Run it on your own lock and your own account. The kit collects only read-only
 observations: GATT inventory plus status replies to the two known status
 requests (`55 30` and, optionally, `55 44`). It never sends an unlock command,
 never calls the cloud unlock endpoint, and stores no account or Bluetooth
-identifier. Unknown frame layouts are reduced to length and varying positions.
+identifier. Unknown frame layouts are reduced to length, header match and
+position equality only; no byte values are stored.
 
 Usage:
   python tools/welock_re_kit.py --explain
@@ -93,8 +94,9 @@ DISCLAIMER: tuple[str, ...] = (
     "(optionally) 55 44 are sent. No unlock command is sent, no cloud unlock endpoint is "
     "called, and no lock setting or Bluetooth key is changed.",
     "4. The local result file contains model, cloud battery, GATT UUIDs and status frames "
-    "of known lengths. Unknown layouts are reduced to their length and varying byte "
-    "positions; no account data, Bluetooth address or unlock command is stored.",
+    "of known lengths. Unknown layouts are reduced to their length, whether they start with "
+    "the expected header, and which byte positions stay constant or vary; no raw bytes, "
+    "account data, Bluetooth address or unlock command are stored.",
     "5. The result verdict can certify a status/battery layout only. It never certifies "
     "unlock or challenge semantics; those require separate hardware and app evidence.",
     "6. Read the whole file before you share it. The automatic secret check is a safeguard, "
@@ -111,6 +113,7 @@ class ReadOnlyReLock:
 
     def __init__(self, client: Any) -> None:
         self._client = client
+        self.notify_stop_error = False
 
     async def write(self, uuid: str, data: bytes) -> str:
         key = bytes(data)
@@ -127,6 +130,7 @@ class ReadOnlyReLock:
             await self._client.stop_notify(uuid)
         except Exception:
             # Cleanup must never mask a capture result or a more useful original error.
+            self.notify_stop_error = True
             return
 
 
@@ -169,6 +173,7 @@ async def collect_frames(
     gap: float = STATUS_GAP_SECONDS,
     settle: float = SETTLE_SECONDS,
     progress: Callable[[str, int, int, bool], None] | None = None,
+    outcome: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Send status requests and record redacted notification entries."""
     answers: asyncio.Queue[bytes] = asyncio.Queue()
@@ -176,7 +181,18 @@ async def collect_frames(
     def on_notify(_sender: object, data: bytearray) -> None:
         answers.put_nowait(bytes(data))
 
+    if outcome is not None:
+        outcome.update(
+            {
+                "completed": True,
+                "stop_reason": "none",
+                "stopped_request": None,
+                "stopped_step": None,
+                "notify_stop_error": False,
+            }
+        )
     frames: list[dict[str, Any]] = []
+    unknown_reference: dict[tuple[str, int], bytes] = {}
     requests: list[tuple[bytes, int]] = []
     if count_30:
         requests.append((bytes(BATTERY_REQUEST), count_30))
@@ -188,15 +204,20 @@ async def collect_frames(
     try:
         stop_capture = False
         for payload, amount in requests:
+            kind = "55_30" if payload == bytes(BATTERY_REQUEST) else "55_44"
             try:
                 kind = await lock.write(WRITE_UUID, payload)
             except Exception:
                 if progress is not None:
-                    progress(
-                        "55_30" if payload == bytes(BATTERY_REQUEST) else "55_44",
-                        1,
-                        amount,
-                        False,
+                    progress(kind, 1, amount, False)
+                if outcome is not None:
+                    outcome.update(
+                        {
+                            "completed": False,
+                            "stop_reason": "write_error",
+                            "stopped_request": kind,
+                            "stopped_step": 1,
+                        }
                     )
                 stop_capture = True
                 break
@@ -207,6 +228,15 @@ async def collect_frames(
                     except Exception:
                         if progress is not None:
                             progress(kind, step, amount, False)
+                        if outcome is not None:
+                            outcome.update(
+                                {
+                                    "completed": False,
+                                    "stop_reason": "write_error",
+                                    "stopped_request": kind,
+                                    "stopped_step": step,
+                                }
+                            )
                         stop_capture = True
                         break
                 try:
@@ -223,20 +253,33 @@ async def collect_frames(
                             data, got = extra, True
                 index += 1
                 classification = contract.classify_frame(kind, data)
-                frames.append(
-                    {
-                        "request": kind,
-                        "index": index,
-                        "length": len(data),
-                        "hex": contract.allowed_hex(
-                            {
-                                "length": len(data),
-                                "hex": data.hex() if classification != "unknown" else None,
-                            }
-                        ),
-                        "classification": classification,
-                    }
-                )
+                frame: dict[str, Any] = {
+                    "request": kind,
+                    "index": index,
+                    "length": len(data),
+                    "hex": contract.allowed_hex(
+                        {
+                            "length": len(data),
+                            "hex": data.hex() if classification != "unknown" else None,
+                        }
+                    ),
+                    "classification": classification,
+                }
+                if classification == "unknown":
+                    header = (
+                        bytes(BATTERY_REQUEST[:2]) if kind == "55_30" else bytes(STATUS_REQUEST[:2])
+                    )
+                    frame["header_match"] = len(data) >= 2 and data[:2] == header
+                    reference = unknown_reference.setdefault((kind, len(data)), data)
+                    if len(data) <= contract.MAX_POSITIONS:
+                        frame["position_matches"] = [
+                            position
+                            for position in range(len(data))
+                            if data[position] == reference[position]
+                        ]
+                    else:
+                        frame["position_matches"] = None
+                frames.append(frame)
                 if progress is not None:
                     progress(kind, step, amount, got)
                 if gap > 0:
@@ -245,6 +288,8 @@ async def collect_frames(
                 break
     finally:
         await lock.stop_notify(NOTIFY_UUID)
+        if outcome is not None:
+            outcome["notify_stop_error"] = bool(getattr(lock, "notify_stop_error", False))
     return frames
 
 
@@ -255,9 +300,19 @@ def build_document(
     requests: Sequence[dict[str, Any]],
     frames: Sequence[dict[str, Any]],
     created: datetime,
+    capture: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a contract-compliant document and recompute its verdict."""
     shapes, unknown = contract.build_shapes(frames)
+    capture_state = {
+        "completed": True,
+        "stop_reason": "none",
+        "stopped_request": None,
+        "stopped_step": None,
+        "notify_stop_error": False,
+    }
+    if capture is not None:
+        capture_state.update(copy.deepcopy(capture))
     document: dict[str, Any] = {
         "schema": contract.SCHEMA_VERSION,
         "tool": contract.TOOL_NAME,
@@ -271,6 +326,7 @@ def build_document(
             "frames": copy.deepcopy(list(frames)),
             "frame_shapes": shapes,
             "unknown_shapes": unknown,
+            "capture": capture_state,
         },
         "verdict": {},
     }
@@ -304,11 +360,28 @@ def print_plan(out: TextIO | None = None) -> None:
     )
 
 
+def capture_summary(document: dict[str, Any]) -> str:
+    capture = document.get("observation", {}).get("capture")
+    if not isinstance(capture, dict):
+        return "not recorded"
+    if capture.get("completed"):
+        text = "complete"
+    else:
+        text = (
+            f"interrupted ({capture.get('stop_reason')} at "
+            f"{capture.get('stopped_request')} step {capture.get('stopped_step')})"
+        )
+    if capture.get("notify_stop_error"):
+        text += "; notification stop failed"
+    return text
+
+
 def preview_text(document: dict[str, Any], folder: Path) -> str:
     return (
         "\nPreview (nothing is saved yet):\n"
         f"  Model:            {document['model']}\n"
         f"  Battery (cloud):  {document['cloud_battery_percent']} %\n"
+        f"  Capture:          {capture_summary(document)}\n"
         f"  Verdict:          {document['verdict']['status']}\n"
         f"  Next action:      {document['verdict']['next_action']}\n"
         f"  Folder:           {folder}\n\n"
@@ -352,7 +425,7 @@ def fetch_owner_context(
 
 async def capture(
     address: str, count_30: int, count_44: int
-) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
     """Connect to the lock, inspect GATT, and capture status notifications."""
     from bleak import BleakClient, BleakScanner
 
@@ -363,6 +436,7 @@ async def capture(
     client = BleakClient(device, timeout=SCAN_TIMEOUT_SECONDS)
     gatt: dict[str, Any] = gatt_from_services(None)
     frames: list[dict[str, Any]] = []
+    outcome: dict[str, Any] = {}
     try:
         try:
             await client.connect()
@@ -378,13 +452,14 @@ async def capture(
                 f"  {kind} {step} of {amount}: "
                 + ("notification received" if got else "no answer in time or write was interrupted")
             ),
+            outcome=outcome,
         )
     finally:
         try:
             await client.disconnect()
         except Exception:
             pass
-    return gatt, frames
+    return gatt, frames, outcome
 
 
 def save_checked(document: dict[str, Any], known: Sequence[str], out_dir: Path) -> Path:
@@ -427,6 +502,7 @@ def analyze(path: Path, out: TextIO | None = None) -> int:
         out.write("Contract failure (" + ", ".join(problems) + ").\n")
         return 1
     out.write(contract.summarise(doc) + "\n")
+    out.write("Capture: " + capture_summary(doc) + "\n")
     out.write("Evidence: " + ", ".join(doc["verdict"]["evidence"]) + "\n")
     if doc["verdict"]["reasons"]:
         out.write("Open points: " + ", ".join(doc["verdict"]["reasons"]) + "\n")
@@ -464,7 +540,7 @@ def run(args: argparse.Namespace, ask: Callable[[str], str]) -> int:
     step = 6
     announce(step)
     try:
-        gatt, frames = asyncio.run(capture(address, args.count, args.status_44))
+        gatt, frames, outcome = asyncio.run(capture(address, args.count, args.status_44))
     except Exception as exc:
         print(f"Bluetooth step failed: {type(exc).__name__}")
         return 1
@@ -473,7 +549,9 @@ def run(args: argparse.Namespace, ask: Callable[[str], str]) -> int:
         for kind, amount in (("55_30", args.count), ("55_44", args.status_44))
         if amount
     ]
-    document = build_document(model, battery, gatt, requests, frames, datetime.now())
+    document = build_document(
+        model, battery, gatt, requests, frames, datetime.now(), capture=outcome
+    )
 
     step = 7
     announce(step)
