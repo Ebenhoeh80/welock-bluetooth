@@ -77,6 +77,7 @@ Die Probe sendet keine Befehle an das Schloss. Mehr-Capture-Cross-Abgleich ist n
 Für neue Schlossmodelle steht jetzt ein geführter, rein lesender Weg zur Verfügung:
 
 - [Community-Anleitung (DE)](../docs/COMMUNITY_RE_PLAYBOOK.de.md) · [Playbook (EN)](../docs/COMMUNITY_RE_PLAYBOOK.md)
+- [Evidenz- und Statusregister (DE)](../docs/EVIDENCE.de.md) · [Evidence and status ledger (EN)](../docs/EVIDENCE.md)
 - [Plan & Strategie (DE)](../docs/COMMUNITY_RE_PLAN.de.md) · [Plan & strategy (EN)](../docs/COMMUNITY_RE_PLAN.md)
 - [Besitzer-Analyse (Minimalpfad)](../docs/OWNER_ANALYSIS.md)
 

@@ -9,6 +9,12 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Zweisprachiges Evidenz- und Statusregister (`docs/EVIDENCE.md`, `docs/EVIDENCE.de.md`) mit
+  verifiziertem Repository-/Releasestand, Modellevidenzstufen, Offene-Issue-Prioritäten,
+  Verifikationsmatrix und maschinenlesbarem Status-Snapshot. Verlinkt aus README,
+  Community-RE-Plan und Tools-README; ein Unit-Test prüft Snapshot-JSON und Sprachlink-Paar.
+
 ### Geändert
 - Die Dokumentation entspricht jetzt dem fail-closed Codezustand für TOUCAEBL51: Einrichtung und
   Batterieanzeige aus Byte 2 bleiben unterstützt, Unlock bleibt deaktiviert und kein Modell bietet

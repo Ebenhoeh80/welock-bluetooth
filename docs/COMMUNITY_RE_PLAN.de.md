@@ -2,6 +2,7 @@
 
 English version: [COMMUNITY_RE_PLAN.md](COMMUNITY_RE_PLAN.md).
 Die Schritt-für-Schritt-Anleitung für Schlossbesitzer steht in [COMMUNITY_RE_PLAYBOOK.de.md](COMMUNITY_RE_PLAYBOOK.de.md).
+Aktuelle Modellevidenz und Offene-Issue-Prioritäten: [EVIDENCE.de.md](EVIDENCE.de.md).
 Stand: `VERIFIED` (statisch belegt + lokal getestet), 27.12.2026. **Keine Live-Hardware-Prüfung**
 des Collectors oder der erweiterten Challenge-Probe wird behauptet.
 

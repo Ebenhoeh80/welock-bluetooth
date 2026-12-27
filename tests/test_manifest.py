@@ -88,6 +88,7 @@ class TestManifests(unittest.TestCase):
                 "OPERATIONS.de.md",
                 "OPERATIONS.md",
             ),
+            ("docs/EVIDENCE.md", "docs/EVIDENCE.de.md", "EVIDENCE.de.md", "EVIDENCE.md"),
             ("CHANGELOG.md", "CHANGELOG.de.md", "CHANGELOG.de.md", "CHANGELOG.md"),
             ("RELEASING.md", "RELEASING.de.md", "RELEASING.de.md", "RELEASING.md"),
         )
@@ -97,6 +98,20 @@ class TestManifests(unittest.TestCase):
                 de_text = (ROOT / de_path).read_text(encoding="utf-8")
                 self.assertIn(en_link, en_text)
                 self.assertIn(de_link, de_text)
+
+    def test_evidence_ledger_snapshots_are_valid_json(self) -> None:
+        """Both language versions carry one parseable snapshot for the current pre-release."""
+        for name in ("docs/EVIDENCE.md", "docs/EVIDENCE.de.md"):
+            with self.subTest(document=name):
+                text = (ROOT / name).read_text(encoding="utf-8")
+                blocks = re.findall(r"```json\n(.*?)\n```", text, re.DOTALL)
+                self.assertEqual(len(blocks), 1)
+                snapshot = json.loads(blocks[0])
+                self.assertEqual(snapshot["release"]["tag"], f"v{EXPECTED_VERSION}")
+                self.assertEqual(snapshot["open_pull_requests"], [])
+                self.assertEqual(snapshot["open_issues"], [34, 58, 67])
+                self.assertIn("TOUCAEBL51", snapshot["model_status"])
+                self.assertEqual(snapshot["model_status"]["TOUCAEBL51"]["unlock"], "fail_closed")
 
     def test_hacs_manifest(self) -> None:
         """Validate hacs.json fields."""

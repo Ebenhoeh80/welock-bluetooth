@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Bilingual evidence and status ledger (`docs/EVIDENCE.md`, `docs/EVIDENCE.de.md`) recording the
+  verified repository/release state, model evidence levels, open-issue priorities, verification
+  matrix and a machine-readable status snapshot. Linked from README, community RE plan and tools
+  README; a unit test validates the snapshot JSON and bilingual link pair.
+
 ### Changed
 - Documentation now matches the fail-closed code state for TOUCAEBL51: setup and byte-2 battery
   reading remain supported, unlock stays disabled with no visible experimental opt-in for any
