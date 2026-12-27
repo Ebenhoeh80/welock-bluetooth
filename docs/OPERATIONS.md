@@ -35,11 +35,11 @@ A cloud login can end other sessions of the account, including the WeLock app. D
 | Read battery every | 24 h | BLE battery read interval. |
 | Check Bluetooth reachability every | 60 s | HA Bluetooth-cache polling, no direct radio scan. |
 | Offline unlock | off | Enables cache use on supported verified models. |
-| Experimental unlock | off | Explicit TOUCAEBL51 app-derived opt-in. |
+| Experimental unlock | off | Internal compatibility switch; hidden unless a model sets `unlock_experimental`, and no current model does. Stale stored `true` data does not enable unlock. |
 
 Setting a battery interval to `0` reads battery only during relevant status operations.
 
-Static options require reload. Offline and experimental switches apply live.
+Static options require reload. Offline unlock applies live; the internal experimental switch has no visible option for current models.
 
 ## 4. Offline unlock
 
@@ -59,22 +59,22 @@ Keep backups encrypted and keep import files private. Delete import files after 
 
 ## 5. TOUCAEBL51 status
 
-RC1 provides:
+The integration provides:
 
 - setup with the 19-byte `55 30` status response;
 - battery reading from byte 2;
-- an explicit, default-off experimental opt-in;
 - fail-closed handling for unknown `55 44` responses;
+- no unlock path: unlock remains disabled and no model exposes an experimental opt-in;
 - no local command cache.
 
-RC1 does not confirm:
+The integration does not confirm:
 
 - a successful hardware unlock;
 - the app-derived `55 44` challenge layout as the real unlock challenge;
 - replay safety;
 - that a written app/raw command was physically confirmed.
 
-Do not rely on experimental unlock for normal access until hardware evidence is complete.
+Do not rely on this path for access; full-frame cloud correlation belongs to research tools, not a live integration unlock.
 
 ## 6. Access-log service
 
@@ -149,7 +149,7 @@ Do not attach raw HCI logs or complete unlock commands to public issues.
 | Unlock too soon | Wait at least 12 seconds between attempts. |
 | Lock busy | Another BLE operation or teardown is still active. |
 | Reauthentication required | Cloud credentials or account assignment changed. |
-| Unknown/unsupported model | Confirm model name and status format; do not enable experimental writes by guessing. |
+| Unknown/unsupported model | Confirm model name and status format; do not guess a payload or attempt writes. |
 | Cache no longer works | Confirm offline unlock and cache learning; clear and reimport only if the lock/model is verified. |
 | TOUCAEBL51 unknown status | Preserve fail-closed behavior; collect only redacted cross-capture evidence. |
 

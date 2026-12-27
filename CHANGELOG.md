@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Documentation now matches the fail-closed code state for TOUCAEBL51: setup and byte-2 battery
+  reading remain supported, unlock stays disabled with no visible experimental opt-in for any
+  model, and full-frame `randomFactorData` cloud probing is described as a research-tool path
+  rather than a live integration unlock.
+
 ## [3.3.0-rc.4] - 2026-12-27
 
 ### Added

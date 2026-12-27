@@ -35,11 +35,11 @@ Ein Cloud-Login kann andere Sitzungen beenden, einschließlich der WeLock-App.
 | Akku alle ... lesen | 24 h | BLE-Akkuleseintervall. |
 | Bluetooth-Erreichbarkeit alle ... prüfen | 60 s | Liest nur den HA-Bluetooth-Cache. |
 | Offline-Entsperren | aus | Cache nur für verifizierte Modelle. |
-| Experimentelles Entsperren | aus | Expliziter TOUCAEBL51-Opt-in. |
+| Experimentelles Entsperren | aus | Interner Kompatibilitätsschalter; nur sichtbar, wenn ein Modell `unlock_experimental` setzt, was aktuell kein Modell tut. Alte gespeicherte `true`-Daten aktivieren keinen Unlock. |
 
 Mit Akkuintervall `0` wird der Akku nur bei relevanten Status-/Unlock-Operationen gelesen.
 
-Statische Optionen benötigen Reload. Offline- und Experimental-Schalter wirken live.
+Statische Optionen benötigen Reload. Offline-Entsperren wirkt live; der interne Experimental-Schalter hat bei aktuellen Modellen keine sichtbare Option.
 
 ## 4. Offline-Entsperren
 
@@ -59,22 +59,22 @@ Backups verschlüsseln und Importdateien nach Gebrauch löschen.
 
 ## 5. TOUCAEBL51-Status
 
-RC1 bietet:
+Die Integration bietet:
 
 - Einrichtung bei 19-Byte-`55 30`-Antwort;
 - Akku aus Byte 2;
-- explizites, standardmäßig ausgeschaltetes experimentelles Opt-in;
 - Fail-closed für unbekannte `55 44`-Antworten;
+- keinen Unlock-Pfad: Unlock bleibt deaktiviert und kein Modell bietet ein experimentelles Opt-in an;
 - keine lokale Befehlstabelle.
 
-RC1 bestätigt nicht:
+Die Integration bestätigt nicht:
 
 - einen erfolgreichen Hardware-Unlock;
 - die App-abgeleitete `55 44`-Challenge als reale Unlock-Challenge;
 - sichere Replay-Semantik;
 - dass ein geschriebener App-/Raw-Command physisch erfolgreich bestätigt wurde.
 
-Für normalen Zutritt nicht auf diesen experimentellen Pfad verlassen.
+Für den Zugang nicht auf diesen Pfad verlassen; die vollständige Frame-Cloud-Korrelation gehört zu Forschungswerkzeugen, nicht zu einem Live-Unlock der Integration.
 
 ## 6. Zutrittsprotokoll
 
@@ -153,7 +153,7 @@ Keine Roh-HCI-Protokolle oder vollständigen Unlock-Commands öffentlich anhäng
 | Zu frühes Unlock | Mindestens 12 Sekunden Abstand einhalten. |
 | Schloss beschäftigt | anderer BLE-Vorgang oder Teardown läuft noch. |
 | Reauth erforderlich | Zugangsdaten oder Accountzuordnung geändert. |
-| Modell unbekannt | Modellname und Statusformat prüfen, keine Befehle raten. |
+| Modell unbekannt | Modellname und Statusformat prüfen, keine Payload raten und keine Writes versuchen. |
 | Cache funktioniert nicht | Offline Unlock und Modellstatus prüfen. |
 | TOUCAEBL51 unbekannter Status | Fail-closed beibehalten und redigierte Cross-Capture-Daten sammeln. |
 

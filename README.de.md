@@ -143,8 +143,9 @@ ist nach einer Lesung `bluetooth`. Bei fehlgeschlagenen oder nicht dekodierbaren
 bleibt der Wert erhalten; er ist kein Live-Messwert und kann veraltet sein. Wert und
 Zeitstempel sind nach einem Neuladen der Integration oder HA-Neustart zunächst unbekannt.
 Gelesen wird nach dem bestehenden Zeitplan oder bei einem Entsperrversuch; die Diagnose
-verursacht keine zusätzlichen BLE-Verbindungen oder Cloud-Logins. Beim experimentellen
-App-Pfad wird die Batterieantwort erst übernommen, wenn auch die Challenge-Antwort vorliegt.
+verursacht keine zusätzlichen BLE-Verbindungen oder Cloud-Logins. Beim internen App-Pfad
+(den aktuell kein Modell nutzt) wird die Batterieantwort erst übernommen, wenn auch die
+Challenge-Antwort vorliegt.
 
 ### Reparatur-Hinweise und Dienste
 
@@ -423,7 +424,7 @@ WeLock-Cloud wird zum Entsperren, bei Einrichtung und erneuter Anmeldung sowie f
   schwaches Signal ist der übliche Grund für langsames Entsperren (siehe [Fehlerbehebung](#-fehlerbehebung)).
 - Jede Cloud-Anmeldung beendet andere Sitzungen des Kontos (zum Beispiel die WeLock-App).
 - Offline-Entsperren wurde an einem einzelnen Schloss (eine Firmware) geprüft und funktioniert nur für Challenge-Werte, die die Integration gelernt hat.
-- TOUCAEBL51: Der aus dem App-Parser 4.5.8 abgeleitete 19-Byte-`55 30`-Pfad bleibt hardwaregegated. Er sendet den vollständigen Statusrahmen als `randomFactorData` nur für rein lesende und Cloud-Korrelationsprüfungen, verwendet keine lokale Befehlstabelle und aktiviert keinen Live-Unlock oder bestätigten Zustand, bevor Echo- und Suffix-Semantik hardwarebestätigt sind. Unbekannte Statuslayouts brechen vor Cloud-Aufruf oder Unlock-Write ab. Verlasse dich beim Zugang nicht auf diesen Pfad.
+- TOUCAEBL51: Einrichtung und Batterieanzeige (Byte 2 der 19-Byte-`55 30`-Antwort) werden unterstützt; eine lokale Befehlstabelle gibt es nicht. Unlock bleibt fail-closed deaktiviert: kein Modell bietet ein experimentelles Unlock-Opt-in an, und die vollständige Frame-Cloud-Korrelation (`--frame-data`) ist ein Forschungswerkzeug-Pfad, kein Live-Unlock. Unbekannte Statuslayouts brechen vor Cloud-Aufruf oder Unlock-Write ab. Verlasse dich beim Zugang nicht auf diesen Pfad.
 
 ## 🗑️ Entfernen
 

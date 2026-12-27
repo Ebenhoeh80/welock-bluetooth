@@ -114,7 +114,7 @@ After setup:
 1. the coordinator polls Bluetooth reachability and RSSI from Home Assistant's cache;
 2. battery reads occur over BLE only at the configured interval;
 3. the lock entity becomes unavailable when the model is unsupported or not reachable;
-4. option changes are applied live when they only affect offline unlock or experimental unlock opt-in; other static options cause a reload.
+4. option changes are applied live when they only affect offline unlock or the internal experimental compatibility switch; other static options cause a reload.
 
 ## 6. Unlock data flow
 
@@ -175,11 +175,11 @@ Command and statistics stores are removed when the config entry is deleted. The 
 | Model | Status layout | Unlock evidence | Cache | Experimental opt-in |
 |---|---|---|---|---|
 | `SECBREBL01` | 4-byte `55 30` | verified on the owner's lock | supported | no |
-| `TOUCAEBL51` | 19-byte `55 30` plus app status investigation | setup and battery reading supported; unlock not hardware-confirmed | disabled | yes, default off |
+| `TOUCAEBL51` | 19-byte `55 30` plus app status investigation | setup and byte-2 battery reading supported; unlock disabled fail-closed, not hardware-confirmed | disabled | no |
 | `TOUCHEBL63` | 4-byte u16 challenge layout | not verified against hardware in this repository | disabled | no |
 | Unknown model | no known layout | unsupported | disabled | no |
 
-TOUCAEBL51 is deliberately fail-closed. An explicit option may allow an app-derived experimental exchange, but unknown status replies never trigger a cloud or BLE unlock write.
+TOUCAEBL51 is deliberately fail-closed. No current model exposes an experimental unlock opt-in; stale stored `true` data does not enable unlock, and unknown status replies never trigger a cloud or BLE unlock write.
 
 ## 10. Failure handling
 

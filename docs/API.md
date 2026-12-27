@@ -89,11 +89,11 @@ Fields:
 | `deviceName` | yes | Cloud/BLE module name used in the app protocol. |
 | `randomFactor` | yes | Challenge value from the BLE response. |
 | `battery` | yes | Battery value supplied to the cloud. |
-| `randomFactorData` | app protocol only | Hex of the known app-status frame. |
+| `randomFactorData` | internal app-derived path only | Hex of a known app-status frame; no current model enables unlock through this path. |
 
 For verified 4-byte status models, the command response is expected to be a 15-byte value beginning with `U1` and containing alphanumeric bytes.
 
-For the experimental app path, raw command validation is deliberately separate: the command must be non-empty and at most 40 bytes. The implementation does not guess a 15-byte `U1` command or a hidden local algorithm.
+For the internal app-derived and extended paths, raw command validation is deliberately separate: the command must be non-empty and at most 40 bytes. The implementation does not guess a 15-byte `U1` command or a hidden local algorithm, and no current model enables an unlock write through these paths.
 
 ### Access log
 
@@ -158,7 +158,7 @@ The Nordic UART service is:
 | Family | Length/content | Evidence status |
 |---|---|---|
 | 4-byte status `55 30 rr bb` | 4 bytes | verified for `SECBREBL01` and documented for direct-BLE models. |
-| 19-byte status `55 30 ...` | 19 bytes | setup/battery confirmed for TOUCAEBL51; full frame may be sent experimentally as `randomFactorData`, unlock unconfirmed. |
+| 19-byte status `55 30 ...` | 19 bytes | setup/battery confirmed for TOUCAEBL51; unlock is disabled (fail-closed). Full-frame cloud correlation belongs to research tools, not a live unlock path. |
 | app status `55 44 ...` | 30-byte write request | app-derived parser exists; not proven to be the unlock challenge for TOUCAEBL51. |
 | unknown `55 44 00 ...` reply | 5 bytes in owner captures; final byte varies | unknown; fail-closed; no cloud or unlock write. |
 | cloud unlock command | 15 bytes starting `U1` on verified models | 4-byte model command path verified. |
@@ -187,9 +187,9 @@ The config entry is sensitive. Account, password and lock identifiers must not b
 | `auto_relock_delay` | 3–60 s / 10 s | Assumed unlocked display time. |
 | `battery_interval` | 0–168 h / 24 h | 0 reads battery only during unlock/status work. |
 | `local_unlock` | boolean / false | Learn/use cache only for supported verified models. |
-| `experimental_unlock` | boolean / false | Explicit opt-in for app-derived experimental TOUCAEBL51 unlock. |
+| `experimental_unlock` | boolean / false | Internal compatibility switch; hidden unless a model sets `unlock_experimental`, and no current model does. Stale stored `true` data does not enable unlock. |
 
-Static options cause entry reload. Only the live offline/experimental switch handling is applied without reload.
+Static options cause entry reload. Offline unlock applies live; the internal experimental switch has no visible option for current models.
 
 ## 8. Home Assistant services
 

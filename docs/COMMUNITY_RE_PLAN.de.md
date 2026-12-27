@@ -41,7 +41,7 @@ leitet den Status aus Frame-Layout, NUS-UUIDs und Cloud-Akku-Konsistenz ab und s
 | Stufe | Bedeutung | Nötige Evidenz | Integrationspolitik |
 |---|---|---|---|
 | **S0 — Status/Akku bereit** | Standard-NUS-UUIDs, >=2 identische `55 30`-4-Byte-Antworten, Akkubyte passt zum Cloud-Wert | G1 + G2 + G3, `READY_FOR_STATUS_SUPPORT` | Kleine additive Modell-/Parser-Zuordnung + Regressionstest. Keine Entsperränderung. |
-| **S1 — experimenteller Extended-Status** | `55 30`-19-Byte-Antwortfamilie, Byte 2 passt zum Cloud-Akku | G1 + G2 + G3, `EXPERIMENTAL_19B_FALLBACK` | Nur explizites Opt-in, gleiche Fail-Closed-Grenze wie TOUCAEBL51 (Issue #34). |
+| **S1 - experimenteller Extended-Status** | `55 30`-19-Byte-Antwortfamilie, Byte 2 passt zum Cloud-Akku | G1 + G2 + G3, `EXPERIMENTAL_19B_FALLBACK` | Rein lesende Einrichtung/Batterie mit dokumentierter Evidenznotiz; Unlock bleibt fail-closed. Aktuelles TOUCAEBL51 bietet kein experimentelles Unlock-Opt-in an (Issue #34). |
 | **S2 — unbekannt / Statusvariante** | 5-Byte-`55 44 00 ...`-Familie, Timeouts, nichtstandard-GATT oder gemischte Layouts | G1 + G2 + G3, `NEEDS_MORE_DATA` | Explizit erkennen und vor Cloud-/Unlock-Schritt stoppen; keine Payload erfinden. |
 | **U — Entsperrung** | Mechanische Entsperrung korreliert mit modellspezifischer Befehlsquelle | Separate gekoppelte App-/Hardware-Aufnahme, mechanische Prüfung, Maintainer-Review | Nie aus einer Statusaufnahme ableiten; keine öffentlichen Unlock-Payloads oder Challenge-Vermutungen. |
 
@@ -114,8 +114,8 @@ Harte Sicherheitsregeln im Code, nicht nur im Text:
 ### Phase 3 — Additive Integration pro verifiziertem Modell
 - Bei `READY_FOR_STATUS_SUPPORT`: Modell additiv in Status-/Akkounterstützung aufnehmen, mit
   Unit-Test auf redigierte Frame-Form und Evidenznotiz (Datum, Modell, Verdict).
-- Bei `EXPERIMENTAL_19B_FALLBACK`: Opt-in und Fail-Closed-Grenze beibehalten; lokale
-  Befehlstabelle erst erweitern, wenn Challenge-Semantik unabhängig bewiesen ist.
+- Bei `EXPERIMENTAL_19B_FALLBACK`: Fail-Closed-Grenze beibehalten (kein sichtbares Unlock-Opt-in);
+  die lokale Befehlstabelle erst erweitern, wenn Challenge-Semantik unabhängig bewiesen ist.
 - Bei `NEEDS_MORE_DATA`: präzise nächste rein lesende Erfassungsschritte veröffentlichen; nie
   eine Payload raten.
 

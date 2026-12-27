@@ -9,6 +9,12 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Geändert
+- Die Dokumentation entspricht jetzt dem fail-closed Codezustand für TOUCAEBL51: Einrichtung und
+  Batterieanzeige aus Byte 2 bleiben unterstützt, Unlock bleibt deaktiviert und kein Modell bietet
+  ein sichtbares experimentelles Opt-in an; die vollständige `randomFactorData`-Cloud-Prüfung wird
+  als Forschungswerkzeug-Pfad statt als Live-Unlock der Integration beschrieben.
+
 ## [3.3.0-rc.4] - 2026-12-27
 
 ### Hinzugefügt

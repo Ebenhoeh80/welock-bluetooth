@@ -152,7 +152,7 @@ numbers above come from the integration's own phase times and a benchmark with a
 ## 7. Open items and evidence boundaries
 
 - Platinum rule `strict-typing` remains open.
-- **TOUCAEBL51:** setup and battery reading are supported; the app-derived experimental unlock remains opt-in and is not hardware-confirmed.
+- **TOUCAEBL51:** setup and battery reading (byte 2 of the 19-byte `55 30` answer) are supported; unlock stays disabled fail-closed, no current model exposes an experimental opt-in, and no hardware unlock is confirmed.
 - **TOUCAEBL51 challenge decoding:** a cross-capture result does not establish a unique challenge field. Additional independent capture pairs are needed before an unlock implementation is reconsidered.
 - **TOUCAEBL51 confirmation:** an ATT write or 5-byte notification does not prove mechanical unlock or a safe replay format.
 - **Real-device release validation:** every hardware-touching change must be checked at an owned lock before an unlock claim is made.

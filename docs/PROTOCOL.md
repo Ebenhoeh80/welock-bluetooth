@@ -38,17 +38,21 @@ Some locks answer the status request with 19 bytes that also start with `55 30`
 (seen on toucaebl51, see [issue #34](https://github.com/Ebenhoeh80/welock-bluetooth/issues/34)).
 Byte 2 of that answer carries the battery level, but it holds no independently decoded challenge
 value. App 4.5.8 stores the whole 19-byte frame as `randomFactorData` and sends the battery from
-byte 2 to the unlock cloud request. The integration exposes this only as an explicit, experimental
-TOUCAEBL51 opt-in. It does not claim a hardware-confirmed unlock or infer a local challenge field.
+byte 2 to the unlock cloud request. The integration uses this layout only for read-only setup
+and battery reading (byte 2). Unlock remains disabled fail-closed; no current model exposes an
+experimental opt-in, and no local challenge field is inferred.
 
 **Hardware observation (owner, 10 Dec 2026):** three read-only runs returned 5-byte notifications
-with the 5-byte shape `55 44 00 <varying byte> <varying byte>`. Earlier observations ended in `5E`, while a later independent run reported a different final byte. These are not among the app-derived types and are shorter
-than the parser's 9-byte minimum. The integration now recognizes this shape explicitly, reports it
-as an unknown status reply, and stops before a cloud request or unlock write. It is no longer
-reported as a timeout with no notification. The meaning of the five bytes is unknown. A GATT write
-with response only acknowledges the write at the transport layer; it does not establish that the
-lock processed the request as a challenge query. The 19-byte experimental path uses the complete frame and waits for
-hardware correlation before being promoted from unconfirmed to supported.
+with the 5-byte shape `55 44 00 <varying byte> <varying byte>`. Earlier observations ended in `5E`,
+while a later independent run reported a different final byte. These are not among the app-derived
+types and are shorter than the parser's 9-byte minimum. The integration now recognizes this shape
+explicitly, reports it as an unknown status reply, and stops before a cloud request or unlock write.
+It is no longer reported as a timeout with no notification. The meaning of the five bytes is
+unknown. A GATT write with response only acknowledges the write at the transport layer; it does
+not establish that the lock processed the request as a challenge query. The 19-byte path remains
+fail-closed for unlock until hardware correlation establishes the missing semantics; full-frame
+cloud probing is a separate research-tool path, not a live integration unlock.
+
 **Owner report (issue #58):** a SBR00PRO09 answers the read-only `55 30` request with a 5-byte
 frame instead of the 4-byte layout. Its byte fields are unknown; the integration reports the
 unexpected length and stops fail-closed without guessing a battery or challenge position.
@@ -64,7 +68,7 @@ payload or model-specific opcode:
 | Operation family | Observation | Evidence level |
 |---|---|---|
 | Status/battery (`55 30`) | 15-byte request and 4-byte, 19-byte or other notification lengths (5-byte reported for SBR00PRO09 in #58) | hardware-observed for several app/lock families; model layout still required |
-| 19-byte extended status (`55 30`) | full frame sent as `randomFactorData`, battery from byte 2 | experimental for TOUCAEBL51; unlock not hardware-confirmed |
+| 19-byte extended status (`55 30`) | battery from byte 2; full-frame cloud correlation only in research tools | read-only setup/battery confirmed for TOUCAEBL51; unlock fail-closed and not hardware-confirmed |
 | Status app variant (`55 44`) | 30-byte app-derived status request; short unknown notifications have been observed | app-derived; not used as the primary TOUCAEBL51 unlock mapping |
 | Unlock command | cloud response beginning with `U1` on verified 4-byte models | hardware-verified on the direct-BLE reference model |
 | App/raw unlock write | app response or capture may yield more than 15 bytes | not reconstructed as a public, safe format |
@@ -81,8 +85,9 @@ lock command without a paired, model-specific hardware capture and a successful 
 
 - **Cloud (default):** the integration logs in to your WeLock account and asks the
   cloud's unlock endpoint (`/Command/UnLock`) for a command, passing the device
-  number, the device name, the challenge value and the battery level (and, on the
-  app path, the whole status frame as `randomFactorData`). A cloud login ends other
+  number, the device name, the challenge value and the battery level (the internal
+  app-derived path can also pass a whole status frame as `randomFactorData`, but no
+  current model enables an unlock through it). A cloud login ends other
   sessions of the same account, so the WeLock app is logged out.
 - **Local command table (optional, learned, verified on a single lock):** on the verified models
   the command depends only on the one-byte challenge value, so there are at most 256 different

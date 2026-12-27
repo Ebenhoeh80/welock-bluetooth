@@ -161,7 +161,7 @@ Benchmark mit einem Fake-Schloss).
 ## 7. Offene Punkte und Evidenzgrenzen
 
 - Platinum-Regel `strict-typing` bleibt offen.
-- **TOUCAEBL51:** Setup und Batteriestand werden unterstützt; der App-Status-Experimental-Entsperrpfad bleibt Opt-in und ist nicht hardwarebestätigt.
+- **TOUCAEBL51:** Setup und Batteriestand (Byte 2 der 19-Byte-`55 30`-Antwort) werden unterstützt; Unlock bleibt fail-closed deaktiviert, aktuell bietet kein Modell ein experimentelles Opt-in an, und kein Hardware-Unlock ist bestätigt.
 - **TOUCAEBL51-Challenge-Decodierung:** ein Cross-Capture-Ergebnis belegt noch kein eindeutiges Challenge-Feld. Für eine spätere Unlock-Implementierung sind weitere unabhängige Capture-Paare nötig.
 - **TOUCAEBL51-Bestätigung:** ein ATT-Write oder eine 5-Byte-Notification beweist weder mechanisches Entriegeln noch sichere Replay-Semantik.
 - **Hardwarefreigabe:** jede hardwareberührende Änderung braucht einen Feldtest am eigenen Schloss, bevor ein Unlock behauptet wird.
