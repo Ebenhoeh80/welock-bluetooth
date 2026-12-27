@@ -76,11 +76,11 @@ POST /Command/UnLock
 | `deviceName` | ja | Cloud/BLE-Modulname |
 | `randomFactor` | ja | Challenge-/Random-Faktor |
 | `battery` | ja | an die Cloud übergebener Akku |
-| `randomFactorData` | App-Pfad | Hex des bekannten App-Statusrahmens |
+| `randomFactorData` | Interner App-Pfad | Hex eines bekannten App-Statusrahmens; kein aktuelles Modell aktiviert darüber einen Unlock. |
 
 Verifizierte Vier-Byte-Modelle erwarten einen 15-Byte-Befehl mit Präfix `U1` und alphanumerischen Bytes.
 
-Der experimentelle App-Pfad validiert Rohbefehle nur auf 1–40 Byte. Es wird kein lokaler Algorithmus oder `U1`-Layout geraten.
+Der interne App- und Extended-Pfad validiert Rohbefehle nur auf 1–40 Byte. Es wird kein lokaler Algorithmus oder `U1`-Layout geraten; kein aktuelles Modell aktiviert darüber einen Unlock-Write.
 
 ### Zutrittsprotokoll
 
@@ -139,7 +139,7 @@ Nordic-UART-UUIDs:
 | Familie | Länge/Form | Evidenz |
 |---|---|---|
 | Vier-Byte-Status `55 30 rr bb` | 4 Byte | für `SECBREBL01` verifiziert |
-| 19-Byte-Status `55 30 ...` | 19 Byte | Akku/Setup für TOUCAEBL51 bestätigt; vollständiger Frame experimentell als `randomFactorData`, Unlock unbestätigt |
+| 19-Byte-Status `55 30 ...` | 19 Byte | Akku/Setup für TOUCAEBL51 bestätigt; Unlock deaktiviert (fail-closed). Vollständige Frame-Cloud-Korrelation gehört zu Forschungswerkzeugen, nicht zu einem Live-Unlock-Pfad. |
 | App-Status `55 44 ...` | 30-Byte-Write | aus App abgeleitet; nicht als Unlock-Challenge bestätigt |
 | 5-Byte-Antwort `55 44 00 ...` | finales Byte variiert | unbekannt; fail-closed; kein Cloud- oder Unlock-Write |
 | Cloud-Command | 15 Byte `U1...` | verifiziertes Vier-Byte-Modell |
@@ -168,7 +168,7 @@ Config-Entry-Daten sind sensibel und dürfen nicht in öffentliche Issues oder L
 | `auto_relock_delay` | 3–60 s / 10 s | Angenommene Entriegelungsanzeige |
 | `battery_interval` | 0–168 h / 24 h | 0 liest Akku nur beim Unlock/Vorgang |
 | `local_unlock` | bool / false | Cache nur für verifizierte Modelle |
-| `experimental_unlock` | bool / false | TOUCAEBL51-Opt-in |
+| `experimental_unlock` | bool / false | Interner Kompatibilitätsschalter; nur sichtbar, wenn ein Modell `unlock_experimental` setzt, was aktuell kein Modell tut. Alte gespeicherte `true`-Daten aktivieren keinen Unlock. |
 
 ## 8. Home-Assistant-Dienste
 

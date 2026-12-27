@@ -70,7 +70,7 @@ Beim Setup wird kein Unlock-Command gesendet.
 
 Beim Start lädt die Integration Cache und Statistik, erzeugt den Coordinator und registriert Entities. Ein Cloud-Login erfolgt nicht automatisch.
 
-Statische Optionen benötigen Reload. Offline Unlock und der experimentelle Modus können live angewendet werden.
+Statische Optionen benötigen Reload. Offline Unlock wirkt live; der interne experimentelle Kompatibilitätsschalter wirkt ebenfalls live, hat aber bei aktuellen Modellen keine sichtbare Option.
 
 Beim Entladen werden Plattformen entfernt und laufende Teardowns begrenzt abgewartet. Beim Entfernen eines Entries werden Command Cache, Statistik und Repair-Issues gelöscht.
 
@@ -164,9 +164,9 @@ Der lokale Cache ist auf Modelle beschränkt, deren Ein-Byte-Challenge-Layout ve
 
 ### TOUCAEBL51
 
-Der TOUCAEBL51-Pfad ist **experimentell und nicht hardwarebestätigt**.
+Der 19-Byte-Pfad ist **rein lesend für Einrichtung und Batterie** nutzbar (Byte 2) und **nicht hardwarebestätigt für Unlock**.
 
-Der separate App-Statusrequest, sein Parser und die Beziehung zum Unlock müssen noch am Gerät validiert werden. Der Pfad erfordert Opt-in, verwendet keinen lokalen Cache und behandelt einen Write als `unconfirmed`.
+Ein separater App-Statusrequest, sein Parser und die Beziehung zum Unlock sind nicht am Gerät validiert. Unlock bleibt fail-closed deaktiviert; aktuell bietet kein Modell ein experimentelles Opt-in an, alte gespeicherte `true`-Daten aktivieren keinen Unlock, der Pfad verwendet keinen lokalen Cache und führt keinen Unlock-Write aus. Die vollständige Frame-Cloud-Korrelation gehört zu Forschungswerkzeugen, nicht zu einem Live-Unlock der Integration.
 
 Beobachtete kurze Typ-`0x00`-Antworten haben eine unbekannte Bedeutung und werden vor Cloudkontakt oder Unlock-Write abgewiesen.
 

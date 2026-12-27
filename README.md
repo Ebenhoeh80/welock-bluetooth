@@ -144,8 +144,9 @@ reading accepted by the integration. The battery sensor's `source` attribute is 
 once a value has been read. The value is retained after failed or undecodable reads; it is
 not a live measurement and may be old. Both value and timestamp start unknown after an
 integration reload or HA restart. Reads use the existing schedule or an unlock attempt;
-this diagnostic adds no BLE connections or cloud logins. On the experimental app path,
-a battery answer is recorded only once its challenge answer is also available.
+this diagnostic adds no BLE connections or cloud logins. On the internal app-derived path
+(no current model uses it), a battery answer is recorded only once a matching challenge
+answer is also available.
 
 ### Repairs hints and services
 
@@ -411,7 +412,7 @@ and for the optional on-demand access-log and permissions services.
   reason for slow unlocks (see [Troubleshooting](#-troubleshooting)).
 - Every cloud login ends other sessions of the account (for example the WeLock app).
 - Offline unlocking was verified on a single lock (one firmware) and only works for challenge values the integration has learned.
-- TOUCAEBL51: the 19-byte `55 30` path derived from the app 4.5.8 parser is hardware-gated. It sends the full status frame as `randomFactorData` only for read-only/capture and cloud-correlation tests, uses no local command cache, and does not enable a live unlock or confirmed result until echo and Suffix semantics are hardware-proven. Unknown status layouts stop before cloud contact or unlock writing. Do not rely on this path for access.
+- TOUCAEBL51: setup and battery reading (byte 2 of the 19-byte `55 30` answer) are supported, using no local command cache. Unlock stays disabled fail-closed: no model exposes an experimental unlock opt-in, and the full-frame cloud correlation (`--frame-data`) is a research-tool path, not a live unlock. Unknown status layouts stop before cloud contact or unlock writing. Do not rely on this path for access.
 
 ## 🗑️ Removal
 

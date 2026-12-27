@@ -39,19 +39,23 @@ Manche Schlösser antworten auf die Statusanfrage mit 19 Bytes, die ebenfalls mi
 beginnen (beobachtet bei toucaebl51, siehe [Issue #34](https://github.com/Ebenhoeh80/welock-bluetooth/issues/34)).
 Byte 2 dieser Antwort enthält den Batteriestand, aber keinen unabhängig entschlüsselten Challenge-Wert.
 Die App 4.5.8 speichert den gesamten 19-Byte-Rahmen als `randomFactorData` und sendet den Akkustand aus
-Byte 2 an die Unlock-Cloudanfrage. Die Integration stellt dies nur als ausdrücklich auswählbaren,
-experimentellen TOUCAEBL51-Pfad bereit. Sie behauptet keinen hardwarebestätigten Unlock und leitet kein
-lokales Challenge-Feld ab.
+Byte 2 an die Unlock-Cloudanfrage. Die Integration nutzt dieses Layout nur für rein lesende
+Einrichtung und Batterieanzeige (Byte 2). Unlock bleibt fail-closed deaktiviert; aktuell bietet
+kein Modell ein experimentelles Opt-in an, und es wird kein lokales Challenge-Feld abgeleitet.
 
-**Hardwarebeobachtung (Besitzer, 10.12.2026):** Drei rein lesende Durchläufe lieferten 5-Byte-
-5-Byte-Benachrichtigungen der Form `55 44 00 <wechselndes Byte> <wechselndes Byte>`. Frühere Beobachtungen endeten auf `5E`, eine spätere unabhängige Rückmeldung meldete ein anderes finales Byte. Sie gehören nicht zu den aus der App
-abgeleiteten Antworttypen und unterschreiten die Mindestlänge von 9 Byte. Die Integration erkennt
-diese Form jetzt ausdrücklich, meldet sie als unbekannte Statusantwort und stoppt vor einem
-Cloud-Aufruf oder Unlock-Write. Sie wird nicht mehr fälschlich als Timeout ohne empfangene Notification
-ausgegeben. Die Bedeutung der fünf Bytes ist unbekannt. Ein GATT-Write mit Antwort bestätigt nur den Write auf
-Transportebene; er belegt nicht, dass das Schloss die Anfrage als Challenge-Abfrage verarbeitet hat.
-Der experimentelle 19-Byte-Pfad nutzt den vollständigen Frame und wartet auf Hardwarekorrelation,
-bevor er von unbestätigt zu unterstützt hochgestuft werden kann. **Besitzerbericht (Issue #58):** ein SBR00PRO09 antwortet auf die rein lesende `55 30`-Anfrage
+**Hardwarebeobachtung (Besitzer, 10.12.2026):** Drei rein lesende Durchläufe lieferten
+5-Byte-Benachrichtigungen der Form `55 44 00 <wechselndes Byte> <wechselndes Byte>`. Frühere
+Beobachtungen endeten auf `5E`, eine spätere unabhängige Rückmeldung meldete ein anderes finales
+Byte. Sie gehören nicht zu den aus der App abgeleiteten Antworttypen und unterschreiten die
+Mindestlänge von 9 Byte. Die Integration erkennt diese Form jetzt ausdrücklich, meldet sie als
+unbekannte Statusantwort und stoppt vor einem Cloud-Aufruf oder Unlock-Write. Sie wird nicht mehr
+fälschlich als Timeout ohne empfangene Notification ausgegeben. Die Bedeutung der fünf Bytes ist
+unbekannt. Ein GATT-Write mit Antwort bestätigt nur den Write auf Transportebene; er belegt nicht,
+dass das Schloss die Anfrage als Challenge-Abfrage verarbeitet hat. Der 19-Byte-Pfad bleibt für
+Unlock fail-closed, bis Hardwarekorrelation die fehlende Semantik belegt; vollständige
+Frame-Cloud-Probes sind ein separater Forschungswerkzeug-Pfad, kein Live-Unlock der Integration.
+
+**Besitzerbericht (Issue #58):** ein SBR00PRO09 antwortet auf die rein lesende `55 30`-Anfrage
 mit einem 5-Byte-Frame statt mit dem 4-Byte-Layout. Die Bytefelder sind unbekannt; die Integration
 meldet die unerwartete Länge und stoppt fail-closed, ohne eine Akku- oder Challenge-Position zu
 raten.
@@ -68,7 +72,7 @@ Payload oder Opcode fest:
 | Operationsfamilie | Beobachtung | Evidenzstufe |
 |---|---|---|
 | Status/Akku (`55 30`) | 15-Byte-Request und 4-, 19- oder andere Notification-Längen (5 Byte für SBR00PRO09 in #58 gemeldet) | hardwarebeobachtet; modellspezifisches Layout bleibt nötig |
-| Erweiterter 19-Byte-Status (`55 30`) | voller Frame als `randomFactorData`, Akku aus Byte 2 | experimentell für TOUCAEBL51; Unlock nicht hardwarebestätigt |
+| Erweiterter 19-Byte-Status (`55 30`) | Akku aus Byte 2; vollständige Frame-Cloud-Korrelation nur in Forschungswerkzeugen | rein lesende Einrichtung/Batterie für TOUCAEBL51 bestätigt; Unlock fail-closed und nicht hardwarebestätigt |
 | App-Statusvariante (`55 44`) | 30-Byte-App-Statusrequest; unbekannte kurze Notifications beobachtet | App-abgeleitet; nicht als primäres TOUCAEBL51-Unlock-Mapping verwendet |
 | Unlock-Command | Cloudantwort beginnt bei verifizierten Vier-Byte-Modellen mit `U1` | am Referenzmodell hardwareverifiziert |
 | App-/Raw-Unlock-Write | App-/Capture-Wert kann länger als 15 Byte sein | kein öffentliches, sicheres Format rekonstruiert |
@@ -86,8 +90,9 @@ werden.
 
 - **Cloud (Standard):** die Integration meldet sich bei Ihrem WeLock-Konto an und fragt den
   Entsperr-Endpunkt der Cloud (`/Command/UnLock`) nach einem Befehl, wobei sie Gerätenummer,
-  Gerätename, Challenge-Wert und Batteriestand (auf dem App-Pfad zusätzlich den gesamten
-  Statusrahmen als `randomFactorData`) übermittelt. Eine Cloud-Anmeldung beendet andere
+  Gerätename, Challenge-Wert und Batteriestand (der interne App-Pfad kann zusätzlich den
+  gesamten Statusrahmen als `randomFactorData` übermitteln, aber kein aktuelles Modell
+  aktiviert darüber einen Unlock). Eine Cloud-Anmeldung beendet andere
   Sitzungen desselben Kontos, daher wird die WeLock-App abgemeldet.
 - **Lokale Befehlstabelle (optional, gelernt, an einem einzelnen Schloss verifiziert):** bei den
   verifizierten Modellen hängt der Befehl nur vom ein Byte langen Challenge-Wert ab, es gibt also

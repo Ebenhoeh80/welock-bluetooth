@@ -40,7 +40,7 @@ status from frame layout, NUS UUIDs and cloud-battery consistency and always set
 | Tier | Meaning | Required evidence | Integration policy |
 |---|---|---|---|
 | **S0 — status/battery ready** | Standard NUS UUIDs, >=2 identical `55 30` 4-byte reply layouts, battery byte matches the cloud value | G1 + G2 + G3, `READY_FOR_STATUS_SUPPORT` | Small additive model/parser mapping + regression test. No unlock change. |
-| **S1 — experimental extended status** | `55 30` 19-byte reply family, byte 2 matches cloud battery | G1 + G2 + G3, `EXPERIMENTAL_19B_FALLBACK` | Explicit opt-in only, same fail-closed boundary as TOUCAEBL51 (issue #34). |
+| **S1 - experimental extended status** | `55 30` 19-byte reply family, byte 2 matches cloud battery | G1 + G2 + G3, `EXPERIMENTAL_19B_FALLBACK` | Read-only setup/battery with a documented evidence note; unlock stays fail-closed. Current TOUCAEBL51 exposes no experimental unlock opt-in (issue #34). |
 | **S2 — unknown / variant status** | 5-byte `55 44 00 ...` family, timeouts, nonstandard GATT or mixed layouts | G1 + G2 + G3, `NEEDS_MORE_DATA` | Recognise explicitly and stop before cloud/unlock; no payload invention. |
 | **U — unlock** | Mechanical unlock correlated with a model-specific command source | Separate paired official-app + hardware capture, mechanical check, maintainer review | Never inferred from a status capture; no public unlock payloads or challenge guesses. |
 
@@ -109,8 +109,8 @@ Hard safety rules in code, not just in prose:
 ### Phase 3 — Additive integration per verified model
 - For `READY_FOR_STATUS_SUPPORT`: add the model to status/battery support with a unit test based
   on the redacted frame shape and a documented evidence note (date, model, verdict).
-- For `EXPERIMENTAL_19B_FALLBACK`: keep the opt-in, fail-closed boundary; do not widen the offline
-  command table until challenge semantics are independently proven.
+- For `EXPERIMENTAL_19B_FALLBACK`: keep the fail-closed boundary (no visible unlock opt-in);
+  do not widen the offline command table until challenge semantics are independently proven.
 - For `NEEDS_MORE_DATA`: publish precise next read-only collection steps; never guess a payload.
 
 ### Phase 4 — Continuous quality gate
