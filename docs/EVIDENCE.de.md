@@ -2,7 +2,8 @@
 
 Englische Fassung: [EVIDENCE.md](EVIDENCE.md).
 
-Stand: **2026-12-27**. Dieses Register dokumentiert den verifizierten Repository-, Release- und
+Stand: **2026-12-27**. Repository- und Releasestand sind zum Aufnahmezeitpunkt erfasst; dieses
+Register selbst wurde in PR #74 auf `main` übernommen. Das Register dokumentiert den verifizierten Repository-, Release- und
 Protokollstand für die offenen WeLock-Modelle und Issues. Es trennt Evidenzstufen, statt aus
 Beobachtungen oder Unit-Tests Hardware- oder Unlock-Behauptungen abzuleiten.
 
@@ -22,7 +23,7 @@ unbekannte Frame-Bytes.
 
 | Punkt | Verifizierter Stand | Evidenzstufe |
 |---|---|---|
-| `main`-Commit | `bf26faf4174449a2acee8e7d52092c392f0f945a` (PR #73 Doku-Abgleich) | live verifiziert (GitHub-Readback) |
+| `main`-Commit (Aufnahmebasis, vor diesem Register) | `bf26faf4174449a2acee8e7d52092c392f0f945a` (PR #73 Doku-Abgleich) | live verifiziert (GitHub-Readback) |
 | Pre-Release | [`v3.3.0-rc.4`](https://github.com/Ebenhoeh80/welock-bluetooth/releases/tag/v3.3.0-rc.4) auf `057e82764a677d5b929a8bc23733da69e90a38e2`; `prerelease: true`, kein Stable-Tag | live verifiziert (GitHub-Release-Readback) |
 | Release-Asset | `welock_ble.zip`, 82.139 Bytes, SHA256 `91074382bc46ae621aeb2e4d46fdfb82794e6079c71d473ae4e3c00013f1320b` | live verifiziert + lokale ZIP-Prüfung |
 | Integration im ZIP | `manifest.json` Version `3.3.0-rc.4` | lokal verifiziert (entpacktes Asset) |
@@ -110,6 +111,7 @@ Kommunikationsregeln für Folgeaktionen:
 {
   "snapshot_date": "2026-12-27",
   "main_commit": "bf26faf4174449a2acee8e7d52092c392f0f945a",
+  "main_commit_note": "Aufnahmebasis vor Übernahme dieses Registers in PR #74",
   "release": {
     "tag": "v3.3.0-rc.4",
     "commit": "057e82764a677d5b929a8bc23733da69e90a38e2",

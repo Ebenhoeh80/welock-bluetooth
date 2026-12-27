@@ -2,7 +2,8 @@
 
 German version: [EVIDENCE.de.md](EVIDENCE.de.md).
 
-Snapshot date: **2026-12-27**. This ledger records the verified repository, release and
+Snapshot date: **2026-12-27**. Repository and release states are captured at snapshot time; this
+ledger itself was added to `main` in PR #74. The ledger records the verified repository, release and
 protocol state for the open WeLock models and issues. It distinguishes evidence levels instead
 of turning observations or unit tests into hardware or unlock claims.
 
@@ -21,7 +22,7 @@ addresses, raw HCI dumps, full `U1...` commands, command tables or raw unknown f
 
 | Item | Verified state | Evidence level |
 |---|---|---|
-| `main` commit | `bf26faf4174449a2acee8e7d52092c392f0f945a` (PR #73 documentation alignment) | live verifiziert (GitHub readback) |
+| `main` commit (snapshot basis, before this ledger) | `bf26faf4174449a2acee8e7d52092c392f0f945a` (PR #73 documentation alignment) | live verifiziert (GitHub readback) |
 | Pre-release | [`v3.3.0-rc.4`](https://github.com/Ebenhoeh80/welock-bluetooth/releases/tag/v3.3.0-rc.4) at `057e82764a677d5b929a8bc23733da69e90a38e2`; `prerelease: true`, no stable tag | live verifiziert (GitHub release readback) |
 | Release asset | `welock_ble.zip`, 82,139 bytes, SHA256 `91074382bc46ae621aeb2e4d46fdfb82794e6079c71d473ae4e3c00013f1320b` | live verifiziert + local ZIP check |
 | Integration in ZIP | `manifest.json` version `3.3.0-rc.4` | locally verified (unzipped asset) |
@@ -106,6 +107,7 @@ Communication rules for follow-up:
 {
   "snapshot_date": "2026-12-27",
   "main_commit": "bf26faf4174449a2acee8e7d52092c392f0f945a",
+  "main_commit_note": "snapshot basis before this ledger merged in PR #74",
   "release": {
     "tag": "v3.3.0-rc.4",
     "commit": "057e82764a677d5b929a8bc23733da69e90a38e2",
