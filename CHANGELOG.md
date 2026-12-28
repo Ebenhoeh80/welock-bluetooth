@@ -10,12 +10,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Explicit per-model capability matrix in `models.py` (`ble_transport`, `cloud_ble_unlock`,
+  `time_sync_required`, `verified`) with fail-closed construction checks. Only the
+  hardware-verified `SECBREBL01` enables cloud-assisted BLE unlock; `TOUCAEBL51` remains
+  fail-closed with setup and byte-2 battery intact and its `randomFactorData` full-frame research
+  path kept separate; `SBR00PRO09`, `TOUCHEBL63` and `TouchEBL41` stay disabled/unverified.
+- Cached-token cloud client `WeLockCloudAssistClient` for the coordinator: in-memory token cache
+  bounded by TTL and JWT `exp`, deterministic one-time login refresh on HTTP 401/403, configured
+  total timeout, no redirects and no secrets/tokens/accounts in logs. Config flow and permission
+  service keep the single-use legacy client.
+- Structured redacted trace events for auth, GATT steps, retries, ACK metadata, teardown and
+  unlock outcomes; diagnostics include capability flags and the bounded redacted trace tail.
+  `tools/welock_trace_bundle.py` turns diagnostics/trace JSON, JSONL or log excerpts into one
+  reproducible redacted bundle for issue reports.
+- Safe ACK metadata (`family`, `code`, `length`, `mapped`) for post-unlock notifications without
+  exposing raw frame bytes; ambiguous `55 31` semantics stay explicitly unmapped.
+- Bilingual issue exchange drafts in `docs/ISSUE_EXCHANGE_TEMPLATES.md` and
+  `docs/ISSUE_EXCHANGE_TEMPLATES.de.md` for #34, #58 and #67 (no automatic issue comments).
 - Bilingual evidence and status ledger (`docs/EVIDENCE.md`, `docs/EVIDENCE.de.md`) recording the
   verified repository/release state, model evidence levels, open-issue priorities, verification
   matrix and a machine-readable status snapshot. Linked from README, community RE plan and tools
   README; a unit test validates the snapshot JSON and bilingual link pair.
 
 ### Changed
+- The coordinator uses the cached-token cloud client for the verified cloud-assisted BLE unlock
+  and on-demand cloud calls; `experimental_unlock` stays a compatibility-only switch with no
+  auto-activation, and no model enables it by default. Unlock writes are never retried; only
+  read-only status requests keep the narrow GATT 14 retry. Teardown records stop/disconnect
+  outcomes as class names only.
 - Documentation now matches the fail-closed code state for TOUCAEBL51: setup and byte-2 battery
   reading remain supported, unlock stays disabled with no visible experimental opt-in for any
   model, and full-frame `randomFactorData` cloud probing is described as a research-tool path

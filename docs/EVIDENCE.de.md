@@ -172,3 +172,15 @@ Kommunikationsregeln für Folgeaktionen:
   ]
 }
 ```
+
+## 6. Feature-Branch-Nachtrag (2026-12-28, nicht gemergt)
+
+Der obige Snapshot bleibt die verifizierte `main`/`v3.3.0-rc.4`-Basis. Der Feature-Branch
+`feat/cloud-ble-unlock` ergänzt die explizite Capability-Matrix (`ble_transport`, `cloud_ble_unlock`,
+`time_sync_required`, `verified`), den Cloud-Assist-Client mit Token-Cache
+`WeLockCloudAssistClient`, redigierte Trace-Events inkl. Diagnose-Export,
+`tools/welock_trace_bundle.py` sowie die redigierten Issue-Austauschvorlagen
+(`docs/ISSUE_EXCHANGE_TEMPLATES.md`/`.de.md`). Nur `SECBREBL01` aktiviert Live-Cloud-BLE-Unlock;
+`TOUCAEBL51`, `SBR00PRO09`, `TOUCHEBL63` und `TouchEBL41` bleiben fail-closed. Das neue Verhalten
+ist durch lokale Unit-Tests abgedeckt (statisch belegt + lokal getestet); das Linux-CI-Ergebnis
+steht bis zum Push des Branches aus. Es wird kein neuer Hardware-Nachweis behauptet.

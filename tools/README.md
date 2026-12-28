@@ -123,6 +123,22 @@ Die Wrapper fassen Bundle, optional ein redigiertes HA-Log und optional die Clou
 
 ---
 
+## Redigiertes Trace-Bundle (lokal/CLI)
+
+`welock_trace_bundle.py` erzeugt aus dem `trace`-Block der HA-Diagnosedaten, einer JSON-/JSONL-Trace-Datei oder einem Logausschnitt ein reproduzierbares JSON-Bundle (`redacted: true`). Es benötigt weder Home Assistant noch Bluetooth und wendet dieselben Redaktionsregeln wie die Integration erneut an: Tokens, Passwörter, Nonces, MACs, Serials, E-Mails, Konto-/Benutzer-/Geräte-IDs, `U1...`-Befehle, lange Hex-Blöcke und `randomFactorData` werden entfernt oder auf Längen reduziert. Vor einem Upload das Bundle trotzdem lokal sichten; es ersetzt keinen Hardware-Nachweis.
+
+```bash
+python tools/welock_trace_bundle.py diagnostics/trace.json --out diagnostics/welock-trace.json --model SECBREBL01
+python tools/welock_trace_bundle.py - --out diagnostics/welock-trace.json < ha-trace.log
+```
+
+Die redigierten Austauschvorlagen für #34/#58/#67 liegen in
+[docs/ISSUE_EXCHANGE_TEMPLATES.de.md](../docs/ISSUE_EXCHANGE_TEMPLATES.de.md) und
+[docs/ISSUE_EXCHANGE_TEMPLATES.md](../docs/ISSUE_EXCHANGE_TEMPLATES.md); sie werden nicht
+automatisch gepostet.
+
+---
+
 ## 🏗 Architektur & Protokoll
 
 WeLock Smart Locks nutzen für die lokale Kommunikation Bluetooth Low Energy (BLE) auf Basis des **Nordic UART Service (NUS)**:

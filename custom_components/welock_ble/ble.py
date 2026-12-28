@@ -6,7 +6,6 @@ Uses whatever adapter or ESPHome Bluetooth proxy Home Assistant has in range.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import hashlib
 import logging
 import re
@@ -27,7 +26,9 @@ from .protocol import (
     NOTIFY_UUID,
     STATUS_REQUEST,
     WRITE_UUID,
+    AckFrame,
     BatteryResponse,
+    classify_ack_frame,
     is_battery_response,
     is_status_response,
     is_unknown_status_response,
@@ -36,6 +37,7 @@ from .protocol import (
     validate_raw_unlock_command,
     validate_unlock_command,
 )
+from .trace import record_trace
 
 if TYPE_CHECKING:
     from bleak.backends.device import BLEDevice
@@ -94,6 +96,12 @@ class ExchangeReport:
     # Which adapter or proxy heard that advertisement, as a neutral label (see
     # ``scanner_label``). Observation only: it never influences the connection.
     scanner: str | None = None
+    # Safe metadata of the notification received after the unlock command. Raw
+    # frame bytes are never stored; the ACK meaning stays unmapped until proven.
+    ack_family: str | None = None
+    ack_code: int | None = None
+    ack_length: int | None = None
+    ack_mapped: bool | None = None
 
 
 def scanner_label(source: object) -> str | None:
@@ -147,12 +155,29 @@ async def _async_write_status_request(
     response: bool,
 ) -> None:
     """Write a read-only status request, retrying only GATT 14/Unlikely Error."""
+    label = "battery_request" if data == BATTERY_REQUEST else "status_request"
     for attempt in range(_STATUS_REQUEST_ATTEMPTS):
         try:
             await client.write_gatt_char(WRITE_UUID, data, response=response)
+            record_trace(
+                "ble",
+                "gatt_write_ok",
+                request=label,
+                attempt=attempt + 1,
+                response=response,
+            )
             return
         except BleakError as err:
-            if not _is_retryable_status_error(err) or attempt + 1 >= _STATUS_REQUEST_ATTEMPTS:
+            retryable = _is_retryable_status_error(err)
+            record_trace(
+                "ble",
+                "gatt_write_error",
+                request=label,
+                attempt=attempt + 1,
+                retryable=retryable,
+                error_type=type(err).__name__,
+            )
+            if not retryable or attempt + 1 >= _STATUS_REQUEST_ATTEMPTS:
                 raise
             await asyncio.sleep(_STATUS_REQUEST_RETRY_DELAY * (attempt + 1))
 
@@ -172,6 +197,7 @@ class _Notifications:
         self.waiting_for_followup = False
         self._status_request = status_request
         self.battery_frame: bytes | None = None
+        self.followup_ack: AckFrame | None = None
         # Set as soon as the 55 30 answer arrived; the experimental path waits for it
         # before asking the APK's separate 55 44 status operation.
         self.battery_seen = asyncio.Event()
@@ -180,6 +206,7 @@ class _Notifications:
         """Receive a notification from the lock."""
         raw = bytes(data)
         if self.waiting_for_followup and not self.followup.done():
+            self.followup_ack = classify_ack_frame(raw)
             if self._status_request is None:
                 self.followup.set_result(None)
             # Experimental app/extended paths do not yet have hardware-confirmed echo semantics.
@@ -289,11 +316,27 @@ async def _async_connect(
             ble_device_callback=_fresh_device,
         )
     except (BleakError, asyncio.TimeoutError, OSError) as err:
+        record_trace(
+            "ble",
+            "connect_failed",
+            error_type=type(err).__name__,
+            connect_attempts=attempts + 1,
+        )
         raise WeLockBleError(f"Could not connect to {address}: {err}") from err
     finally:
         if report is not None:
             report.connect_ms = _elapsed_ms(phase)
             report.connect_attempts = attempts + 1
+    if report is not None:
+        record_trace(
+            "ble",
+            "connected",
+            connect_ms=report.connect_ms,
+            connect_attempts=report.connect_attempts,
+            rssi=report.rssi,
+            adv_age_ms=report.adv_age_ms,
+            scanner=report.scanner,
+        )
     return client
 
 
@@ -321,7 +364,91 @@ async def _async_read_status(
     state = await asyncio.wait_for(notifications.status, timeout)
     if report is not None:
         report.status_ms = _elapsed_ms(phase)
+    record_trace(
+        "ble",
+        "status_received",
+        status_ms=report.status_ms if report is not None else _elapsed_ms(phase),
+        status_request=status_request or "battery",
+        frame_length=len(state.status_frame) if state.status_frame else None,
+        challenge_present=state.random_factor is not None,
+        battery=state.battery,
+        random_factor_data_present=state.random_factor_data is not None,
+    )
     return state
+
+
+def _validate_unlock_command(command: bytes, status_request: ChallengeRequest) -> bytes:
+    """Validate the command against the active protocol family."""
+    if status_request in ("app", "extended"):
+        return validate_raw_unlock_command(command)
+    return validate_unlock_command(command)
+
+
+async def _write_unlock_command(
+    client: BleakClientWithServiceCache,
+    notifications: _Notifications,
+    command: bytes,
+) -> None:
+    """Write the unlock command exactly once; it is never retried."""
+    # Verified 55-30 models wait for a follow-up notification. The experimental
+    # app/extended paths wait too, but never treat any notification as confirmation
+    # until their echo/suffix semantics are hardware-proven.
+    notifications.waiting_for_followup = True
+    try:
+        await client.write_gatt_char(WRITE_UUID, command, response=False)
+    except BleakError as err:
+        record_trace(
+            "ble",
+            "unlock_write_failed",
+            error_type=type(err).__name__,
+            command_length=len(command),
+        )
+        raise
+    record_trace("ble", "unlock_write_ok", command_length=len(command))
+
+
+def _store_ack(
+    report: ExchangeReport | None,
+    *,
+    confirmed: bool,
+    ack: AckFrame | None,
+) -> None:
+    """Store only the safe ACK metadata on the report (never raw frame bytes)."""
+    if report is None:
+        return
+    report.confirmed = confirmed
+    if ack is not None:
+        report.ack_family = ack.family
+        report.ack_code = ack.code
+        report.ack_length = ack.length
+        report.ack_mapped = ack.mapped
+
+
+async def _wait_for_followup(
+    notifications: _Notifications,
+    confirm_timeout: float,
+    *,
+    status_request: ChallengeRequest,
+) -> tuple[bool, bool, AckFrame | None]:
+    """Wait for the follow-up notification; return (answered, confirmed, ack)."""
+    try:
+        await asyncio.wait_for(notifications.followup, confirm_timeout)
+    except asyncio.TimeoutError:
+        _LOGGER.debug("No confirmation notification after unlock")
+        return False, False, notifications.followup_ack
+    return True, status_request is None, notifications.followup_ack
+
+
+def _trace_ack(confirmed: bool, answered: bool, ack: AckFrame | None) -> None:
+    """Record the ACK outcome as safe metadata only."""
+    fields = ack.as_trace_fields() if ack is not None else {}
+    record_trace(
+        "ble",
+        "ack",
+        confirmed=confirmed,
+        answered=answered,
+        **fields,
+    )
 
 
 async def _async_send_command(
@@ -337,30 +464,27 @@ async def _async_send_command(
 ) -> None:
     """Get the unlock command for this challenge, write it once and wait for the lock's answer."""
     phase = time.monotonic()
-    command = await command_provider(state)
-    command = (
-        validate_raw_unlock_command(command)
-        if status_request in ("app", "extended")
-        else validate_unlock_command(command)
+    record_trace("ble", "command_request_start", status_request=status_request or "battery")
+    command = _validate_unlock_command(await command_provider(state), status_request)
+    record_trace(
+        "ble",
+        "command_ready",
+        command_length=len(command),
+        status_request=status_request or "battery",
     )
     if report is not None:
         report.command_ms = _elapsed_ms(phase)
-    # Verified 55-30 models wait for a follow-up notification. The experimental
-    # app/extended paths wait too, but never treat any notification as confirmation
-    # until their echo/suffix semantics are hardware-proven.
-    notifications.waiting_for_followup = True
     phase = time.monotonic()
-    await client.write_gatt_char(WRITE_UUID, command, response=False)
+    await _write_unlock_command(client, notifications, command)
     if report is not None:
         report.command_written = True
-    try:
-        await asyncio.wait_for(notifications.followup, confirm_timeout)
-        if report is not None:
-            report.confirmed = True
-    except asyncio.TimeoutError:
-        _LOGGER.debug("No confirmation notification from %s after unlock", address)
+    answered, confirmed, ack = await _wait_for_followup(
+        notifications, confirm_timeout, status_request=status_request
+    )
+    _store_ack(report, confirmed=confirmed, ack=ack)
     if report is not None:
         report.confirm_ms = _elapsed_ms(phase)
+    _trace_ack(confirmed, answered, ack)
 
 
 async def async_exchange(
@@ -392,6 +516,7 @@ async def async_exchange(
     """
     ble_device = bluetooth.async_ble_device_from_address(hass, address, connectable=True)
     if ble_device is None:
+        record_trace("ble", "lock_not_in_range", command_requested=command_provider is not None)
         raise LockNotInRange(f"No connectable Bluetooth adapter or proxy sees {address}")
 
     notifications = _Notifications(status_request=status_request)
@@ -419,10 +544,22 @@ async def async_exchange(
                 handed_off = True
         return state
     except (BleakError, asyncio.TimeoutError, ValueError) as err:
+        record_trace(
+            "ble",
+            "exchange_failed",
+            error_type=type(err).__name__,
+            command_requested=command_provider is not None,
+            status_request=status_request or "battery",
+        )
         raise WeLockBleError(f"BLE exchange with {address} failed: {err}") from err
     finally:
         if not handed_off:
             await _async_teardown(client, report)
+
+
+def _error_label(err: BaseException) -> str:
+    """Return only the exception class name; never raw error text with identifiers."""
+    return type(err).__name__
 
 
 async def _async_teardown(
@@ -431,9 +568,23 @@ async def _async_teardown(
     """Stop notifications and disconnect; never raises."""
     started = time.monotonic()
     # A failure to close must never mask the real exchange exception.
-    with contextlib.suppress(BleakError, asyncio.TimeoutError, OSError):
+    stop_outcome = "ok"
+    try:
         await asyncio.wait_for(client.stop_notify(NOTIFY_UUID), TEARDOWN_TIMEOUT)
-    with contextlib.suppress(BleakError, asyncio.TimeoutError, OSError):
+    except (BleakError, asyncio.TimeoutError, OSError) as err:
+        stop_outcome = _error_label(err)
+    disconnect_outcome = "ok"
+    try:
         await asyncio.wait_for(client.disconnect(), TEARDOWN_TIMEOUT)
+    except (BleakError, asyncio.TimeoutError, OSError) as err:
+        disconnect_outcome = _error_label(err)
+    elapsed = _elapsed_ms(started)
+    record_trace(
+        "ble",
+        "teardown",
+        stop_notify=stop_outcome,
+        disconnect=disconnect_outcome,
+        teardown_ms=elapsed,
+    )
     if report is not None:
-        report.teardown_ms = _elapsed_ms(started)
+        report.teardown_ms = elapsed

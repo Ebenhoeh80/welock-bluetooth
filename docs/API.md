@@ -43,7 +43,17 @@ Form fields:
 | `Jpushid` | Derived client/application identifier. |
 | `isIot` | WeLock app IOT flag. |
 
-A successful response supplies `access_token`. The token is kept only until one authorized operation has completed, then dropped. It is never persisted by the integration.
+A successful response supplies `access_token`; it is never persisted by the integration. Two clients
+share the same endpoints:
+
+- `WeLockApiClient` is used by the config flow and permission service; it logs in for each
+  authorized operation and drops the token afterwards.
+- `WeLockCloudAssistClient` is used by the coordinator for verified cloud-assisted BLE unlock and
+  on-demand cloud calls. It caches the token in memory only, bounded by `token_ttl` (default 300 s)
+  and a parseable JWT `exp` claim, with a refresh margin (default 30 s, capped at half the
+  lifetime). On HTTP 401/403 it refreshes the login once; a second rejection maps to
+  `InvalidAuth`. It keeps the 20 s total timeout, disables redirects and never logs credentials,
+  tokens, account identifiers or MACs.
 
 The authorization header is the token value without a `Bearer` prefix:
 
@@ -141,7 +151,10 @@ The integration maps these exceptions to translated Home Assistant errors:
 | unsupported model | `unlock_not_supported` |
 | lock busy / interval not elapsed | `lock_busy` / `unlock_too_soon` |
 
-The integration has no cloud retry loop or 429/backoff policy. A cloud login is attempted for each operation and then discarded.
+There is no network retry loop, 429 handling or backoff policy. The single-use client logs in for
+each operation and discards the token; the cached-token assist client reuses a valid token and
+performs at most one deterministic login refresh after HTTP 401/403. Transport and server errors
+are not replayed. The legacy single-use path remains for config flow and permissions.
 
 ## 5. BLE interface
 
@@ -152,6 +165,38 @@ The Nordic UART service is:
 | Service | `6e400001-b5a3-f393-e0a9-e50e24dcca9e` |
 | Write | `6e400002-b5a3-f393-e0a9-e50e24dcca9e` |
 | Notify | `6e400003-b5a3-f393-e0a9-e50e24dcca9e` |
+
+### Model capability matrix
+
+| Model | `ble_transport` | `cloud_ble_unlock` | `time_sync_required` | `verified` | Live unlock |
+|---|---|---|---|---|---|
+| `SECBREBL01` | true | true | false | true | enabled (cloud-assisted BLE) |
+| `TOUCAEBL51` | true | false | false | false | disabled fail-closed; setup/battery byte 2 only; `randomFactorData` research path separate |
+| `SBR00PRO09` | true | false | false | false | disabled fail-closed (5-byte `55 30` shape not decoded) |
+| `TOUCHEBL63` | true | false | false | false | disabled; layout documented but not verified here |
+| `TouchEBL41` | false | false | true | false | disabled; no verified BLE layout or time-sync write path |
+
+Invariants enforced in `models.py`: `cloud_ble_unlock` requires `verified`, `unlock_supported` and
+`ble_transport`; `unlock_supported` requires `verified`; `random_factor_data_research` can never be a
+live cloud unlock. `experimental_unlock` is a compatibility-only switch that is never activated
+automatically and is hidden unless a model sets `unlock_experimental` (no current model does).
+
+### ACK and trace metadata
+
+After an unlock write, a follow-up notification is reduced to safe metadata (`ack_family`,
+`ack_code`, `ack_length`, `ack_mapped`) before it enters `ExchangeReport` or trace events. Raw frame
+bytes stay in the BLE layer; the observed `55 31` family remains `mapped=false` until hardware
+evidence establishes a success/failure meaning.
+
+Only read-only status requests retry the narrow GATT 14 (`Unlikely Error`) case, up to three
+attempts. The unlock command is written exactly once and never retried. Teardown bounds
+`stop_notify()` and `disconnect()` to 5 s each and records failures only as exception class names.
+
+Structured trace events (component, step, counts, status classes, ACK metadata, exception class
+names) are redacted before storage or logging. Credentials, tokens, nonces, MACs, serials, e-mails,
+account/user/device IDs, raw commands/frames and `randomFactorData` are scrubbed or reduced to
+lengths; configured runtime values are registered as literals during entry setup and released on
+unload. The in-memory ring keeps the last 300 events.
 
 ### Observed operation families
 
@@ -253,7 +298,12 @@ Diagnostic data redacts:
 - token fields;
 - challenge values.
 
-Runtime export is allowlisted to presence, RSSI and battery. The full statistics object is filtered so unlock-history entries omit `random_factor`.
+Runtime export is allowlisted to presence, RSSI and battery. The full statistics object is filtered
+so unlock-history entries omit `random_factor`. Diagnostics also include the model capability flags
+(and effective `unlock_allowed`) plus the last 100 redacted trace events. The standalone
+`tools/welock_trace_bundle.py` turns diagnostics/trace JSON, JSONL or log excerpts into one
+reproducible redacted bundle (`redacted: true`) for issue attachments without requiring Home
+Assistant or Bluetooth.
 
 ## 11. Operational limits
 
@@ -284,12 +334,14 @@ Public issue output should contain only redacted verdicts and field names, never
 ## 13. Source map
 
 - `custom_components/welock_ble/api.py`: cloud client and envelope handling
+- `custom_components/welock_ble/cloud_client.py`: cached-token cloud client
 - `custom_components/welock_ble/ble.py`: BLE transport
 - `custom_components/welock_ble/protocol.py`: parsing and validation
 - `custom_components/welock_ble/coordinator.py`: orchestration
 - `custom_components/welock_ble/models.py`: model capabilities
+- `custom_components/welock_ble/trace.py`: structured redacted trace events
 - `custom_components/welock_ble/cache.py`: command storage
 - `custom_components/welock_ble/stats.py`: unlock history
 - `custom_components/welock_ble/__init__.py`: services and lifecycle
 - `custom_components/welock_ble/diagnostics.py`: redaction
-- `tools/`: local reverse-analysis and diagnostics
+- `tools/`: local reverse-analysis and diagnostics (including `welock_trace_bundle.py`)

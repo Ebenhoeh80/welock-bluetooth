@@ -42,6 +42,7 @@ from .const import (
     CONF_LOCAL_UNLOCK,
     CONF_MODEL,
     CONF_SCAN_INTERVAL,
+    CONF_USERNAME,
     DEFAULT_BATTERY_INTERVAL,
     DEFAULT_EXPERIMENTAL_UNLOCK,
     DEFAULT_LOCAL_UNLOCK,
@@ -60,6 +61,7 @@ from .issues import WeLockIssues
 from .models import battery_from_status, model_for
 from .protocol import BatteryResponse
 from .stats import PhaseTimes, UnlockAttempt, UnlockStats
+from .trace import record_trace, register_sensitive_literal, unregister_sensitive_literal
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -197,6 +199,41 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.access_records: list[WeLockAccessRecord] = []
         self.access_history = AccessHistory(hass, entry.entry_id)
         self._access_lock = asyncio.Lock()
+        # Runtime values of this entry are registered for literal redaction in
+        # every structured trace event and log line.
+        self._sensitive_literals = tuple(
+            value
+            for value in (
+                entry.data.get(CONF_USERNAME),
+                entry.data.get(CONF_ADDRESS),
+                entry.data.get(CONF_DEVICE_NUMBER),
+                entry.data.get(CONF_BLE_NAME),
+                entry.title,
+                entry.entry_id,
+            )
+            if isinstance(value, str) and value
+        )
+        for value in self._sensitive_literals:
+            register_sensitive_literal(value)
+        self._literals_released = False
+        record_trace(
+            "coordinator",
+            "initialized",
+            model=self._model.cloud_model if self._model is not None else None,
+            unlock_allowed=(
+                self._model.unlock_allowed(experimental_opt_in=self._experimental_unlock)
+                if self._model is not None
+                else False
+            ),
+        )
+
+    def release_redaction_literals(self) -> None:
+        """Drop this entry's runtime redaction literals once it is unloaded."""
+        if self._literals_released:
+            return
+        self._literals_released = True
+        for value in self._sensitive_literals:
+            unregister_sensitive_literal(value)
 
     @property
     def _status_request(self) -> ChallengeRequest:
@@ -210,12 +247,16 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     @property
     def unlock_supported(self) -> bool:
-        """Whether unlock is allowed for this model by the selected evidence mode."""
+        """Whether the capability matrix allows unlock for this model and option state.
+
+        ``cloud_ble_unlock`` requires a verified BLE path; fail-closed and
+        research-only models (TOUCAEBL51, SBR00PRO09, TouchEBL41, TOUCHEBL63) stay
+        disabled. The compatibility switch ``experimental_unlock`` never activates
+        itself and currently matches no model.
+        """
         if self._model is None:
             return False
-        if self._model.unlock_supported:
-            return True
-        return bool(self._model.unlock_experimental and self._experimental_unlock)
+        return self._model.unlock_allowed(experimental_opt_in=self._experimental_unlock)
 
     @property
     def offline_unlock_supported(self) -> bool:
@@ -325,6 +366,7 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._teardown_tasks:
             await asyncio.wait(self._teardown_tasks, timeout=10)
         await super().async_shutdown()
+        self.release_redaction_literals()
 
     def _map_unlock_error(self, err: Exception) -> HomeAssistantError | None:
         """Translate an unlock error for the user; ``None`` if it is not one of ours."""
@@ -387,7 +429,8 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self._schedule_battery_retry()
             except WeLockBleError as err:
                 self._schedule_battery_retry()
-                _LOGGER.debug("Battery read from %s failed: %s", self.address, err)
+                record_trace("ble", "battery_read_failed", error_type=type(err).__name__)
+                _LOGGER.debug("Battery read failed: %s", type(err).__name__)
         self.issues.update_presence(present)
         self.issues.update_battery(self.battery)
         return {
@@ -399,12 +442,14 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _ensure_unlock_possible(self) -> None:
         """Fail closed before any unlock-related BLE or cloud access."""
         if not self.unlock_supported:
+            record_trace("unlock", "refused", reason="unlock_not_supported")
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="unlock_not_supported",
             )
         wait = MIN_UNLOCK_INTERVAL - (time.monotonic() - self._last_unlock)
         if wait > 0:
+            record_trace("unlock", "refused", reason="unlock_too_soon")
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="unlock_too_soon",
@@ -414,6 +459,7 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 },
             )
         if self._ble_lock.locked():
+            record_trace("unlock", "refused", reason="lock_busy")
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="lock_busy")
 
     async def _cloud_command(self, state: BatteryResponse) -> bytes:
@@ -425,14 +471,38 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raise WeLockBleError(UNDECODED_STATUS_MESSAGE)
         elif random_factor is None:
             raise WeLockBleError(UNDECODED_STATUS_MESSAGE)
-        return await self.api.async_request_unlock_command(
-            self.device_number,
-            self.ble_name,
-            random_factor,
-            battery,
-            random_factor_data=state.random_factor_data,
-            require_random_factor_data=self._status_request in ("app", "extended"),
+        record_trace(
+            "cloud",
+            "unlock_command_request",
+            status_request=self._status_request or "battery",
+            battery=battery,
+            challenge_present=random_factor is not None,
+            random_factor_data_present=state.random_factor_data is not None,
         )
+        try:
+            command = await self.api.async_request_unlock_command(
+                self.device_number,
+                self.ble_name,
+                random_factor,
+                battery,
+                random_factor_data=state.random_factor_data,
+                require_random_factor_data=self._status_request in ("app", "extended"),
+            )
+        except Exception as err:
+            record_trace(
+                "cloud",
+                "unlock_command_failed",
+                error_type=type(err).__name__,
+                status_request=self._status_request or "battery",
+            )
+            raise
+        record_trace(
+            "cloud",
+            "unlock_command_ok",
+            command_length=len(command),
+            status_request=self._status_request or "battery",
+        )
+        return command
 
     async def async_unlock(self) -> None:
         """Challenge -> cloud command -> BLE write. Raises HomeAssistantError."""
@@ -518,6 +588,14 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_record_failed_unlock(self, error: Exception, outcome: _UnlockOutcome) -> None:
         """Record a failed attempt; a stored command that failed while being written is dropped."""
+        record_trace(
+            "unlock",
+            "failed",
+            path=outcome.path,
+            error_type=type(error).__name__,
+            command_written=outcome.report.command_written,
+            duration_ms=outcome.duration_ms,
+        )
         evicted = False
         if (
             outcome.path == PATH_OFFLINE
@@ -547,6 +625,17 @@ class WeLockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_record_successful_unlock(self, outcome: _UnlockOutcome) -> None:
         """Record a completed unlock; its battery was captured before the command."""
         self._last_unlock = time.monotonic()
+        record_trace(
+            "unlock",
+            "succeeded",
+            path=outcome.path,
+            result=RESULT_CONFIRMED if outcome.report.confirmed else RESULT_UNCONFIRMED,
+            command_written=outcome.report.command_written,
+            ack_family=outcome.report.ack_family,
+            ack_code=outcome.report.ack_code,
+            ack_mapped=outcome.report.ack_mapped,
+            duration_ms=outcome.duration_ms,
+        )
         await self._async_record_unlock(
             UnlockAttempt(
                 time=datetime.now(timezone.utc).isoformat(timespec="seconds"),

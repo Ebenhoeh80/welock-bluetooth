@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 WRITE_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
@@ -179,6 +180,42 @@ def validate_random_factor_data(value: str | None) -> str:
     if not is_status_response(raw) and not is_extended_55_30:
         raise ValueError("randomFactorData is not a known status frame")
     return value
+
+
+@dataclass(frozen=True)
+class AckFrame:
+    """Safe classification of a follow-up notification after an unlock command.
+
+    Only metadata is kept: the frame family (first two bytes, e.g. ``"55 31"``), the
+    optional code byte, the frame length and whether the meaning is mapped to a
+    confirmed success/failure. The observed ``55 31`` family is not yet mapped to a
+    lock action, so ``mapped`` stays ``False`` until hardware evidence exists. Raw
+    notification bytes never leave the BLE layer.
+    """
+
+    family: str
+    code: int | None
+    length: int
+    mapped: bool = False
+
+    def as_trace_fields(self) -> dict[str, Any]:
+        """Return the redaction-safe metadata used in structured trace events."""
+        return {
+            "ack_family": self.family,
+            "ack_code": self.code,
+            "ack_length": self.length,
+            "ack_mapped": self.mapped,
+        }
+
+
+def classify_ack_frame(raw: bytes) -> AckFrame:
+    """Classify a notification that arrived after the unlock command was written."""
+    family = raw[:2].hex() if len(raw) >= 2 else raw.hex()
+    if len(raw) >= 2 and raw[:2] == b"\x55\x31":
+        family = "55 31"
+        code = raw[2] if len(raw) > 2 else None
+        return AckFrame(family=family, code=code, length=len(raw), mapped=False)
+    return AckFrame(family=family, code=None, length=len(raw), mapped=False)
 
 
 def validate_raw_unlock_command(command: bytes) -> bytes:

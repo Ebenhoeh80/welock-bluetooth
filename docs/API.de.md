@@ -39,7 +39,10 @@ Felder:
 | `timeOffset` | UTC-Abweichung in Sekunden |
 | `platform`, `model`, `language`, `Jpushid`, `isIot` | App-/Geräteparameter |
 
-Bei Erfolg liefert die Antwort `access_token`. Das Token bleibt nur bis zum Abschluss eines einzelnen autorisierten Requests im Speicher und wird danach verworfen. Es wird nicht in HA-Storage geschrieben.
+Bei Erfolg liefert die Antwort `access_token`; es wird nicht in HA-Storage geschrieben. Zwei Clients nutzen dieselben Endpunkte:
+
+- `WeLockApiClient` wird von Config Flow und Berechtigungsdienst verwendet; er meldet sich für jede autorisierte Operation neu an und verwirft das Token danach.
+- `WeLockCloudAssistClient` wird vom Coordinator für verifiziertes Cloud-gestütztes BLE-Entsperren und bedarfsgesteuerte Cloud-Aufrufe verwendet. Er hält das Token nur im Speicher, begrenzt durch `token_ttl` (Standard 300 s) und einen parsebaren JWT-`exp`-Claim, mit Erneuerungsmarge (Standard 30 s, höchstens die halbe Lebensdauer). Bei HTTP 401/403 erneuert er den Login einmal; eine zweite Ablehnung führt zu `InvalidAuth`. Der Gesamt-Timeout von 20 s, deaktivierte Redirects und das Verbot von Zugangsdaten, Tokens, Konto-IDs und MACs in Logs bleiben erhalten.
 
 Header:
 
@@ -122,7 +125,7 @@ HA-Abbildung:
 - Nicht unterstütztes Modell → `unlock_not_supported`
 - Schloss belegt / zu früh → `lock_busy` / `unlock_too_soon`
 
-Es gibt keinen Cloud-Retry, Backoff oder 429-Policy. Jeder Einzel-Request erhält einen neuen Login und verwirft den Token danach.
+Es gibt keinen Netzwerk-Retry, Backoff oder 429-Policy. Der Einmal-Client meldet sich je Operation neu an und verwirft das Token; der Client mit Token-Cache verwendet ein gültiges Token wieder und führt höchstens eine deterministische Login-Erneuerung nach HTTP 401/403 aus. Transport- und Serverfehler werden nicht wiederholt. Der Einmal-Pfad bleibt für Config Flow und Berechtigungen erhalten.
 
 ## 5. BLE-Schnittstelle
 
@@ -133,6 +136,39 @@ Nordic-UART-UUIDs:
 | Service | `6e400001-b5a3-f393-e0a9-e50e24dcca9e` |
 | Write | `6e400002-b5a3-f393-e0a9-e50e24dcca9e` |
 | Notify | `6e400003-b5a3-f393-e0a9-e50e24dcca9e` |
+
+### Modell-Capability-Matrix
+
+| Modell | `ble_transport` | `cloud_ble_unlock` | `time_sync_required` | `verified` | Live-Unlock |
+|---|---|---|---|---|---|
+| `SECBREBL01` | true | true | false | true | aktiviert (Cloud-gestützt über BLE) |
+| `TOUCAEBL51` | true | false | false | false | fail-closed deaktiviert; nur Setup/Akku Byte 2; `randomFactorData`-Forschungspfad getrennt |
+| `SBR00PRO09` | true | false | false | false | fail-closed deaktiviert (5-Byte-`55 30`-Shape nicht decodiert) |
+| `TOUCHEBL63` | true | false | false | false | deaktiviert; Layout dokumentiert, hier nicht verifiziert |
+| `TouchEBL41` | false | false | true | false | deaktiviert; kein verifiziertes BLE-Layout und kein Zeitsync-Schreibpfad |
+
+In `models.py` erzwungene Invarianten: `cloud_ble_unlock` verlangt `verified`, `unlock_supported` und
+`ble_transport`; `unlock_supported` verlangt `verified`; `random_factor_data_research` kann nie ein
+Live-Cloud-Unlock sein. `experimental_unlock` ist ein reiner Kompatibilitätsschalter, wird nie
+automatisch aktiviert und ist ausgeblendet, solange kein Modell `unlock_experimental` setzt (aktuell
+keines).
+
+### ACK- und Trace-Metadaten
+
+Nach dem Unlock-Write wird eine Folge-Benachrichtigung auf sichere Metadaten reduziert
+(`ack_family`, `ack_code`, `ack_length`, `ack_mapped`), bevor sie in `ExchangeReport` oder
+Trace-Events gelangt. Roh-Frames bleiben in der BLE-Schicht; die beobachtete `55 31`-Familie bleibt
+`mapped=false`, bis Hardwarnachweise eine Erfolgs-/Fehlerbedeutung belegen.
+
+Nur rein lesende Statusanfragen wiederholen den engen GATT-14-Fall (`Unlikely Error`), höchstens
+dreimal. Der Unlock-Befehl wird genau einmal geschrieben und nie wiederholt. Teardown begrenzt
+`stop_notify()` und `disconnect()` auf je 5 s und protokolliert Fehler nur als Exception-Klassennamen.
+
+Strukturierte Trace-Events (Komponente, Schritt, Zähler, Statusklassen, ACK-Metadaten,
+Exception-Klassennamen) werden vor Speicherung und Logging redigiert. Zugangsdaten, Tokens, Nonces,
+MACs, Serials, E-Mails, Konto-/Benutzer-/Geräte-IDs, Rohbefehle/-frames und `randomFactorData`
+werden ersetzt oder auf Längen reduziert; konfigurierte Laufzeitwerte werden beim Entry-Setup als
+Literale registriert und beim Entladen freigegeben. Der In-Memory-Ring hält die letzten 300 Events.
 
 ### Beobachtete Befehlsfamilien
 
@@ -215,7 +251,7 @@ TOUCAEBL51 nutzt keinen lokalen Befehlscache.
 
 ## 10. Diagnose
 
-Redigiert werden Konto, Passwort, Adresse, BLE-Name, Gerätenummer, Titel, Unique-ID, Tokens und Challenge-Werte. Exportiert werden grundsätzlich nur Präsenz, RSSI und Akku. Unlock-Historie enthält keine Challenge-Werte.
+Redigiert werden Konto, Passwort, Adresse, BLE-Name, Gerätenummer, Titel, Unique-ID, Tokens und Challenge-Werte. Exportiert werden grundsätzlich nur Präsenz, RSSI und Akku. Die Unlock-Historie enthält keine Challenge-Werte. Diagnosedaten enthalten zusätzlich die Modell-Capability-Flags (und `unlock_allowed`) sowie die letzten 100 redigierten Trace-Events. Das eigenständige `tools/welock_trace_bundle.py` erzeugt aus Diagnose-/Trace-JSON, JSONL oder Logausschnitten ein reproduzierbares redigiertes Bundle (`redacted: true`) für Issue-Anhänge, ohne Home Assistant oder Bluetooth zu benötigen.
 
 ## 11. Betriebsgrenzen
 
@@ -238,12 +274,14 @@ Werkzeuge unter `tools/` sind keine stabilen öffentlichen APIs. Besonders sensi
 ## 13. Quellen im Repository
 
 - `custom_components/welock_ble/api.py`: Cloud-Client
+- `cloud_client.py`: Cloud-Client mit begrenztem Token-Cache
 - `ble.py`: BLE-Transport
 - `protocol.py`: Parsing und Validierung
 - `coordinator.py`: Ablaufsteuerung
 - `models.py`: Modellcapabilities
+- `trace.py`: strukturierte, redigierte Trace-Events
 - `cache.py`: Befehlsstorage
 - `stats.py`: Entsperrhistorie
 - `__init__.py`: Dienste und Lebenszyklus
 - `diagnostics.py`: Redaktion
-- `tools/`: lokale Analyse und Tests
+- `tools/`: lokale Analyse und Tests (inkl. `welock_trace_bundle.py`)

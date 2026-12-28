@@ -168,3 +168,14 @@ Communication rules for follow-up:
   ]
 }
 ```
+
+## 6. Feature-branch addendum (2026-12-28, unmerged)
+
+The snapshot above remains the verified `main`/`v3.3.0-rc.4` basis. Feature branch
+`feat/cloud-ble-unlock` adds the explicit capability matrix (`ble_transport`, `cloud_ble_unlock`,
+`time_sync_required`, `verified`), the cached-token `WeLockCloudAssistClient`, redacted trace
+events with diagnostics export, `tools/welock_trace_bundle.py` and the redacted issue exchange
+templates (`docs/ISSUE_EXCHANGE_TEMPLATES.md`/`.de.md`). Only `SECBREBL01` enables live
+cloud-assisted BLE unlock; `TOUCAEBL51`, `SBR00PRO09`, `TOUCHEBL63` and `TouchEBL41` stay
+fail-closed. New behavior is covered by local unit tests (statisch belegt + lokal getestet);
+Linux CI result is pending until the branch is pushed. No new hardware verification is claimed.

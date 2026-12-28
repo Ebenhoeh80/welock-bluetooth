@@ -38,7 +38,11 @@ flowchart LR
     Lock -->|Nordic UART notifications| Adapter --> BT --> Integration
 ```
 
-Cloud contact is not a polling mechanism. The cloud client logs in and performs one operation on demand, then drops the access token from memory.
+Cloud contact is not a polling mechanism. The config flow and permission service use the legacy
+`WeLockApiClient`, which logs in for one operation and drops the token. The coordinator uses
+`WeLockCloudAssistClient` for the verified cloud-assisted BLE unlock and on-demand cloud calls: it
+caches the token in memory only, bounded by `token_ttl` and a parseable JWT `exp` claim, and
+refreshes the login at most once on HTTP 401/403. Tokens are never persisted.
 
 ## 3. Runtime components
 
@@ -49,8 +53,10 @@ Cloud contact is not a polling mechanism. The cloud client logs in and performs 
 | `coordinator.py` | Shared runtime state, polling, unlock orchestration, BLE serialisation and statistics. |
 | `ble.py` | BLE connection, notifications, status reads, command writes and teardown. |
 | `protocol.py` | UUIDs and pure parsing/validation helpers. No network or radio I/O. |
-| `api.py` | Cloud authentication, device list, unlock command and access-log operations. |
-| `models.py` | Known model layouts and capability/evidence markers. |
+| `api.py` | Cloud authentication, device list, unlock command and access-log operations (single-use token client). |
+| `cloud_client.py` | Cached-token cloud assist client for coordinator unlock/cloud calls, with JWT/TTL bounds and one refresh on 401/403. |
+| `models.py` | Known model layouts and explicit capability matrix (`ble_transport`, `cloud_ble_unlock`, `time_sync_required`, `verified`) with fail-closed invariants. |
+| `trace.py` | Bounded in-memory trace ring, value/key redaction, runtime literal guard and local export bundle. |
 | `cache.py` | Persisted learned unlock-command cache. |
 | `stats.py` | Persisted unlock totals and recent attempt history. |
 | `diagnostics.py` | Redacted config and runtime diagnostics. |
@@ -84,7 +90,7 @@ flowchart TD
     Stats --> Storage
 ```
 
-The coordinator is the integration's state owner. Entities read coordinator data and call coordinator methods; they do not make independent cloud or BLE calls.
+The coordinator is the integration's state owner. Entities read coordinator data and call coordinator methods; they do not make independent cloud or BLE calls. All BLE/cloud/unlock steps emit structured, redacted trace events (`component`, `step`, counts, error class names, ACK metadata only) into the bounded ring; raw commands, tokens, nonces, MACs, e-mails, device/account/user IDs and frames are never stored in trace events or logs.
 
 ## 5. Setup lifecycle
 
@@ -174,12 +180,21 @@ Command and statistics stores are removed when the config entry is deleted. The 
 
 | Model | Status layout | Unlock evidence | Cache | Experimental opt-in |
 |---|---|---|---|---|
-| `SECBREBL01` | 4-byte `55 30` | verified on the owner's lock | supported | no |
-| `TOUCAEBL51` | 19-byte `55 30` plus app status investigation | setup and byte-2 battery reading supported; unlock disabled fail-closed, not hardware-confirmed | disabled | no |
-| `TOUCHEBL63` | 4-byte u16 challenge layout | not verified against hardware in this repository | disabled | no |
+| `SECBREBL01` | 4-byte `55 30` | verified on the owner's lock; `ble_transport=true`, `cloud_ble_unlock=true`, `time_sync_required=false`, `verified=true` | supported | no |
+| `TOUCAEBL51` | 19-byte `55 30` plus app status investigation | setup and byte-2 battery reading supported; unlock disabled fail-closed, not hardware-confirmed; `ble_transport=true`, `cloud_ble_unlock=false`, `time_sync_required=false`, `verified=false`; `randomFactorData` research path separate | disabled | no |
+| `SBR00PRO09` | 5-byte `55 30` shape reported (bytes undecoded) | not verified; `ble_transport=true`, `cloud_ble_unlock=false`, `time_sync_required=false`, `verified=false` | disabled | no |
+| `TOUCHEBL63` | 4-byte u16 challenge layout | not verified against hardware in this repository; `ble_transport=true`, `cloud_ble_unlock=false`, `time_sync_required=false`, `verified=false` | disabled | no |
+| `TouchEBL41` | no BLE layout in this integration; time-sync request | not verified; no time-sync write path; `ble_transport=false`, `cloud_ble_unlock=false`, `time_sync_required=true`, `verified=false` | disabled | no |
 | Unknown model | no known layout | unsupported | disabled | no |
 
-TOUCAEBL51 is deliberately fail-closed. No current model exposes an experimental unlock opt-in; stale stored `true` data does not enable unlock, and unknown status replies never trigger a cloud or BLE unlock write.
+`models.py` enforces fail-closed invariants at construction time: `unlock_supported` requires
+`verified=true`; `cloud_ble_unlock` requires `verified`, `unlock_supported` and `ble_transport`;
+a `randomFactorData` research path can never be a live cloud unlock. TOUCAEBL51 is deliberately
+fail-closed. `experimental_unlock` remains a compatibility-only switch that is never activated
+automatically and is hidden unless a model sets `unlock_experimental` (no current model does).
+Stale stored `true` data does not enable unlock, and unknown status replies never trigger a cloud
+or BLE unlock write. Only read-only status requests retry the narrow GATT 14 error (max 3
+attempts); the unlock write is sent exactly once and never retried.
 
 ## 10. Failure handling
 
@@ -206,12 +221,12 @@ The coordinator exports:
 - phase timing;
 - repair issues.
 
-Diagnostics use an allowlist and redaction. Account identity, Bluetooth address, device number, title, token fields and learned commands are excluded or redacted. Unlock history omits challenge values.
+Diagnostics use an allowlist and redaction. Account identity, Bluetooth address, device number, title, token fields and learned commands are excluded or redacted. Unlock history omits challenge values. Diagnostics also include the capability flags for the entry's model (plus effective `unlock_allowed`) and the last 100 redacted trace events. The last 300 events stay in memory only; runtime values of the configured entry (e-mail, address, device number, BLE name, title, entry ID) are registered as redaction literals during setup and released on unload. `tools/welock_trace_bundle.py` builds a reproducible redacted bundle from diagnostics/trace JSON, JSONL or log excerpts for issue attachments.
 
 ## 12. Security boundaries
 
 - Cloud HTTP calls use HTTPS and reject redirects.
-- Cloud access tokens exist only in memory and are dropped after the single operation.
+- Cloud access tokens exist only in memory. The single-use client drops the token after one operation; the coordinator's cached-token assist client bounds its in-memory lifetime by TTL and JWT `exp`, and performs at most one login refresh after HTTP 401/403. Tokens are never persisted or logged.
 - Passwords remain in config-entry storage and are never written to logs.
 - Command-cache operations require a matching lock and, for import/clear operations, administrator permissions.
 - Raw command tables are constrained to the configuration directory and a maximum size.

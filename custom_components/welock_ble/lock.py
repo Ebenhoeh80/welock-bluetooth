@@ -13,6 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import CONF_AUTO_RELOCK_DELAY, DEFAULT_AUTO_RELOCK_DELAY
 from .coordinator import WeLockConfigEntry, WeLockCoordinator
 from .entity import WeLockEntity
+from .trace import record_trace
 
 # BLE access to one lock is serialised
 PARALLEL_UPDATES = 1
@@ -55,12 +56,15 @@ class WeLockLock(WeLockEntity, LockEntity):
         """Run challenge -> cloud command -> BLE write."""
         self._attr_is_unlocking = True
         self.async_write_ha_state()
+        record_trace("lock_entity", "unlock_requested")
         try:
             await self.coordinator.async_unlock()
-        except Exception:
+        except Exception as err:
+            record_trace("lock_entity", "unlock_failed", error_type=type(err).__name__)
             self._attr_is_unlocking = False
             self.async_write_ha_state()
             raise
+        record_trace("lock_entity", "unlock_completed")
         self._attr_is_unlocking = False
         self._attr_is_locked = False
         self.async_write_ha_state()

@@ -25,6 +25,7 @@ from homeassistant.helpers.service import async_register_admin_service
 from .access_history import AccessHistory
 from .api import InvalidAuth, WeLockApiClient, WeLockApiError
 from .cache import CommandCache, parse_command_table
+from .cloud_client import WeLockCloudAssistClient
 from .const import (
     CONF_ADDRESS,
     CONF_BLE_NAME,
@@ -250,7 +251,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: WeLockConfigEntry) -> bool:
     """Set up a WeLock lock from a config entry (no cloud login at startup)."""
     _async_heal_title(hass, entry)
-    api = WeLockApiClient(
+    # The coordinator uses the cached-token client for cloud-assisted BLE unlock
+    # and on-demand cloud calls. Config flow and permission queries keep the
+    # single-login legacy client.
+    api = WeLockCloudAssistClient(
         username=entry.data[CONF_USERNAME],
         password=entry.data[CONF_PASSWORD],
         session=async_get_clientsession(hass),
@@ -283,6 +287,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: WeLockConfigEntry) -> b
     if unloaded:
         # Issues from older versions were created without a config entry link.
         clear_issues(hass, entry.entry_id)
+        entry.runtime_data.release_redaction_literals()
     return unloaded
 
 

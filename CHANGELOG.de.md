@@ -10,12 +10,36 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ## [Unreleased]
 
 ### Hinzugefügt
+- Explizite Capability-Matrix pro Modell in `models.py` (`ble_transport`, `cloud_ble_unlock`,
+  `time_sync_required`, `verified`) mit fail-closed Prüfungen bei der Konstruktion. Nur das
+  hardwareverifizierte `SECBREBL01` aktiviert Cloud-gestütztes BLE-Entsperren; `TOUCAEBL51`
+  bleibt fail-closed mit intaktem Setup und Akku aus Byte 2, und sein vollständiger
+  `randomFactorData`-Forschungspfad bleibt getrennt; `SBR00PRO09`, `TOUCHEBL63` und
+  `TouchEBL41` bleiben deaktiviert/unverifiziert.
+- Cloud-Client mit Token-Cache `WeLockCloudAssistClient` für den Coordinator: In-Memory-Cache
+  begrenzt durch TTL und JWT-`exp`, deterministische einmalige Login-Erneuerung bei HTTP 401/403,
+  konfigurierter Gesamt-Timeout, keine Redirects und keine Secrets/Tokens/Konten in Logs.
+  Config Flow und Berechtigungsdienst behalten den Einmal-Token-Client.
+- Strukturierte redigierte Trace-Events für Auth, GATT-Schritte, Retries, ACK-Metadaten,
+  Teardown und Unlock-Ergebnisse; Diagnosedaten enthalten Capability-Flags und den begrenzten
+  redigierten Trace-Ring. `tools/welock_trace_bundle.py` erzeugt aus Diagnose-/Trace-JSON,
+  JSONL oder Logausschnitten ein reproduzierbares redigiertes Bundle für Issue-Berichte.
+- Sichere ACK-Metadaten (`family`, `code`, `length`, `mapped`) für Benachrichtigungen nach dem
+  Unlock-Befehl, ohne Roh-Frames offenzulegen; mehrdeutige `55 31`-Semantik bleibt ausdrücklich
+  ungemappt.
+- Zweisprachige Issue-Austauschvorlagen in `docs/ISSUE_EXCHANGE_TEMPLATES.md` und
+  `docs/ISSUE_EXCHANGE_TEMPLATES.de.md` für #34, #58 und #67 (keine automatischen Issue-Kommentare).
 - Zweisprachiges Evidenz- und Statusregister (`docs/EVIDENCE.md`, `docs/EVIDENCE.de.md`) mit
   verifiziertem Repository-/Releasestand, Modellevidenzstufen, Offene-Issue-Prioritäten,
   Verifikationsmatrix und maschinenlesbarem Status-Snapshot. Verlinkt aus README,
   Community-RE-Plan und Tools-README; ein Unit-Test prüft Snapshot-JSON und Sprachlink-Paar.
 
 ### Geändert
+- Der Coordinator nutzt den Cloud-Client mit Token-Cache für das verifizierte Cloud-gestützte
+  BLE-Entsperren und bedarfsgesteuerte Cloud-Aufrufe; `experimental_unlock` bleibt ein reiner
+  Kompatibilitätsschalter ohne Auto-Aktivierung, und kein Modell aktiviert ihn standardmäßig.
+  Unlock-Writes werden nie wiederholt; nur rein lesende Statusanfragen behalten den engen
+  GATT-14-Retry. Teardown protokolliert Stop-/Disconnect-Ergebnisse nur als Klassennamen.
 - Die Dokumentation entspricht jetzt dem fail-closed Codezustand für TOUCAEBL51: Einrichtung und
   Batterieanzeige aus Byte 2 bleiben unterstützt, Unlock bleibt deaktiviert und kein Modell bietet
   ein sichtbares experimentelles Opt-in an; die vollständige `randomFactorData`-Cloud-Prüfung wird

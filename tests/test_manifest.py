@@ -89,6 +89,12 @@ class TestManifests(unittest.TestCase):
                 "OPERATIONS.md",
             ),
             ("docs/EVIDENCE.md", "docs/EVIDENCE.de.md", "EVIDENCE.de.md", "EVIDENCE.md"),
+            (
+                "docs/ISSUE_EXCHANGE_TEMPLATES.md",
+                "docs/ISSUE_EXCHANGE_TEMPLATES.de.md",
+                "ISSUE_EXCHANGE_TEMPLATES.de.md",
+                "ISSUE_EXCHANGE_TEMPLATES.md",
+            ),
             ("CHANGELOG.md", "CHANGELOG.de.md", "CHANGELOG.de.md", "CHANGELOG.md"),
             ("RELEASING.md", "RELEASING.de.md", "RELEASING.de.md", "RELEASING.md"),
         )

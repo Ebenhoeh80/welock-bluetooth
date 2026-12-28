@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 
 from custom_components.welock_ble import ble
 from custom_components.welock_ble.protocol import BATTERY_REQUEST, STATUS_REQUEST, WRITE_UUID
+from custom_components.welock_ble.trace import clear_trace, recent_trace
 
 from .conftest import ADDRESS
 
@@ -359,6 +360,92 @@ async def test_an_unlock_writes_the_command_and_notes_the_confirmation(hass: Hom
     await _run(hass, client, command_provider=provider, report=report)
     assert client.written == [BATTERY_REQUEST, COMMAND]
     assert report.command_written and report.confirmed and report.confirm_ms is not None
+
+
+async def test_an_unlock_reports_safe_ack_metadata_without_raw_frame_bytes(
+    hass: HomeAssistant,
+) -> None:
+    class AckClient(FakeClient):
+        async def write_gatt_char(self, uuid, data, response=False):
+            self.written.append(bytes(data))
+            if data == BATTERY_REQUEST:
+                self.callback(None, bytearray(self.status))
+            elif self.confirm:
+                self.callback(None, bytearray(bytes.fromhex("553101293C")))
+
+    client = AckClient()
+    report = ble.ExchangeReport()
+    clear_trace()
+
+    async def provider(state):
+        return COMMAND
+
+    await _run(hass, client, command_provider=provider, report=report)
+    assert report.confirmed
+    assert report.ack_family == "55 31"
+    assert report.ack_code == 1
+    assert report.ack_length == 5
+    assert report.ack_mapped is False
+    ack_events = [event for event in recent_trace() if event.get("step") == "ack"]
+    assert ack_events and ack_events[-1]["ack_code"] == 1
+    assert "553101293c" not in str(recent_trace()).lower()
+
+
+async def test_the_extended_path_records_ack_metadata_but_never_confirms(
+    hass: HomeAssistant,
+) -> None:
+    class SuccessClient(FakeClient):
+        async def write_gatt_char(self, uuid, data, response=False):
+            self.written.append(bytes(data))
+            if data == BATTERY_REQUEST:
+                self.callback(None, bytearray(UNDECODED_STATUS))
+            elif self.confirm:
+                self.callback(None, bytearray(bytes.fromhex("553101293C")))
+
+    client = SuccessClient(status=UNDECODED_STATUS)
+    report = ble.ExchangeReport()
+
+    async def provider(state):
+        return bytes.fromhex("553177776757777767374141414175")
+
+    await _run(hass, client, command_provider=provider, status_request="extended", report=report)
+    assert report.command_written
+    assert not report.confirmed
+    assert (report.ack_family, report.ack_code, report.ack_length) == ("55 31", 1, 5)
+    assert report.ack_mapped is False
+
+
+async def test_disconnect_failure_is_traced_without_identifiers(hass: HomeAssistant) -> None:
+    clear_trace()
+    client = FakeClient(fail_disconnect=True)
+    await _run(hass, client)
+    events = [event for event in recent_trace() if event.get("step") == "teardown"]
+    assert events and events[-1]["disconnect"] == "BleakError"
+    assert events[-1]["stop_notify"] == "ok"
+    assert ADDRESS not in str(recent_trace())
+
+
+async def test_a_transient_status_retry_is_traced(hass: HomeAssistant) -> None:
+    class RetryClient(FakeClient):
+        def __init__(self) -> None:
+            super().__init__()
+            self.failures_remaining = 1
+
+        async def write_gatt_char(self, uuid: str, data: bytes, response: bool = False) -> None:
+            self.written.append(bytes(data))
+            if data == BATTERY_REQUEST and self.failures_remaining:
+                self.failures_remaining -= 1
+                raise BleakError("GATT Protocol Error: Unlikely Error (14)")
+            if data == BATTERY_REQUEST and self.answer_status:
+                self.callback(None, bytearray(self.status))
+
+    clear_trace()
+    await _run(hass, RetryClient())
+    errors = [event for event in recent_trace() if event.get("step") == "gatt_write_error"]
+    assert errors and errors[-1]["attempt"] == 1 and errors[-1]["retryable"] is True
+    assert errors[-1]["error_type"] == "BleakError"
+    written = [event for event in recent_trace() if event.get("step") == "gatt_write_ok"]
+    assert written and written[-1]["attempt"] == 2
 
 
 async def test_an_unconfirmed_unlock_is_not_an_error(hass: HomeAssistant) -> None:
