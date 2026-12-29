@@ -217,7 +217,7 @@ async def _async_sync_time(hass: HomeAssistant, call: ServiceCall) -> dict[str, 
         entry
         for entry in hass.config_entries.async_loaded_entries(DOMAIN)
         if device is not None
-        and entry.entry_id in device.config_entries
+        and device.config_entry_id == entry.entry_id
         and (DOMAIN, entry.data[CONF_ADDRESS]) in device.identifiers
     ]
     if len(matches) != 1:

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+import voluptuous as vol
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
@@ -147,7 +148,7 @@ async def test_admin_service_reports_a_confirmed_v2_sync_and_redacts_values(
     with (
         _patch_fresh(),
         patch(SYNC_API, return_value=SYNC_COMMAND) as cloud,
-        patch(SYNC_EXCHANGE, _fake_exchange(record)),
+        patch(SYNC_EXCHANGE, side_effect=_fake_exchange(record)),
         patch(BUILD_VALUES, return_value=TIME_VALUES) as build,
         patch(CHECK_OFFSET, return_value=3600) as check,
     ):
@@ -218,7 +219,7 @@ async def test_service_reports_non_confirmed_outcomes_without_upgrading_them(
     with (
         _patch_fresh(),
         patch(SYNC_API, return_value=SYNC_COMMAND),
-        patch(SYNC_EXCHANGE, _fake_exchange(record, outcome=outcome)),
+        patch(SYNC_EXCHANGE, side_effect=_fake_exchange(record, outcome=outcome)),
         patch(BUILD_VALUES, return_value=TIME_VALUES),
         patch(CHECK_OFFSET, return_value=3600),
     ):
@@ -248,7 +249,7 @@ async def test_service_falls_back_to_the_random_factor_data_field(
     with (
         _patch_fresh(),
         patch(SYNC_API, return_value=SYNC_COMMAND) as cloud,
-        patch(SYNC_EXCHANGE, _fake_exchange(record, state=state)),
+        patch(SYNC_EXCHANGE, side_effect=_fake_exchange(record, state=state)),
         patch(BUILD_VALUES, return_value=TIME_VALUES),
         patch(CHECK_OFFSET, return_value=3600),
     ):
@@ -277,7 +278,7 @@ async def test_sync_time_is_admin_only_and_requires_a_loaded_selected_device(
     assert hass.services.supports_response(DOMAIN, "sync_time") is SupportsResponse.OPTIONAL
     with (
         patch(SYNC_API, return_value=SYNC_COMMAND) as cloud,
-        patch(SYNC_EXCHANGE, _fake_exchange({})) as exchange,
+        patch(SYNC_EXCHANGE, side_effect=_fake_exchange({})) as exchange,
     ):
         with pytest.raises(Unauthorized):
             await _call_sync(hass, _device_id(hass), regular)
@@ -305,7 +306,7 @@ async def test_unverified_models_refuse_time_sync_without_cloud_or_ble(
     admin = _admin(hass)
     with (
         patch(SYNC_API, return_value=SYNC_COMMAND) as cloud,
-        patch(SYNC_EXCHANGE, _fake_exchange({})) as exchange,
+        patch(SYNC_EXCHANGE, side_effect=_fake_exchange({})) as exchange,
     ):
         with pytest.raises(HomeAssistantError):
             await _call_sync(hass, _device_id(hass), admin)
@@ -324,11 +325,14 @@ async def test_invalid_zone_fails_closed_before_advertisement_or_cloud(
     with (
         patch(FRESH_INFO, side_effect=AssertionError("must not read advertisements")),
         patch(SYNC_API, return_value=SYNC_COMMAND) as cloud,
-        patch(SYNC_EXCHANGE, _fake_exchange({})) as exchange,
+        patch(SYNC_EXCHANGE, side_effect=_fake_exchange({})) as exchange,
     ):
-        for zone in ("", "   ", "Mars/Olympus", "../Europe/Berlin", "Europe/Berlin\x00"):
+        for zone in ("   ", "Mars/Olympus", "../Europe/Berlin", "Europe/Berlin\x00"):
             with pytest.raises(HomeAssistantError):
                 await _call_sync(hass, _device_id(hass), admin, zone)
+        # The schema rejects an empty zone before the service handler runs.
+        with pytest.raises(vol.Invalid):
+            await _call_sync(hass, _device_id(hass), admin, "")
     cloud.assert_not_called()
     exchange.assert_not_called()
 
@@ -344,7 +348,7 @@ async def test_busy_lock_refuses_time_sync(
     try:
         with (
             patch(SYNC_API, return_value=SYNC_COMMAND) as cloud,
-            patch(SYNC_EXCHANGE, _fake_exchange({})) as exchange,
+            patch(SYNC_EXCHANGE, side_effect=_fake_exchange({})) as exchange,
             pytest.raises(HomeAssistantError),
         ):
             await _call_sync(hass, _device_id(hass), admin)
@@ -381,7 +385,7 @@ async def test_missing_or_unexpected_fresh_manufacturer_data_refuses_without_wri
         patch("custom_components.welock_ble.coordinator.FRESH_ADVERTISEMENT_TIMEOUT", 0.02),
         patch("custom_components.welock_ble.coordinator.FRESH_ADVERTISEMENT_POLL", 0.005),
         patch(SYNC_API, return_value=SYNC_COMMAND) as cloud,
-        patch(SYNC_EXCHANGE, _fake_exchange(record)) as exchange,
+        patch(SYNC_EXCHANGE, side_effect=_fake_exchange(record)) as exchange,
     ):
         with pytest.raises(HomeAssistantError):
             await _call_sync(hass, _device_id(hass), admin)
@@ -402,7 +406,7 @@ async def test_undecoded_challenge_is_refused_before_cloud_and_write(
     with (
         _patch_fresh(),
         patch(SYNC_API, return_value=SYNC_COMMAND) as cloud,
-        patch(SYNC_EXCHANGE, _fake_exchange(record, state=state)),
+        patch(SYNC_EXCHANGE, side_effect=_fake_exchange(record, state=state)),
         patch(BUILD_VALUES, return_value=TIME_VALUES),
         patch(CHECK_OFFSET, return_value=3600),
     ):
@@ -424,7 +428,7 @@ async def test_offset_change_during_the_cloud_request_aborts_before_write(
     with (
         _patch_fresh(),
         patch(SYNC_API, return_value=SYNC_COMMAND) as cloud,
-        patch(SYNC_EXCHANGE, _fake_exchange(record)),
+        patch(SYNC_EXCHANGE, side_effect=_fake_exchange(record)),
         patch(BUILD_VALUES, return_value=TIME_VALUES),
         patch(CHECK_OFFSET, side_effect=TimeOffsetChangedError("changed")),
     ):
@@ -448,7 +452,7 @@ async def test_cloud_failure_is_mapped_and_never_written_or_retried(
     with (
         _patch_fresh(),
         patch(SYNC_API, side_effect=error) as cloud,
-        patch(SYNC_EXCHANGE, _fake_exchange(record)),
+        patch(SYNC_EXCHANGE, side_effect=_fake_exchange(record)),
         patch(BUILD_VALUES, return_value=TIME_VALUES),
         patch(CHECK_OFFSET, return_value=3600),
     ):
@@ -471,7 +475,7 @@ async def test_unexpected_cloud_error_is_not_hidden(
     with (
         _patch_fresh(),
         patch(SYNC_API, side_effect=RuntimeError("boom")),
-        patch(SYNC_EXCHANGE, _fake_exchange(record)),
+        patch(SYNC_EXCHANGE, side_effect=_fake_exchange(record)),
         patch(BUILD_VALUES, return_value=TIME_VALUES),
         patch(CHECK_OFFSET, return_value=3600),
     ):

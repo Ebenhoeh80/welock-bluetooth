@@ -328,6 +328,7 @@ class _SyncNotifications:
         self.waiting_for_followup = False
         self.followup_ack: SyncTimeAck | None = None
         self.aux_ack: SyncTimeAck | None = None
+        self.unrelated_ack: SyncTimeAck | None = None
         self._variant = variant
 
     def on_notify(self, _sender: object, data: bytearray) -> None:
@@ -353,6 +354,10 @@ class _SyncNotifications:
             # V2's mapped answer is 55 39; keep a status answer only as an
             # unconfirmed fallback if no 55 39 arrives.
             self.aux_ack = ack
+        elif self.unrelated_ack is None:
+            # Keep safe metadata of an unrelated frame as unknown fallback so a
+            # later mapped 55 39 answer still takes precedence.
+            self.unrelated_ack = ack
 
     def _handle_status(self, raw: bytes) -> None:
         """Take the fresh 55 30 challenge and battery values of this connection."""
@@ -741,7 +746,7 @@ async def _wait_sync_ack(
     try:
         await asyncio.wait_for(notifications.followup, confirm_timeout)
     except asyncio.TimeoutError:
-        ack = notifications.followup_ack or notifications.aux_ack
+        ack = notifications.followup_ack or notifications.aux_ack or notifications.unrelated_ack
         _record_sync_ack(report, ack, timed_out=True)
         return
     _record_sync_ack(report, notifications.followup_ack, timed_out=False)

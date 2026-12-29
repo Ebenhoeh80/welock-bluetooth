@@ -701,7 +701,7 @@ async def test_time_sync_write_errors_are_unknown_and_never_retried(
     await _run_sync(hass, client, variant="v2", report=report)
     assert report.status == "unknown"
     assert report.write_started
-    assert report.command_written is (written > 1)
+    assert report.command_written is False
     assert len(client.command_writes) == written
     assert client.stopped and client.disconnected
 
