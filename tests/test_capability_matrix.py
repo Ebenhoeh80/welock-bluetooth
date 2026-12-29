@@ -62,6 +62,9 @@ class CapabilityMatrixTests(unittest.TestCase):
         self.assertTrue(model.live_cloud_ble_unlock)
         self.assertTrue(model.unlock_allowed())
         self.assertTrue(model.unlock_allowed(experimental_opt_in=True))
+        self.assertTrue(model.cloud_time_sync)
+        self.assertTrue(model.live_cloud_time_sync)
+        self.assertEqual(model.time_sync_product_types, (24,))
 
     def test_toucaebl51_stays_fail_closed_and_keeps_battery_byte_two(self) -> None:
         model = MODELS["TOUCAEBL51"]
@@ -96,6 +99,8 @@ class CapabilityMatrixTests(unittest.TestCase):
                 self.assertFalse(model.verified)
                 self.assertFalse(model.cloud_ble_unlock)
                 self.assertFalse(model.live_cloud_ble_unlock)
+                self.assertFalse(model.cloud_time_sync)
+                self.assertFalse(model.live_cloud_time_sync)
                 self.assertFalse(model.unlock_supported)
                 self.assertFalse(model.unlock_experimental)
                 self.assertFalse(model.unlock_allowed(experimental_opt_in=True))
@@ -135,6 +140,42 @@ class CapabilityMatrixTests(unittest.TestCase):
                 cloud_ble_unlock=True,
                 random_factor_data_research=True,
             )
+
+    def test_time_sync_requires_a_verified_ble_challenge_and_product_types(self) -> None:
+        verified_common = {
+            "cloud_model": "TEST",
+            "status_length": 4,
+            "challenge": "u8",
+            "challenge_index": 2,
+            "battery_index": 3,
+            "source": "test",
+            "unlock_supported": False,
+            "verified": True,
+            "ble_transport": True,
+        }
+        enabled = LockModel(**verified_common, cloud_time_sync=True, time_sync_product_types=(24,))
+        self.assertTrue(enabled.live_cloud_time_sync)
+        bad_variants = (
+            {"verified": False},
+            {"ble_transport": False},
+            {"challenge": None, "challenge_index": None},
+            {"challenge_index": None},
+            {"time_sync_product_types": ()},
+            {"random_factor_data_research": True},
+        )
+        for override in bad_variants:
+            with self.subTest(override=override), self.assertRaises(ValueError):
+                LockModel(
+                    **{
+                        **verified_common,
+                        "cloud_time_sync": True,
+                        "time_sync_product_types": (24,),
+                        **override,
+                    }
+                )
+        for name in ("TOUCAEBL51", "SBR00PRO09", "TOUCHEBL63", "TouchEBL41"):
+            self.assertFalse(MODELS[name].live_cloud_time_sync, name)
+            self.assertFalse(MODELS[name].cloud_time_sync, name)
 
     def test_experimental_switch_is_compatibility_only(self) -> None:
         no_default_models = {name for name, model in MODELS.items() if model.unlock_experimental}

@@ -10,6 +10,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Explicit, administrator-only time-sync service `welock_ble.sync_time` (`device_id`,
+  explicit IANA `time_zone`) derived statically from app 4.5.8: fresh `55 30` challenge on the
+  same BLE connection, cloud command from `/Command/DeviceSyncTime` (V1) or
+  `/Command/DeviceSyncTimeV2` (V2, product type above 19 such as `SECBREBL01` product type 24),
+  once-only 20-byte chunked write, offset-change check before writing and honest
+  `confirmed`/`unconfirmed`/`unknown`/`failed` outcomes. Only `SECBREBL01` enables it
+  (`cloud_time_sync`, `time_sync_product_types=(24,)`); no automatic sync, no retry, no
+  host-time-zone fallback and no hardware confirmation is claimed.
+- `time_sync.py` pure helpers for explicit IANA zone validation, single-instant UTC offset/DST and
+  the app time formula, manufacturer-data `PcbInfo` parsing and V1/V2 variant selection (excluded
+  `NO_CK` and unknown product types refused).
+- Time-sync notifications reduced to safe metadata (`55 39` mapped success/failure, `55 30`
+  unconfirmed, other/timeout unknown); trace events, diagnostics and translations (`strings.json`,
+  `en`/`de`/`es`/`fr` services and exception keys) cover the service, refusal keys, capability flags
+  and last result without time/offset values, commands or frames.
 - Explicit per-model capability matrix in `models.py` (`ble_transport`, `cloud_ble_unlock`,
   `time_sync_required`, `verified`) with fail-closed construction checks. Only the
   hardware-verified `SECBREBL01` enables cloud-assisted BLE unlock; `TOUCAEBL51` remains
@@ -38,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   auto-activation, and no model enables it by default. Unlock writes are never retried; only
   read-only status requests keep the narrow GATT 14 retry. Teardown records stop/disconnect
   outcomes as class names only.
+- Diagnostics additionally expose `cloud_time_sync`, `time_sync_allowed` and the last safe
+  time-sync result metadata next to the capability flags and the redacted trace tail.
 - Documentation now matches the fail-closed code state for TOUCAEBL51: setup and byte-2 battery
   reading remain supported, unlock stays disabled with no visible experimental opt-in for any
   model, and full-frame `randomFactorData` cloud probing is described as a research-tool path

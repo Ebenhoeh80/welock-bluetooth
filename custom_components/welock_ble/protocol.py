@@ -218,6 +218,84 @@ def classify_ack_frame(raw: bytes) -> AckFrame:
     return AckFrame(family=family, code=None, length=len(raw), mapped=False)
 
 
+@dataclass(frozen=True)
+class SyncTimeAck:
+    """Safe classification of a notification after a time-sync command.
+
+    ``55 39`` carries the sync status byte at index 2 (the analysed app treats 1
+    as success and anything else as failure), so ``mapped`` is true only for a
+    3-byte-or-longer ``55 39`` frame. ``55 30`` is the status/battery family; the
+    app has a status/sync branch for it, but it does not prove a clock change, so
+    it stays ``mapped=False``. Other families are recorded as unknown metadata.
+    Raw bytes never leave the BLE layer.
+    """
+
+    family: str
+    code: int | None
+    length: int
+    mapped: bool = False
+
+    def as_trace_fields(self) -> dict[str, Any]:
+        """Return the redaction-safe metadata used in structured trace events."""
+        return {
+            "ack_family": self.family,
+            "ack_code": self.code,
+            "ack_length": self.length,
+            "ack_mapped": self.mapped,
+        }
+
+
+def classify_sync_time_ack(raw: bytes) -> SyncTimeAck:
+    """Classify a follow-up notification for the explicit time-sync flow."""
+    if len(raw) >= 2 and raw[:2] == b"\x55\x39":
+        if len(raw) >= 3:
+            return SyncTimeAck(family="55 39", code=raw[2], length=len(raw), mapped=True)
+        return SyncTimeAck(family="55 39", code=None, length=len(raw), mapped=False)
+    if len(raw) >= 2 and raw[:2] == b"\x55\x30":
+        code = raw[2] if len(raw) > 2 else None
+        return SyncTimeAck(family="55 30", code=code, length=len(raw), mapped=False)
+    family = raw[:2].hex() if len(raw) >= 2 else raw.hex()
+    return SyncTimeAck(family=family, code=None, length=len(raw), mapped=False)
+
+
+def validate_sync_time_command(command: bytes) -> bytes:
+    """Validate a cloud time-sync command before it is written.
+
+    The analysed app writes the returned ``command`` hex bytes unchanged and does
+    not check a prefix; no command prefix or internal semantics are invented
+    here. Only the app's writeable length bound and non-empty bytes are enforced.
+    """
+    if not isinstance(command, bytes) or not 1 <= len(command) <= MAX_UNLOCK_COMMAND_LENGTH:
+        raise ValueError("Time-sync cloud command has an unexpected length")
+    return command
+
+
+def validate_sync_random_factor_data(value: str | None) -> str | None:
+    """Validate optional ``randomFactorData`` for a time-sync cloud request.
+
+    The app sends the full status notification hex when its manufacturer flag
+    requires it; for a verified 4-byte ``55 30`` answer this is the full frame.
+    Only known status frames are accepted, never arbitrary hex.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("randomFactorData is not a string")
+    normalized = value.strip().lower()
+    if not normalized or len(normalized) % 2 or len(normalized) > MAX_UNLOCK_COMMAND_LENGTH * 2:
+        raise ValueError("randomFactorData has an unexpected length")
+    if re.fullmatch(r"[0-9a-f]+", normalized) is None:
+        raise ValueError("randomFactorData is not valid hex")
+    raw = bytes.fromhex(normalized)
+    is_battery_frame = (
+        len(raw) in (BATTERY_RESPONSE_LENGTH, EXTENDED_STATUS_RESPONSE_LENGTH)
+        and raw[:2] == BATTERY_RESPONSE_HEADER
+    )
+    if not is_status_response(raw) and not is_battery_frame:
+        raise ValueError("randomFactorData is not a known status frame")
+    return normalized
+
+
 def validate_raw_unlock_command(command: bytes) -> bytes:
     """Ensure a cloud command can be written as-is.
 

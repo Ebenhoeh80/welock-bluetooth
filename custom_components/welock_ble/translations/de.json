@@ -188,6 +188,20 @@
     "clear_commands": {
       "name": "Gespeicherte Entsperrbefehle löschen",
       "description": "Vergisst alle gespeicherten Entsperrbefehle aller Schlösser. Die Tabelle füllt sich bei aktivem Offline-Entsperren wieder aus Cloud-Antworten oder nach einem erneuten Import; bis dahin hat das Offline-Entsperren nichts zu verwenden."
+    },
+    "sync_time": {
+      "name": "Uhrzeit des Schlosses synchronisieren",
+      "description": "Nur für Administratoren. Synchronisiert die Uhrzeit eines ausgewählten Schlosses ausdrücklich per Bluetooth mit einem Zeitsynchronisationsbefehl aus der WeLock-Cloud und einer ausdrücklich angegebenen IANA-Zeitzone. Dies meldet sich bei der Cloud an und kann andere Sitzungen beenden, auch die WeLock-App. Der Vorgang läuft nie automatisch und wird nie wiederholt. Die Antwort meldet confirmed, unconfirmed, unknown oder failed; unconfirmed bedeutet nur eine Statusantwort, kein Auslesen der Uhrzeit.",
+      "fields": {
+        "device_id": {
+          "name": "Schloss",
+          "description": "Das konfigurierte WeLock-Gerät, das synchronisiert werden soll."
+        },
+        "time_zone": {
+          "name": "Zeitzone",
+          "description": "Ausdrückliche IANA-Zeitzone des Schlosses, zum Beispiel Europe/Berlin. Die Zeitzone von Home Assistant wird nie als Ersatz verwendet."
+        }
+      }
     }
   },
   "exceptions": {
@@ -235,6 +249,21 @@
     },
     "access_wrong_device": {
       "message": "Das ausgewählte Gerät ist kein geladenes WeLock-Gerät."
+    },
+    "time_sync_wrong_device": {
+      "message": "Wähle genau ein geladenes WeLock-Gerät aus."
+    },
+    "time_sync_not_supported": {
+      "message": "Die Zeitsynchronisation ist für dieses Schlossmodell nicht aktiviert, weil ihr BLE-Pfad nicht verifiziert ist."
+    },
+    "time_sync_invalid_zone": {
+      "message": "Die Zeitzone muss ein gültiger IANA-Zeitzonenname sein, zum Beispiel Europe/Berlin."
+    },
+    "time_sync_no_fresh_manufacturer_data": {
+      "message": "Vom Schloss kamen nach Beginn der Anfrage keine frischen, eindeutigen Herstellerdaten an. Es wurde nichts gesendet."
+    },
+    "time_sync_offset_changed": {
+      "message": "Der UTC-Versatz der gewählten Zeitzone hat sich vor dem Schreiben des Befehls geändert. Es wurde nichts gesendet."
     }
   },
   "issues": {

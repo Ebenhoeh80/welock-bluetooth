@@ -41,6 +41,11 @@ class LockModel:
     cloud_ble_unlock: bool = False
     time_sync_required: bool = False
     verified: bool = False
+    # Explicit admin-triggered cloud-assisted time sync (app-derived, reviewed
+    # statically; confirmation semantics are reported per operation).
+    cloud_time_sync: bool = False
+    # Expected PCB product types from fresh manufacturer data for time sync.
+    time_sync_product_types: tuple[int, ...] = ()
     # Full-frame randomFactorData cloud correlation is a separate research path
     # (welock_challenge_probe.py) and must never feed a live integration unlock.
     random_factor_data_research: bool = False
@@ -49,6 +54,7 @@ class LockModel:
         """Enforce fail-closed capability combinations at construction time."""
         self._require_verified_unlock()
         self._require_verified_cloud_ble_path()
+        self._require_reviewed_time_sync_path()
         self._forbid_research_live_unlock()
 
     def _require_verified_unlock(self) -> None:
@@ -63,6 +69,20 @@ class LockModel:
         ):
             raise ValueError(
                 f"{self.cloud_model}: cloud_ble_unlock requires a verified BLE unlock path"
+            )
+
+    def _require_reviewed_time_sync_path(self) -> None:
+        """Only a verified BLE model with a known challenge may enable time sync."""
+        if self.cloud_time_sync and not (
+            self.verified
+            and self.ble_transport
+            and self.challenge is not None
+            and self.challenge_index is not None
+            and self.time_sync_product_types
+            and not self.random_factor_data_research
+        ):
+            raise ValueError(
+                f"{self.cloud_model}: cloud_time_sync requires a verified BLE challenge path"
             )
 
     def _forbid_research_live_unlock(self) -> None:
@@ -80,6 +100,19 @@ class LockModel:
             and self.verified
             and self.unlock_supported
             and self.ble_transport
+            and not self.random_factor_data_research
+        )
+
+    @property
+    def live_cloud_time_sync(self) -> bool:
+        """Return whether explicit, admin-triggered cloud-assisted time sync is enabled."""
+        return bool(
+            self.cloud_time_sync
+            and self.verified
+            and self.ble_transport
+            and self.challenge is not None
+            and self.challenge_index is not None
+            and self.time_sync_product_types
             and not self.random_factor_data_research
         )
 
@@ -105,6 +138,8 @@ MODELS: dict[str, LockModel] = {
         cloud_ble_unlock=True,
         time_sync_required=False,
         verified=True,
+        cloud_time_sync=True,
+        time_sync_product_types=(24,),  # SECBR; product type from fresh manufacturer data
     ),
     "TOUCAEBL51": LockModel(
         cloud_model="TOUCAEBL51",

@@ -10,6 +10,21 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ## [Unreleased]
 
 ### Hinzugefügt
+- Ausdrücklicher, nur für Administratoren bestimmter Zeitsync-Dienst `welock_ble.sync_time`
+  (`device_id`, ausdrückliche IANA-`time_zone`), statisch aus App 4.5.8 abgeleitet: frische
+  `55 30`-Challenge auf derselben BLE-Verbindung, Cloud-Befehl von `/Command/DeviceSyncTime` (V1)
+  oder `/Command/DeviceSyncTimeV2` (V2, Produkttyp größer 19 wie `SECBREBL01` Produkttyp 24),
+  einmaliger Write in 20-Byte-Chunks, Offset-Prüfung vor dem Write und ehrliche Ergebnisse
+  `confirmed`/`unconfirmed`/`unknown`/`failed`. Nur `SECBREBL01` aktiviert ihn (`cloud_time_sync`,
+  `time_sync_product_types=(24,)`); kein Auto-Sync, kein Retry, kein Fallback auf die Host-Zeitzone
+  und keine behauptete Hardwarebestätigung.
+- `time_sync.py` als pure Helfer für ausdrückliche IANA-Zonenprüfung, UTC-Versatz/DST aus einem
+  Zeitpunkt und die App-Zeitformel, Herstellerdaten-`PcbInfo`-Parsing und V1/V2-Variantenwahl
+  (ausgeschlossene `NO_CK`- und unbekannte Produkttypen werden abgelehnt).
+- Zeitsync-Notifications auf sichere Metadaten reduziert (`55 39` gemappt Erfolg/Fehler, `55 30`
+  unconfirmed, sonst/Timeout unknown); Trace-Events, Diagnose und Übersetzungen (`strings.json`,
+  `en`/`de`/`es`/`fr` Dienste und Exception-Schlüssel) umfassen Dienst, Ablehnungsschlüssel,
+  Capability-Flags und letztes Ergebnis ohne Zeit-/Offsetwerte, Befehle oder Frames.
 - Explizite Capability-Matrix pro Modell in `models.py` (`ble_transport`, `cloud_ble_unlock`,
   `time_sync_required`, `verified`) mit fail-closed Prüfungen bei der Konstruktion. Nur das
   hardwareverifizierte `SECBREBL01` aktiviert Cloud-gestütztes BLE-Entsperren; `TOUCAEBL51`
@@ -40,6 +55,8 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   Kompatibilitätsschalter ohne Auto-Aktivierung, und kein Modell aktiviert ihn standardmäßig.
   Unlock-Writes werden nie wiederholt; nur rein lesende Statusanfragen behalten den engen
   GATT-14-Retry. Teardown protokolliert Stop-/Disconnect-Ergebnisse nur als Klassennamen.
+- Diagnosedaten zeigen zusätzlich `cloud_time_sync`, `time_sync_allowed` und die letzten sicheren
+  Zeitsync-Ergebnis-Metadaten neben den Capability-Flags und dem redigierten Trace-Ende.
 - Die Dokumentation entspricht jetzt dem fail-closed Codezustand für TOUCAEBL51: Einrichtung und
   Batterieanzeige aus Byte 2 bleiben unterstützt, Unlock bleibt deaktiviert und kein Modell bietet
   ein sichtbares experimentelles Opt-in an; die vollständige `randomFactorData`-Cloud-Prüfung wird

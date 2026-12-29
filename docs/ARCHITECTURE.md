@@ -9,7 +9,7 @@ This document describes the runtime architecture of the WeLock Smart Lock BLE Ho
 The integration consists of:
 
 - a Home Assistant custom-integration package under `custom_components/welock_ble/`;
-- a cloud client for account, lock-list and unlock-command operations;
+- a cloud client for account, lock-list, unlock-command and explicit time-sync operations;
 - a BLE transport over the Home Assistant Bluetooth stack;
 - persistent command, statistics and access-log state;
 - optional standalone Python tools under `tools/`.
@@ -42,7 +42,11 @@ Cloud contact is not a polling mechanism. The config flow and permission service
 `WeLockApiClient`, which logs in for one operation and drops the token. The coordinator uses
 `WeLockCloudAssistClient` for the verified cloud-assisted BLE unlock and on-demand cloud calls: it
 caches the token in memory only, bounded by `token_ttl` and a parseable JWT `exp` claim, and
-refreshes the login at most once on HTTP 401/403. Tokens are never persisted.
+refreshes the login at most once on HTTP 401/403. Tokens are never persisted. The explicit
+admin time sync is the only other cloud operation; it runs only when the service is called, never
+at setup, on a timer or inside an unlock. The explicit
+admin time sync is the only other cloud operation; it runs only when the service is called, never
+at setup, on a timer or inside an unlock.
 
 ## 3. Runtime components
 
@@ -55,7 +59,8 @@ refreshes the login at most once on HTTP 401/403. Tokens are never persisted.
 | `protocol.py` | UUIDs and pure parsing/validation helpers. No network or radio I/O. |
 | `api.py` | Cloud authentication, device list, unlock command and access-log operations (single-use token client). |
 | `cloud_client.py` | Cached-token cloud assist client for coordinator unlock/cloud calls, with JWT/TTL bounds and one refresh on 401/403. |
-| `models.py` | Known model layouts and explicit capability matrix (`ble_transport`, `cloud_ble_unlock`, `time_sync_required`, `verified`) with fail-closed invariants. |
+| `models.py` | Known model layouts and explicit capability matrix (`ble_transport`, `cloud_ble_unlock`, `time_sync_required`, `verified`, `cloud_time_sync`, `time_sync_product_types`) with fail-closed invariants. |
+| `time_sync.py` | Pure helpers for explicit IANA zone validation, single-instant offset/DST values, manufacturer-data `PcbInfo` parsing and V1/V2 variant selection. No I/O. |
 | `trace.py` | Bounded in-memory trace ring, value/key redaction, runtime literal guard and local export bundle. |
 | `cache.py` | Persisted learned unlock-command cache. |
 | `stats.py` | Persisted unlock totals and recent attempt history. |
@@ -156,6 +161,106 @@ sequenceDiagram
 
 The Home Assistant lock state is assumed, not read from a physical-open sensor. After a successful API call and BLE exchange it shows unlocked for the configured display delay, then relocks the entity state while the outer knob returns mechanically on supported hardware.
 
+### Explicit admin time sync (statically derived, no hardware confirmation)
+
+```mermaid
+sequenceDiagram
+    participant Admin as Admin service call
+    participant Coord as Coordinator
+    participant Adv as HA Bluetooth advertisement cache
+    participant BLE
+    participant Lock
+    participant Cloud
+
+    Admin->>Coord: sync_time(device_id, time_zone)
+    Coord->>Coord: model gate, explicit IANA zone, busy check
+    Coord->>Adv: wait for advertisement newer than request start
+    Adv-->>Coord: manufacturer data (PCB company/type)
+    Coord->>Coord: validate company AG and expected product type, choose V1/V2
+    Coord->>BLE: fresh connection
+    BLE->>Lock: 55 30 status request
+    Lock-->>BLE: fresh 55 30 answer (challenge, battery)
+    BLE->>Coord: state
+    Coord->>Coord: derive timeOffset and time from one UTC instant and the explicit zone
+    Coord->>Cloud: DeviceSyncTime (V1) or DeviceSyncTimeV2 (V2)
+    Cloud-->>Coord: command hex (1-40 bytes)
+    Coord->>Coord: verify UTC offset unchanged, otherwise abort before write
+    Coord->>BLE: write command once in 20-byte chunks
+    Lock-->>BLE: optional 55 39 or 55 30 notification
+    BLE->>BLE: classify safe ACK metadata
+    BLE-->>Coord: report (confirmed/unconfirmed/unknown/failed)
+    Coord->>BLE: bounded teardown releases the connection
+```
+
+Rules (static app 4.5.8 analysis plus local tests):
+
+- only the explicit administrator service triggers it; there is no automatic or scheduled sync and
+  no retry;
+- the zone must be an explicit IANA name; the Home Assistant host zone is never a fallback;
+- `timeOffset` is the zone's UTC offset at one UTC instant including DST, and `time` uses the app's
+  `floor((unix_ms - 28_800_000 + offset_ms) / 1000)` formula with the same instant;
+- after the request starts, a fresh advertisement supplies the manufacturer data (`PcbInfo`:
+  company tag and product type). Product type 24 (`SECBR`, `SECBREBL01`) selects V2; excluded
+  `NO_CK` product types and unknown or ambiguous data are refused before cloud contact or write;
+- the cloud command comes from the fresh challenge of the same BLE connection; the offset is
+  checked again before the write and a changed offset aborts the operation without writing;
+- outcomes: `confirmed` only when a mapped `55 39` status byte equals 1; a `55 39` with any other
+  status is `failed`; `55 30` is `unconfirmed` (status answer, not a clock readback); timeout,
+  unrelated notifications or an error after the write started are `unknown`;
+- late notifications are discarded and the connection is always released with bounded teardown;
+- there is no clock readback and no hardware-confirmed write/ACK path yet; only `SECBREBL01`
+  enables the service (`cloud_time_sync`, product type 24) and all other models refuse it.
+
+### Explicit admin time sync (statically derived, no hardware confirmation)
+
+```mermaid
+sequenceDiagram
+    participant Admin as Admin service call
+    participant Coord as Coordinator
+    participant Adv as HA Bluetooth advertisement cache
+    participant BLE
+    participant Lock
+    participant Cloud
+
+    Admin->>Coord: sync_time(device_id, time_zone)
+    Coord->>Coord: model gate, explicit IANA zone, busy check
+    Coord->>Adv: wait for advertisement newer than request start
+    Adv-->>Coord: manufacturer data (PCB company/type)
+    Coord->>Coord: validate company AG and expected product type, choose V1/V2
+    Coord->>BLE: fresh connection
+    BLE->>Lock: 55 30 status request
+    Lock-->>BLE: fresh 55 30 answer (challenge, battery)
+    BLE->>Coord: state
+    Coord->>Coord: derive timeOffset and time from one UTC instant and the explicit zone
+    Coord->>Cloud: DeviceSyncTime (V1) or DeviceSyncTimeV2 (V2)
+    Cloud-->>Coord: command hex (1-40 bytes)
+    Coord->>Coord: verify UTC offset unchanged, otherwise abort before write
+    Coord->>BLE: write command once in 20-byte chunks
+    Lock-->>BLE: optional 55 39 or 55 30 notification
+    BLE->>BLE: classify safe ACK metadata
+    BLE-->>Coord: report (confirmed/unconfirmed/unknown/failed)
+    Coord->>BLE: bounded teardown releases the connection
+```
+
+Rules (static app 4.5.8 analysis plus local tests):
+
+- only the explicit administrator service triggers it; there is no automatic or scheduled sync and
+  no retry;
+- the zone must be an explicit IANA name; the Home Assistant host zone is never a fallback;
+- `timeOffset` is the zone's UTC offset at one UTC instant including DST, and `time` uses the app's
+  `floor((unix_ms - 28_800_000 + offset_ms) / 1000)` formula with the same instant;
+- after the request starts, a fresh advertisement supplies the manufacturer data (`PcbInfo`:
+  company tag and product type). Product type 24 (`SECBR`, `SECBREBL01`) selects V2; excluded
+  `NO_CK` product types and unknown or ambiguous data are refused before cloud contact or write;
+- the cloud command comes from the fresh challenge of the same BLE connection; the offset is
+  checked again before the write and a changed offset aborts the operation without writing;
+- outcomes: `confirmed` only when a mapped `55 39` status byte equals 1; a `55 39` with any other
+  status is `failed`; `55 30` is `unconfirmed` (status answer, not a clock readback); timeout,
+  unrelated notifications or an error after the write started are `unknown`;
+- late notifications are discarded and the connection is always released with bounded teardown;
+- there is no clock readback and no hardware-confirmed write/ACK path yet; only `SECBREBL01`
+  enables the service (`cloud_time_sync`, product type 24) and all other models refuse it.
+
 ## 7. Concurrency and timing
 
 - One `_ble_lock` is held per config entry during BLE access.
@@ -196,6 +301,22 @@ Stale stored `true` data does not enable unlock, and unknown status replies neve
 or BLE unlock write. Only read-only status requests retry the narrow GATT 14 error (max 3
 attempts); the unlock write is sent exactly once and never retried.
 
+The explicit admin time sync is gated by `cloud_time_sync` plus `time_sync_product_types` and
+reported through the derived `live_cloud_time_sync` flag. Construction requires `verified`,
+`ble_transport`, a known challenge and expected product types, and excludes
+`random_factor_data_research`. Only `SECBREBL01` enables it with product type 24 (`SECBR`). All
+other models, including `TOUCAEBL51`, `SBR00PRO09`, `TOUCHEBL63` and `TouchEBL41`, refuse the
+service before any cloud or BLE action. The service is always triggered explicitly and never runs
+from setup, timers or unlock flows.
+
+The explicit admin time sync is gated by `cloud_time_sync` plus `time_sync_product_types` and
+reported through the derived `live_cloud_time_sync` flag. Construction requires `verified`,
+`ble_transport`, a known challenge and expected product types, and excludes
+`random_factor_data_research`. Only `SECBREBL01` enables it with product type 24 (`SECBR`). All
+other models, including `TOUCAEBL51`, `SBR00PRO09`, `TOUCHEBL63` and `TouchEBL41`, refuse the
+service before any cloud or BLE action. The service is always triggered explicitly and never runs
+from setup, timers or unlock flows.
+
 ## 10. Failure handling
 
 | Failure | Handling |
@@ -208,6 +329,20 @@ attempts); the unlock write is sent exactly once and never retried.
 | Stored command write failure | verified-model cache entry is discarded. |
 | Damaged persisted cache/statistics | tolerant loading ignores invalid entries. |
 | Teardown cannot be completed | best-effort stop/disconnect with bounded waits. |
+| Time sync for a model without `cloud_time_sync` | translated `time_sync_not_supported` before any BLE or cloud action. |
+| Invalid or missing time-sync IANA zone | translated `time_sync_invalid_zone` before any BLE or cloud action. |
+| No fresh unambiguous manufacturer data after request start | translated `time_sync_no_fresh_manufacturer_data`; nothing sent. |
+| Manufacturer tag or product type mismatch / excluded `NO_CK` type | translated `time_sync_not_supported`; nothing sent. |
+| UTC offset changed before the time-sync write | translated `time_sync_offset_changed`; command discarded without writing. |
+| Time-sync cloud or command validation error | mapped cloud error; nothing written and no retry. |
+| Time-sync error after the write started or no usable answer | returned `status: unknown` (never `confirmed` or `failed`). |
+| Time sync for a model without `cloud_time_sync` | translated `time_sync_not_supported` before any BLE or cloud action. |
+| Invalid or missing time-sync IANA zone | translated `time_sync_invalid_zone` before any BLE or cloud action. |
+| No fresh unambiguous manufacturer data after request start | translated `time_sync_no_fresh_manufacturer_data`; nothing sent. |
+| Manufacturer tag or product type mismatch / excluded `NO_CK` type | translated `time_sync_not_supported`; nothing sent. |
+| UTC offset changed before the time-sync write | translated `time_sync_offset_changed`; command discarded without writing. |
+| Time-sync cloud or command validation error | mapped cloud error; nothing written and no retry. |
+| Time-sync error after the write started or no usable answer | returned `status: unknown` (never `confirmed` or `failed`). |
 
 ## 11. Observability and diagnostics
 
@@ -221,7 +356,7 @@ The coordinator exports:
 - phase timing;
 - repair issues.
 
-Diagnostics use an allowlist and redaction. Account identity, Bluetooth address, device number, title, token fields and learned commands are excluded or redacted. Unlock history omits challenge values. Diagnostics also include the capability flags for the entry's model (plus effective `unlock_allowed`) and the last 100 redacted trace events. The last 300 events stay in memory only; runtime values of the configured entry (e-mail, address, device number, BLE name, title, entry ID) are registered as redaction literals during setup and released on unload. `tools/welock_trace_bundle.py` builds a reproducible redacted bundle from diagnostics/trace JSON, JSONL or log excerpts for issue attachments.
+Diagnostics use an allowlist and redaction. Account identity, Bluetooth address, device number, title, token fields and learned commands are excluded or redacted. Unlock history omits challenge values. Diagnostics also include the capability flags for the entry's model (including `cloud_time_sync`, `time_sync_allowed` and effective `unlock_allowed`), the last safe time-sync result metadata (status, variant, product type, `command_written`, ACK metadata and duration; never time/offset values or commands) and the last 100 redacted trace events. The last 300 events stay in memory only; runtime values of the configured entry (e-mail, address, device number, BLE name, title, entry ID) are registered as redaction literals during setup and released on unload. `tools/welock_trace_bundle.py` builds a reproducible redacted bundle from diagnostics/trace JSON, JSONL or log excerpts for issue attachments.
 
 ## 12. Security boundaries
 

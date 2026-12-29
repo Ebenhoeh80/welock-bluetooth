@@ -345,6 +345,49 @@ class CloudClientTokenTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(_jwt_lifetime_seconds(_jwt({"exp": 900.0}), 1000.0), 0.0)
         self.assertIsNone(_jwt_lifetime_seconds(_jwt({"exp": True}), 0.0))
 
+    async def test_sync_time_requests_use_cached_token_and_variant_endpoint(self) -> None:
+        seen: list[tuple[str, dict[str, str], str | None]] = []
+
+        def handle(path: str, form: dict[str, str], token: str | None):
+            if path == "/Account/token/welock":
+                return 200, {"code": 0, "data": {"access_token": "token-1"}}
+            seen.append((path, dict(form), token))
+            return 200, {"code": 0, "data": {"command": "553901"}}
+
+        client, _ = _client(handle)
+        for variant, endpoint in (
+            ("v1", "/Command/DeviceSyncTime"),
+            ("v2", "/Command/DeviceSyncTimeV2"),
+        ):
+            with self.subTest(variant=variant):
+                command = await client.async_request_sync_time_command(
+                    "22231059",
+                    "WeLockTEST",
+                    7,
+                    80,
+                    3600,
+                    123456,
+                    "55300750",
+                    variant=variant,
+                )
+                self.assertEqual(command, bytes.fromhex("553901"))
+                path, form, token = seen[-1]
+                self.assertEqual((path, token), (endpoint, "token-1"))
+                self.assertEqual(
+                    form,
+                    {
+                        "deviceNumber": "22231059",
+                        "deviceName": "WeLockTEST",
+                        "randomFactor": "7",
+                        "battery": "80",
+                        "timeOffset": "3600",
+                        "time": "123456",
+                        "randomFactorData": "55300750",
+                    },
+                )
+        self.assertEqual(client.login_count, 1)
+        self.assertEqual(len(seen), 2)
+
     async def test_base_client_keeps_the_single_login_contract(self) -> None:
         calls: list[tuple[str, str | None]] = []
         base = WeLockApiClient("user@example.com", "pw", FakeSession(self._auth_handler(["t"], calls)))  # type: ignore[arg-type]

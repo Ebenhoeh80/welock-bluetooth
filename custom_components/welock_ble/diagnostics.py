@@ -73,6 +73,8 @@ async def async_get_config_entry_diagnostics(
             "ble_transport": model.ble_transport,
             "cloud_ble_unlock": model.live_cloud_ble_unlock,
             "time_sync_required": model.time_sync_required,
+            "cloud_time_sync": model.live_cloud_time_sync,
+            "time_sync_allowed": coordinator.time_sync_supported,
             "verified": model.verified,
             "unlock_allowed": coordinator.unlock_supported,
         }
@@ -92,6 +94,7 @@ async def async_get_config_entry_diagnostics(
         ),
         "state": _state(coordinator.data),
         "capabilities": capabilities,
+        "time_sync": coordinator.last_time_sync,
         "offline_unlock": {
             "enabled": coordinator.local_unlock,
             "learned_commands": coordinator.cache.count,

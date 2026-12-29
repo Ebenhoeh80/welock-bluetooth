@@ -19,7 +19,15 @@ from bleak_retry_connector import BleakClientWithServiceCache, establish_connect
 from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
 
-from .const import BLE_TIMEOUT, CONFIRM_TIMEOUT, TEARDOWN_TIMEOUT
+from .const import (
+    BLE_TIMEOUT,
+    CONFIRM_TIMEOUT,
+    TEARDOWN_TIMEOUT,
+    TIME_SYNC_CONFIRMED,
+    TIME_SYNC_FAILED,
+    TIME_SYNC_UNCONFIRMED,
+    TIME_SYNC_UNKNOWN,
+)
 from .protocol import (
     BATTERY_REQUEST,
     EXTENDED_STATUS_RESPONSE_LENGTH,
@@ -28,13 +36,16 @@ from .protocol import (
     WRITE_UUID,
     AckFrame,
     BatteryResponse,
+    SyncTimeAck,
     classify_ack_frame,
+    classify_sync_time_ack,
     is_battery_response,
     is_status_response,
     is_unknown_status_response,
     parse_battery_response,
     parse_status_response,
     validate_raw_unlock_command,
+    validate_sync_time_command,
     validate_unlock_command,
 )
 from .trace import record_trace
@@ -102,6 +113,34 @@ class ExchangeReport:
     ack_code: int | None = None
     ack_length: int | None = None
     ack_mapped: bool | None = None
+
+
+@dataclass
+class TimeSyncReport:
+    """Facts of one explicit time-sync exchange; never stores raw commands or frames."""
+
+    write_started: bool = False
+    command_written: bool = False
+    status: str = TIME_SYNC_FAILED
+    variant: str | None = None
+    connect_ms: int | None = None
+    status_ms: int | None = None
+    command_ms: int | None = None
+    confirm_ms: int | None = None
+    teardown_ms: int | None = None
+    adv_age_ms: int | None = None
+    rssi: int | None = None
+    connect_attempts: int | None = None
+    scanner: str | None = None
+    ack_family: str | None = None
+    ack_code: int | None = None
+    ack_length: int | None = None
+    ack_mapped: bool | None = None
+
+
+TIME_SYNC_CHUNK_SIZE = 20  # app _sendCmd splits commands >20 bytes with sublist(0, 20)
+TIME_SYNC_CHUNK_DELAY = 0.05  # seconds between app timer-chained chunks
+ReportLike = ExchangeReport | TimeSyncReport
 
 
 def scanner_label(source: object) -> str | None:
@@ -279,7 +318,62 @@ class _Notifications:
         self.status.set_result(parsed)
 
 
-def _note_advertisement(hass: HomeAssistant, address: str, report: ExchangeReport | None) -> None:
+class _SyncNotifications:
+    """Notifications during the explicit time-sync exchange (no unlock handler reuse)."""
+
+    def __init__(self, variant: str) -> None:
+        loop = asyncio.get_running_loop()
+        self.status: asyncio.Future[BatteryResponse] = loop.create_future()
+        self.followup: asyncio.Future[None] = loop.create_future()
+        self.waiting_for_followup = False
+        self.followup_ack: SyncTimeAck | None = None
+        self.aux_ack: SyncTimeAck | None = None
+        self._variant = variant
+
+    def on_notify(self, _sender: object, data: bytearray) -> None:
+        """Collect the fresh 55 30 challenge, then the follow-up sync answer."""
+        raw = bytes(data)
+        if self.waiting_for_followup:
+            self._handle_followup(raw)
+        elif not self.status.done():
+            self._handle_status(raw)
+
+    def _handle_followup(self, raw: bytes) -> None:
+        """Take the first usable sync answer; late notifications are discarded."""
+        if self.followup.done():
+            return
+        ack = classify_sync_time_ack(raw)
+        if ack.family == "55 39":
+            self.followup_ack = ack
+            self.followup.set_result(None)
+        elif ack.family == "55 30" and self._variant == "v1":
+            self.followup_ack = ack
+            self.followup.set_result(None)
+        elif ack.family == "55 30" and self.aux_ack is None:
+            # V2's mapped answer is 55 39; keep a status answer only as an
+            # unconfirmed fallback if no 55 39 arrives.
+            self.aux_ack = ack
+
+    def _handle_status(self, raw: bytes) -> None:
+        """Take the fresh 55 30 challenge and battery values of this connection."""
+        if not is_battery_response(raw):
+            return
+        try:
+            parsed = parse_battery_response(raw)
+        except ValueError as err:
+            self.status.set_exception(err)
+            return
+        if parsed.status_frame is None:
+            parsed = BatteryResponse(
+                random_factor=parsed.random_factor,
+                battery=parsed.battery,
+                status_frame=raw,
+                random_factor_data=parsed.random_factor_data,
+            )
+        self.status.set_result(parsed)
+
+
+def _note_advertisement(hass: HomeAssistant, address: str, report: ReportLike | None) -> None:
     """Record how recently and how strongly Home Assistant heard the lock."""
     info = bluetooth.async_last_service_info(hass, address, connectable=True)
     if report is not None and info is not None:
@@ -292,7 +386,7 @@ async def _async_connect(
     hass: HomeAssistant,
     address: str,
     ble_device: BLEDevice,
-    report: ExchangeReport | None,
+    report: ReportLike | None,
 ) -> BleakClientWithServiceCache:
     """Open the BLE connection; the retry helper may try several adapters or proxies."""
     attempts = 0
@@ -557,14 +651,192 @@ async def async_exchange(
             await _async_teardown(client, report)
 
 
+def _store_sync_ack(report: TimeSyncReport | None, ack: SyncTimeAck | None) -> None:
+    """Store only safe ACK metadata on a time-sync report."""
+    if report is None or ack is None:
+        return
+    report.ack_family = ack.family
+    report.ack_code = ack.code
+    report.ack_length = ack.length
+    report.ack_mapped = ack.mapped
+
+
+async def _write_sync_command(
+    client: BleakClientWithServiceCache,
+    command: bytes,
+    report: TimeSyncReport,
+) -> None:
+    """Write a time-sync command in app-sized chunks; never retries a chunk."""
+    chunks = [
+        command[index : index + TIME_SYNC_CHUNK_SIZE]
+        for index in range(0, len(command), TIME_SYNC_CHUNK_SIZE)
+    ]
+    report.write_started = True
+    record_trace(
+        "ble",
+        "time_sync_write_start",
+        command_length=len(command),
+        chunk_count=len(chunks),
+    )
+    for index, chunk in enumerate(chunks):
+        if index:
+            await asyncio.sleep(TIME_SYNC_CHUNK_DELAY)
+        try:
+            await client.write_gatt_char(WRITE_UUID, chunk, response=False)
+        except (BleakError, asyncio.TimeoutError, OSError) as err:
+            record_trace(
+                "ble",
+                "time_sync_write_failed",
+                chunk_index=index + 1,
+                chunk_count=len(chunks),
+                error_type=type(err).__name__,
+            )
+            raise
+        record_trace(
+            "ble",
+            "time_sync_chunk_written",
+            chunk_index=index + 1,
+            chunk_count=len(chunks),
+        )
+    report.command_written = True
+    record_trace("ble", "time_sync_write_ok", command_length=len(command))
+
+
+def _sync_ack_status(ack: SyncTimeAck | None) -> str:
+    """Map safe ACK metadata to a time-sync outcome without assuming success."""
+    if ack is None:
+        return TIME_SYNC_UNKNOWN
+    if ack.family == "55 39" and ack.mapped:
+        return TIME_SYNC_CONFIRMED if ack.code == 1 else TIME_SYNC_FAILED
+    if ack.family == "55 30":
+        return TIME_SYNC_UNCONFIRMED
+    return TIME_SYNC_UNKNOWN
+
+
+def _record_sync_ack(
+    report: TimeSyncReport,
+    ack: SyncTimeAck | None,
+    *,
+    timed_out: bool,
+) -> None:
+    """Store the ACK metadata and outcome and emit one redaction-safe trace event."""
+    _store_sync_ack(report, ack)
+    report.status = _sync_ack_status(ack)
+    fields = ack.as_trace_fields() if ack is not None else {}
+    record_trace(
+        "ble",
+        "time_sync_ack_timeout" if timed_out else "time_sync_ack",
+        status=report.status,
+        answered=ack is not None,
+        **fields,
+    )
+
+
+async def _wait_sync_ack(
+    notifications: _SyncNotifications,
+    confirm_timeout: float,
+    report: TimeSyncReport,
+) -> None:
+    """Classify the follow-up answer without treating transport success as sync success."""
+    try:
+        await asyncio.wait_for(notifications.followup, confirm_timeout)
+    except asyncio.TimeoutError:
+        ack = notifications.followup_ack or notifications.aux_ack
+        _record_sync_ack(report, ack, timed_out=True)
+        return
+    _record_sync_ack(report, notifications.followup_ack, timed_out=False)
+
+
+async def async_sync_time_exchange(
+    hass: HomeAssistant,
+    address: str,
+    command_provider: CommandProvider,
+    *,
+    variant: str = "v1",
+    timeout: float = BLE_TIMEOUT,
+    report: TimeSyncReport | None = None,
+    confirm_timeout: float = CONFIRM_TIMEOUT,
+) -> BatteryResponse:
+    """Run one explicit time-sync exchange on a fresh BLE connection.
+
+    The command is written once in 20-byte chunks and never retried. Errors
+    before the write propagate; once a write has started, a timeout/disconnect
+    or write error is reported as ``unknown`` instead of failed or confirmed.
+    """
+    if report is None:
+        report = TimeSyncReport()
+    report.variant = variant
+    ble_device = bluetooth.async_ble_device_from_address(hass, address, connectable=True)
+    if ble_device is None:
+        record_trace("ble", "time_sync_lock_not_in_range")
+        raise LockNotInRange(f"No connectable Bluetooth adapter or proxy sees {address}")
+
+    notifications = _SyncNotifications(variant)
+    _note_advertisement(hass, address, report)
+    client = await _async_connect(hass, address, ble_device, report)
+    try:
+        phase = time.monotonic()
+        try:
+            await client.start_notify(NOTIFY_UUID, notifications.on_notify)
+            await _async_write_status_request(client, BATTERY_REQUEST, response=False)
+            state = await asyncio.wait_for(notifications.status, timeout)
+        except (BleakError, asyncio.TimeoutError, OSError, ValueError) as err:
+            record_trace(
+                "ble",
+                "time_sync_exchange_failed",
+                error_type=type(err).__name__,
+                phase="status",
+            )
+            raise WeLockBleError("BLE time-sync status exchange failed") from err
+        report.status_ms = _elapsed_ms(phase)
+        record_trace(
+            "ble",
+            "time_sync_status_received",
+            status_ms=report.status_ms,
+            frame_length=len(state.status_frame) if state.status_frame else None,
+            challenge_present=state.random_factor is not None,
+            battery_present=state.battery is not None,
+        )
+        phase = time.monotonic()
+        record_trace("ble", "time_sync_command_request_start", variant=variant)
+        command = await command_provider(state)
+        try:
+            command = validate_sync_time_command(command)
+        except ValueError as err:
+            raise WeLockBleError("Cloud time-sync command failed validation") from err
+        report.command_ms = _elapsed_ms(phase)
+        record_trace(
+            "ble",
+            "time_sync_command_ready",
+            command_length=len(command),
+            variant=variant,
+        )
+        notifications.waiting_for_followup = True
+        phase = time.monotonic()
+        try:
+            await _write_sync_command(client, command, report)
+            await _wait_sync_ack(notifications, confirm_timeout, report)
+        except Exception as err:  # noqa: BLE001 - after a write starts the effect is unknown
+            report.status = TIME_SYNC_UNKNOWN
+            record_trace(
+                "ble",
+                "time_sync_unknown",
+                error_type=type(err).__name__,
+                write_started=report.write_started,
+                command_written=report.command_written,
+            )
+        report.confirm_ms = _elapsed_ms(phase)
+        return state
+    finally:
+        await _async_teardown(client, report)
+
+
 def _error_label(err: BaseException) -> str:
     """Return only the exception class name; never raw error text with identifiers."""
     return type(err).__name__
 
 
-async def _async_teardown(
-    client: BleakClientWithServiceCache, report: ExchangeReport | None
-) -> None:
+async def _async_teardown(client: BleakClientWithServiceCache, report: ReportLike | None) -> None:
     """Stop notifications and disconnect; never raises."""
     started = time.monotonic()
     # A failure to close must never mask the real exchange exception.

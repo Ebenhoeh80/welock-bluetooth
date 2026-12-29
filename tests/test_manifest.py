@@ -119,6 +119,37 @@ class TestManifests(unittest.TestCase):
                 self.assertIn("TOUCAEBL51", snapshot["model_status"])
                 self.assertEqual(snapshot["model_status"]["TOUCAEBL51"]["unlock"], "fail_closed")
 
+    def test_all_translations_carry_the_sync_time_service_and_errors(self) -> None:
+        """Every shipped language must describe the admin time-sync service and its refusals."""
+        base = "custom_components/welock_ble/strings.json"
+        names = [
+            base,
+            "custom_components/welock_ble/translations/en.json",
+            "custom_components/welock_ble/translations/de.json",
+            "custom_components/welock_ble/translations/es.json",
+            "custom_components/welock_ble/translations/fr.json",
+        ]
+        error_keys = {
+            "time_sync_wrong_device",
+            "time_sync_not_supported",
+            "time_sync_invalid_zone",
+            "time_sync_no_fresh_manufacturer_data",
+            "time_sync_offset_changed",
+        }
+        for name in names:
+            data = json.loads((ROOT / name).read_text(encoding="utf-8"))
+            with self.subTest(file=name):
+                service = data["services"]["sync_time"]
+                self.assertTrue(service["name"])
+                self.assertTrue(service["description"])
+                self.assertEqual(set(service["fields"]), {"device_id", "time_zone"})
+                for field in service["fields"].values():
+                    self.assertTrue(field["name"])
+                    self.assertTrue(field["description"])
+                self.assertLessEqual(error_keys, set(data["exceptions"]))
+                for key in error_keys:
+                    self.assertTrue(data["exceptions"][key]["message"], key)
+
     def test_hacs_manifest(self) -> None:
         """Validate hacs.json fields."""
         hacs_path = Path("hacs.json")
