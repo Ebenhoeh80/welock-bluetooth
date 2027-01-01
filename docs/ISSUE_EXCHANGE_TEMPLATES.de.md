@@ -13,6 +13,18 @@ Roh-Frame-Bytes.
 Verwendete Evidenzstufen: **VERIFIED** (Repository-/Release-/CI-Stand direkt geprüft), **UNKNOWN**
 (Hardware- oder Protokollsemantik nicht belegt; fail-closed).
 
+## Issue #78 - TOUCAEBL51 (eingereichte rc.4-Schema-3-Aufnahme)
+
+Eine vollständige rein lesende Aufnahme liegt jetzt in Issue #78 vor: 8/8 `55 30`-Benachrichtigungen,
+8×19-Byte-`known_19b`-Frames, standardmäßige NUS-UUIDs, durchgehend Byte 2 = 60 %, Cloud-Akku
+61 % und kein Unlock/Write. Die eingereichte Datei nutzt `tool_version "2"`; sie behält
+`NEEDS_MORE_DATA`/`battery_mismatch` und wird nicht rückwirkend von der PR-77-Toleranz für
+`tool_version "3"` erfasst.
+
+Am 01.01.2027 veröffentlicht und live gelesen: Keine erneute Aufnahme nötig; die nächste read-only
+Anfrage betrifft sanitisierte Unlock-/ACK-Evidenz aus der offiziellen App und unabhängige mechanische
+Bestätigung, nicht eine weitere Statusaufnahme. Unlock-/Challenge-/ACK-Semantik bleibt deaktiviert.
+
 ## Issue #34 - TOUCAEBL51 (19-Byte-`55 30`-Akkutoleranz)
 
 Fehlende Protokoll-Infos zur Klärung: Challenge-Feld/-Offset des 19-Byte-`55 30`-Frames, Bedeutung

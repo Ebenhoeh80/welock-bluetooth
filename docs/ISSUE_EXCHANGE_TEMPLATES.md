@@ -12,6 +12,17 @@ frame bytes.
 Evidence labels used: **VERIFIED** (repository/release/CI state inspected directly), **UNKNOWN**
 (hardware or protocol semantics not proven; fail-closed).
 
+## Issue #78 - TOUCAEBL51 (submitted rc.4 schema-3 capture)
+
+A complete read-only capture is now live in issue #78: 8/8 `55 30` notifications, 8×19-byte
+`known_19b` frames, standard NUS UUIDs, byte 2 consistently 60 %, cloud battery 61 %, and no
+unlock/write. The submitted file is `tool_version "2"`; it retains `NEEDS_MORE_DATA`/`battery_mismatch`
+and is not retroactively covered by the PR #77 `tool_version "3"` tolerance.
+
+Posted and live-read-back on 2027-01-01: no rerun is required; the next request is for sanitized
+official-app unlock/ACK evidence and independent mechanical confirmation, not another status
+capture. Unlock/challenge/ACK semantics remain disabled.
+
 ## Issue #34 - TOUCAEBL51 (19-byte `55 30` battery tolerance)
 
 Missing protocol information to resolve: the challenge field/offset of the 19-byte `55 30` frame,
