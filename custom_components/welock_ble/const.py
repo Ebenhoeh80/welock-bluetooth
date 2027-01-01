@@ -70,11 +70,20 @@ ENDPOINT_UNLOCK: Final = "/Command/UnLock"
 ENDPOINT_UNLOCK_RECORD: Final = "/device/GetUnlockRecord"
 ENDPOINT_PERMISSION_LIST: Final = "/device/PermissionList"
 
+# Explicit cloud-assisted time sync (app 4.5.8 flow, static analysis only).
+ENDPOINT_SYNC_TIME_V1: Final = "/Command/DeviceSyncTime"
+ENDPOINT_SYNC_TIME_V2: Final = "/Command/DeviceSyncTimeV2"
+TIME_SYNC_CONFIRMED: Final = "confirmed"
+TIME_SYNC_UNCONFIRMED: Final = "unconfirmed"
+TIME_SYNC_UNKNOWN: Final = "unknown"
+TIME_SYNC_FAILED: Final = "failed"
+
 # Service names
 SERVICE_FETCH_ACCESS_LOG: Final = "fetch_access_log"
 SERVICE_FETCH_PERMISSIONS: Final = "fetch_permissions"
 SERVICE_IMPORT_COMMANDS: Final = "import_commands"
 SERVICE_CLEAR_COMMANDS: Final = "clear_commands"
+SERVICE_SYNC_TIME: Final = "sync_time"
 # Default file name of a command table, relative to the Home Assistant config folder.
 DEFAULT_IMPORT_FILE: Final = "welock-oracle-table.json"
 MAX_IMPORT_FILE_BYTES: Final = 200_000  # a full table is about 8 KB

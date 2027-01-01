@@ -8,11 +8,11 @@ This page documents the interfaces implemented by the integration. The WeLock cl
 
 | Boundary | Transport | Purpose | Cloud/session effect |
 |---|---|---|---|
-| WeLock cloud | HTTPS, form-encoded POST | Authentication, device discovery, unlock command, access log | A login may end other app sessions. |
+| WeLock cloud | HTTPS, form-encoded POST | Authentication, device discovery, unlock command, explicit time-sync command, access log | A login may end other app sessions. |
 | Home Assistant Bluetooth | Nordic UART BLE over HA stack | Status, challenge, command and notification exchange | Uses the strongest/active local scanner; no direct vendor cloud bridge. |
 | Home Assistant config entry | HA storage | Credentials, identity and options | Stored locally and treated as sensitive. |
 | Home Assistant storage | HA `Store` | Learned commands and unlock statistics | Command data is security-sensitive. |
-| Integration services | Home Assistant service registry | Access log, command import and command clear | Import/clear require administrator permissions. |
+| Integration services | Home Assistant service registry | Access log, command import, command clear and explicit time sync | Import/clear/time sync require administrator permissions. |
 
 ## 2. Cloud API
 
@@ -43,7 +43,17 @@ Form fields:
 | `Jpushid` | Derived client/application identifier. |
 | `isIot` | WeLock app IOT flag. |
 
-A successful response supplies `access_token`. The token is kept only until one authorized operation has completed, then dropped. It is never persisted by the integration.
+A successful response supplies `access_token`; it is never persisted by the integration. Two clients
+share the same endpoints:
+
+- `WeLockApiClient` is used by the config flow and permission service; it logs in for each
+  authorized operation and drops the token afterwards.
+- `WeLockCloudAssistClient` is used by the coordinator for verified cloud-assisted BLE unlock and
+  on-demand cloud calls. It caches the token in memory only, bounded by `token_ttl` (default 300 s)
+  and a parseable JWT `exp` claim, with a refresh margin (default 30 s, capped at half the
+  lifetime). On HTTP 401/403 it refreshes the login once; a second rejection maps to
+  `InvalidAuth`. It keeps the 20 s total timeout, disables redirects and never logs credentials,
+  tokens, account identifiers or MACs.
 
 The authorization header is the token value without a `Bearer` prefix:
 
@@ -111,6 +121,39 @@ Fields:
 
 This operation is on demand only. The response can contain names and account identifiers, so access-log values are personal data and must be handled as such.
 
+### Time-sync command (explicit, admin-triggered)
+
+Only the explicit administrator service `welock_ble.sync_time` calls these endpoints. The flow is
+derived statically from the analysed app 4.5.8; no clock readback or hardware confirmation exists.
+
+| Variant | Endpoint | Selected when (static app reading) |
+|---|---|---|
+| V1 | `POST /Command/DeviceSyncTime` | PCB product type at most 19 (or no PCB info in the app) |
+| V2 | `POST /Command/DeviceSyncTimeV2` | PCB product type greater than 19 and not excluded by `NO_CK` |
+
+Form fields (values are sent as strings in this order):
+
+| Field | Required | Description |
+|---|---|---|
+| `deviceNumber` | yes | Cloud lock identifier. |
+| `deviceName` | yes | Cloud/BLE module name. |
+| `randomFactor` | yes | Challenge value from the fresh 4-byte `55 30` answer of the same BLE connection. |
+| `battery` | yes | Battery value from that same answer. |
+| `timeOffset` | yes | UTC offset in seconds of the explicitly configured IANA time zone at one sampled UTC instant, including the applicable DST offset. |
+| `time` | yes | App-derived shifted local seconds: `floor((unix_ms - 28_800_000 + offset_ms) / 1000)` using the same instant and offset. |
+| `randomFactorData` | optional | Included only when present: full hex of the fresh known status frame (4-byte `55 30 rr bb` on the reviewed path; known 19-byte frames are accepted by validation but lack a decoded challenge and are refused before the cloud call). |
+
+The response must carry `data.command` as a strict hex string whose decoded bytes are 1-40 bytes
+(the app's per-command write bound). No prefix or internal command semantics are assumed: the
+analysed app writes the returned bytes unchanged in 20-byte chunks with a short delay, once and
+without retry. Values are never logged; trace events keep only lengths, presence flags, the cloud
+variant and safe outcome metadata.
+
+Model flags added in `models.py`: `cloud_time_sync` (enabled only for `SECBREBL01`),
+`time_sync_product_types` (`(24,)` for `SECBREBL01`, product type `SECBR`) and the derived
+`live_cloud_time_sync`. Construction requires `verified`, `ble_transport`, a known challenge and
+expected product types, and excludes `random_factor_data_research`.
+
 ## 3. Cloud response envelope
 
 Successful cloud responses are parsed from the following shape:
@@ -141,7 +184,10 @@ The integration maps these exceptions to translated Home Assistant errors:
 | unsupported model | `unlock_not_supported` |
 | lock busy / interval not elapsed | `lock_busy` / `unlock_too_soon` |
 
-The integration has no cloud retry loop or 429/backoff policy. A cloud login is attempted for each operation and then discarded.
+There is no network retry loop, 429 handling or backoff policy. The single-use client logs in for
+each operation and discards the token; the cached-token assist client reuses a valid token and
+performs at most one deterministic login refresh after HTTP 401/403. Transport and server errors
+are not replayed. The legacy single-use path remains for config flow and permissions.
 
 ## 5. BLE interface
 
@@ -152,6 +198,43 @@ The Nordic UART service is:
 | Service | `6e400001-b5a3-f393-e0a9-e50e24dcca9e` |
 | Write | `6e400002-b5a3-f393-e0a9-e50e24dcca9e` |
 | Notify | `6e400003-b5a3-f393-e0a9-e50e24dcca9e` |
+
+### Model capability matrix
+
+| Model | `ble_transport` | `cloud_ble_unlock` | `time_sync_required` | `verified` | Live unlock | Admin time sync |
+|---|---|---|---|---|---|---|
+| `SECBREBL01` | true | true | false | true | enabled (cloud-assisted BLE) | enabled (`cloud_time_sync`, product type 24, statically derived and hardware-unconfirmed) |
+| `TOUCAEBL51` | true | false | false | false | disabled fail-closed; setup/battery byte 2 only; `randomFactorData` research path separate | disabled fail-closed |
+| `SBR00PRO09` | true | false | false | false | disabled fail-closed (5-byte `55 30` shape not decoded) | disabled fail-closed |
+| `TOUCHEBL63` | true | false | false | false | disabled; layout documented but not verified here | disabled |
+| `TouchEBL41` | false | false | true | false | disabled; no verified BLE layout or time-sync write path | disabled; no verified BLE time-sync write path |
+
+Invariants enforced in `models.py`: `cloud_ble_unlock` requires `verified`, `unlock_supported` and
+`ble_transport`; `unlock_supported` requires `verified`; `random_factor_data_research` can never be a
+live cloud unlock. `experimental_unlock` is a compatibility-only switch that is never activated
+automatically and is hidden unless a model sets `unlock_experimental` (no current model does).
+
+### ACK and trace metadata
+
+After an unlock write, a follow-up notification is reduced to safe metadata (`ack_family`,
+`ack_code`, `ack_length`, `ack_mapped`) before it enters `ExchangeReport` or trace events. Raw frame
+bytes stay in the BLE layer; the observed `55 31` family remains `mapped=false` until hardware
+evidence establishes a success/failure meaning.
+
+For the explicit time sync the follow-up notification is classified the same way: a `55 39` frame
+of at least 3 bytes is mapped (status byte 1 -> `confirmed`, any other value -> `failed`), a
+`55 30` frame stays `mapped=false` and yields `unconfirmed`, and anything else or a timeout yields
+`unknown`. No raw frame bytes enter the report, trace or diagnostics.
+
+Only read-only status requests retry the narrow GATT 14 (`Unlikely Error`) case, up to three
+attempts. The unlock command is written exactly once and never retried. Teardown bounds
+`stop_notify()` and `disconnect()` to 5 s each and records failures only as exception class names.
+
+Structured trace events (component, step, counts, status classes, ACK metadata, exception class
+names) are redacted before storage or logging. Credentials, tokens, nonces, MACs, serials, e-mails,
+account/user/device IDs, raw commands/frames and `randomFactorData` are scrubbed or reduced to
+lengths; configured runtime values are registered as literals during entry setup and released on
+unload. The in-memory ring keeps the last 300 events.
 
 ### Observed operation families
 
@@ -227,6 +310,46 @@ Constraints:
 
 Administrator-only. Clears the learned command cache for every loaded lock.
 
+### `welock_ble.sync_time`
+
+Administrator-only. Explicit, one-shot clock synchronization of exactly one loaded WeLock lock.
+There is no automatic, scheduled or retried sync.
+
+| Field | Required | Description |
+|---|---|---|
+| `device_id` | yes | Configured, loaded WeLock device. |
+| `time_zone` | yes | Explicit IANA zone name (for example `Europe/Berlin`, at most 64 characters). The Home Assistant host zone is never used as a fallback. |
+
+Optional response fields:
+
+```text
+status
+variant
+product_type
+command_written
+ack_family
+ack_code
+ack_mapped
+duration_ms
+```
+
+`status` is one of:
+
+- `confirmed`: a mapped `55 39` answer with status byte 1 was seen after the write; no clock
+  readback exists, so this is an app-derived status meaning only.
+- `failed`: a mapped `55 39` answer with any other status byte was seen.
+- `unconfirmed`: only a `55 30` status family answer (or none on the mapped path) was seen; not a
+  clock readback.
+- `unknown`: no usable answer, an unrelated notification, or an error after the write started.
+
+Fail-closed refusals before any cloud call or write: model without `live_cloud_time_sync`, invalid
+or missing IANA zone, busy BLE slot, no fresh unambiguous manufacturer data after the request
+started, manufacturer tag or product type not matching the model, excluded `NO_CK` product type,
+undecoded status answer, UTC offset changed before the write, or cloud/validation errors. The
+command is written once in 20-byte chunks; late notifications are discarded and the connection is
+released with bounded teardown.
+
+
 ## 9. Storage and data classification
 
 | Data | Criticality |
@@ -253,7 +376,14 @@ Diagnostic data redacts:
 - token fields;
 - challenge values.
 
-Runtime export is allowlisted to presence, RSSI and battery. The full statistics object is filtered so unlock-history entries omit `random_factor`.
+Runtime export is allowlisted to presence, RSSI and battery. The full statistics object is filtered
+so unlock-history entries omit `random_factor`. Diagnostics also include the model capability flags
+(including `cloud_time_sync`, `time_sync_allowed` and effective `unlock_allowed`), the last safe
+time-sync result metadata (status, variant, product type, `command_written`, ACK metadata and
+duration; never time/offset values or commands) plus the last 100 redacted trace events. The standalone
+`tools/welock_trace_bundle.py` turns diagnostics/trace JSON, JSONL or log excerpts into one
+reproducible redacted bundle (`redacted: true`) for issue attachments without requiring Home
+Assistant or Bluetooth.
 
 ## 11. Operational limits
 
@@ -284,12 +414,15 @@ Public issue output should contain only redacted verdicts and field names, never
 ## 13. Source map
 
 - `custom_components/welock_ble/api.py`: cloud client and envelope handling
+- `custom_components/welock_ble/cloud_client.py`: cached-token cloud client
 - `custom_components/welock_ble/ble.py`: BLE transport
 - `custom_components/welock_ble/protocol.py`: parsing and validation
 - `custom_components/welock_ble/coordinator.py`: orchestration
 - `custom_components/welock_ble/models.py`: model capabilities
+- `custom_components/welock_ble/time_sync.py`: pure time-zone, offset, manufacturer-data and variant helpers for the explicit admin time sync
+- `custom_components/welock_ble/trace.py`: structured redacted trace events
 - `custom_components/welock_ble/cache.py`: command storage
 - `custom_components/welock_ble/stats.py`: unlock history
 - `custom_components/welock_ble/__init__.py`: services and lifecycle
 - `custom_components/welock_ble/diagnostics.py`: redaction
-- `tools/`: local reverse-analysis and diagnostics
+- `tools/`: local reverse-analysis and diagnostics (including `welock_trace_bundle.py`)

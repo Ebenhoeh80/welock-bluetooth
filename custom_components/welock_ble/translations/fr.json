@@ -172,6 +172,20 @@
     "clear_commands": {
       "name": "Effacer les commandes de déverrouillage enregistrées",
       "description": "Oublie toutes les commandes de déverrouillage enregistrées de toutes les serrures. Le tableau se remplit de nouveau avec les réponses du cloud tant que le déverrouillage hors ligne est activé ou après un import explicite ; d'ici là, le déverrouillage hors ligne n'a rien à utiliser."
+    },
+    "sync_time": {
+      "name": "Synchroniser l'heure de la serrure",
+      "description": "Administrateurs uniquement. Synchronise explicitement l'horloge d'une serrure sélectionnée par Bluetooth avec une commande de synchronisation du cloud WeLock et un fuseau horaire IANA explicite. Cela se connecte au cloud et peut fermer d'autres sessions, y compris l'application WeLock. L'opération n'est jamais automatique et n'est jamais retentée. La réponse indique confirmed, unconfirmed, unknown ou failed ; unconfirmed signifie seulement une réponse de statut, pas une lecture de l'horloge.",
+      "fields": {
+        "device_id": {
+          "name": "Serrure",
+          "description": "L'appareil WeLock configuré à synchroniser."
+        },
+        "time_zone": {
+          "name": "Fuseau horaire",
+          "description": "Fuseau horaire IANA explicite de la serrure, par exemple Europe/Berlin. Le fuseau horaire de l'hôte n'est jamais utilisé par défaut."
+        }
+      }
     }
   },
   "exceptions": {
@@ -219,6 +233,21 @@
     },
     "access_wrong_device": {
       "message": "L’appareil sélectionné n’est pas un appareil WeLock chargé."
+    },
+    "time_sync_wrong_device": {
+      "message": "Sélectionnez exactement un appareil WeLock chargé."
+    },
+    "time_sync_not_supported": {
+      "message": "La synchronisation de l'heure n'est pas activée pour ce modèle, car son chemin BLE n'est pas vérifié."
+    },
+    "time_sync_invalid_zone": {
+      "message": "Le fuseau horaire doit être un nom IANA valide, par exemple Europe/Berlin."
+    },
+    "time_sync_no_fresh_manufacturer_data": {
+      "message": "Aucune donnée fabricant récente et non ambiguë n'a été reçue de la serrure après le début de la demande. Rien n'a été envoyé."
+    },
+    "time_sync_offset_changed": {
+      "message": "Le décalage UTC du fuseau horaire sélectionné a changé avant l'écriture de la commande. Rien n'a été envoyé."
     }
   },
   "issues": {

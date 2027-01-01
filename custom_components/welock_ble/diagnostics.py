@@ -16,10 +16,13 @@ from .const import (
     CONF_ADDRESS,
     CONF_BLE_NAME,
     CONF_DEVICE_NUMBER,
+    CONF_MODEL,
     CONF_PASSWORD,
     CONF_USERNAME,
 )
 from .coordinator import WeLockConfigEntry
+from .models import model_for
+from .trace import recent_trace
 
 TO_REDACT = {
     CONF_USERNAME,
@@ -63,6 +66,21 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry (account, lock number, MAC and title redacted)."""
     coordinator = entry.runtime_data
+    model = model_for(entry.data.get(CONF_MODEL))
+    capabilities = (
+        {
+            "model": model.cloud_model,
+            "ble_transport": model.ble_transport,
+            "cloud_ble_unlock": model.live_cloud_ble_unlock,
+            "time_sync_required": model.time_sync_required,
+            "cloud_time_sync": model.live_cloud_time_sync,
+            "time_sync_allowed": coordinator.time_sync_supported,
+            "verified": model.verified,
+            "unlock_allowed": coordinator.unlock_supported,
+        }
+        if model is not None
+        else None
+    )
     return {
         "entry": async_redact_data(
             {
@@ -75,10 +93,13 @@ async def async_get_config_entry_diagnostics(
             TO_REDACT,
         ),
         "state": _state(coordinator.data),
+        "capabilities": capabilities,
+        "time_sync": coordinator.last_time_sync,
         "offline_unlock": {
             "enabled": coordinator.local_unlock,
             "learned_commands": coordinator.cache.count,
             "key_figures": coordinator.stats.key_figures(),
             "statistics": _statistics(coordinator.stats.as_dict()),
         },
+        "trace": recent_trace()[-100:],
     }

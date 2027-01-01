@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 
 from custom_components.welock_ble import ble
 from custom_components.welock_ble.protocol import BATTERY_REQUEST, STATUS_REQUEST, WRITE_UUID
+from custom_components.welock_ble.trace import clear_trace, recent_trace
 
 from .conftest import ADDRESS
 
@@ -361,6 +362,92 @@ async def test_an_unlock_writes_the_command_and_notes_the_confirmation(hass: Hom
     assert report.command_written and report.confirmed and report.confirm_ms is not None
 
 
+async def test_an_unlock_reports_safe_ack_metadata_without_raw_frame_bytes(
+    hass: HomeAssistant,
+) -> None:
+    class AckClient(FakeClient):
+        async def write_gatt_char(self, uuid, data, response=False):
+            self.written.append(bytes(data))
+            if data == BATTERY_REQUEST:
+                self.callback(None, bytearray(self.status))
+            elif self.confirm:
+                self.callback(None, bytearray(bytes.fromhex("553101293C")))
+
+    client = AckClient()
+    report = ble.ExchangeReport()
+    clear_trace()
+
+    async def provider(state):
+        return COMMAND
+
+    await _run(hass, client, command_provider=provider, report=report)
+    assert report.confirmed
+    assert report.ack_family == "55 31"
+    assert report.ack_code == 1
+    assert report.ack_length == 5
+    assert report.ack_mapped is False
+    ack_events = [event for event in recent_trace() if event.get("step") == "ack"]
+    assert ack_events and ack_events[-1]["ack_code"] == 1
+    assert "553101293c" not in str(recent_trace()).lower()
+
+
+async def test_the_extended_path_records_ack_metadata_but_never_confirms(
+    hass: HomeAssistant,
+) -> None:
+    class SuccessClient(FakeClient):
+        async def write_gatt_char(self, uuid, data, response=False):
+            self.written.append(bytes(data))
+            if data == BATTERY_REQUEST:
+                self.callback(None, bytearray(UNDECODED_STATUS))
+            elif self.confirm:
+                self.callback(None, bytearray(bytes.fromhex("553101293C")))
+
+    client = SuccessClient(status=UNDECODED_STATUS)
+    report = ble.ExchangeReport()
+
+    async def provider(state):
+        return bytes.fromhex("553177776757777767374141414175")
+
+    await _run(hass, client, command_provider=provider, status_request="extended", report=report)
+    assert report.command_written
+    assert not report.confirmed
+    assert (report.ack_family, report.ack_code, report.ack_length) == ("55 31", 1, 5)
+    assert report.ack_mapped is False
+
+
+async def test_disconnect_failure_is_traced_without_identifiers(hass: HomeAssistant) -> None:
+    clear_trace()
+    client = FakeClient(fail_disconnect=True)
+    await _run(hass, client)
+    events = [event for event in recent_trace() if event.get("step") == "teardown"]
+    assert events and events[-1]["disconnect"] == "BleakError"
+    assert events[-1]["stop_notify"] == "ok"
+    assert ADDRESS not in str(recent_trace())
+
+
+async def test_a_transient_status_retry_is_traced(hass: HomeAssistant) -> None:
+    class RetryClient(FakeClient):
+        def __init__(self) -> None:
+            super().__init__()
+            self.failures_remaining = 1
+
+        async def write_gatt_char(self, uuid: str, data: bytes, response: bool = False) -> None:
+            self.written.append(bytes(data))
+            if data == BATTERY_REQUEST and self.failures_remaining:
+                self.failures_remaining -= 1
+                raise BleakError("GATT Protocol Error: Unlikely Error (14)")
+            if data == BATTERY_REQUEST and self.answer_status:
+                self.callback(None, bytearray(self.status))
+
+    clear_trace()
+    await _run(hass, RetryClient())
+    errors = [event for event in recent_trace() if event.get("step") == "gatt_write_error"]
+    assert errors and errors[-1]["attempt"] == 1 and errors[-1]["retryable"] is True
+    assert errors[-1]["error_type"] == "BleakError"
+    written = [event for event in recent_trace() if event.get("step") == "gatt_write_ok"]
+    assert written and written[-1]["attempt"] == 2
+
+
 async def test_an_unconfirmed_unlock_is_not_an_error(hass: HomeAssistant) -> None:
     client = FakeClient(confirm=False)
     report = ble.ExchangeReport()
@@ -456,3 +543,211 @@ def test_lock_in_range_follows_the_bluetooth_cache() -> None:
 
 def test_the_write_characteristic_is_known() -> None:
     assert WRITE_UUID
+
+
+SYNC_COMMAND = b"\xde\xad\xbe\xef" + bytes(range(21))  # 25 bytes -> 20 + 5 chunks
+SYNC_OK = bytes.fromhex("553901293C")
+SYNC_BAD = bytes.fromhex("553900293C")
+
+
+class FakeSyncClient(FakeClient):
+    """Plays a lock that answers the status request and sends follow-up frames."""
+
+    def __init__(
+        self,
+        *,
+        followup: bytes | None = SYNC_OK,
+        followup_twice: bytes | None = None,
+        fail_write_at: int | None = None,
+        fail_command_writes: bool = False,
+        **kwargs,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.followup = followup
+        self.followup_twice = followup_twice
+        self.fail_write_at = fail_write_at
+        self.fail_command_writes = fail_command_writes
+        self.command_writes: list[bytes] = []
+
+    async def write_gatt_char(self, uuid: str, data: bytes, response: bool = False) -> None:
+        self.written.append(bytes(data))
+        if data == BATTERY_REQUEST:
+            if self.answer_status:
+                self.callback(None, bytearray(self.status))
+            return
+        self.command_writes.append(bytes(data))
+        if self.fail_write_at is not None and len(self.command_writes) == self.fail_write_at:
+            raise BleakError("write failed")
+        if self.fail_command_writes:
+            raise OSError("adapter gone")
+        if self.followup is not None:
+            self.callback(None, bytearray(self.followup))
+        if self.followup_twice is not None:
+            self.callback(None, bytearray(self.followup_twice))
+
+
+async def _run_sync(hass: HomeAssistant, client, provider=None, **kwargs):
+    async def default_provider(state):
+        return SYNC_COMMAND
+
+    a, b, c = _patches(client)
+    with a, b, c, patch.object(ble, "TIME_SYNC_CHUNK_DELAY", 0):
+        return await ble.async_sync_time_exchange(
+            hass,
+            ADDRESS,
+            provider or default_provider,
+            timeout=0.2,
+            confirm_timeout=0.05,
+            **kwargs,
+        )
+
+
+async def test_time_sync_writes_chunks_once_and_reports_a_mapped_success(
+    hass: HomeAssistant,
+) -> None:
+    clear_trace()
+    client = FakeSyncClient()
+    report = ble.TimeSyncReport()
+    state = await _run_sync(hass, client, variant="v2", report=report)
+    assert (state.random_factor, state.battery) == (7, 80)
+    assert client.written == [BATTERY_REQUEST, SYNC_COMMAND[:20], SYNC_COMMAND[20:]]
+    assert client.command_writes == [SYNC_COMMAND[:20], SYNC_COMMAND[20:]]
+    assert report.variant == "v2"
+    assert report.write_started and report.command_written
+    assert report.status == "confirmed"
+    assert (report.ack_family, report.ack_code, report.ack_length, report.ack_mapped) == (
+        "55 39",
+        1,
+        5,
+        True,
+    )
+    assert report.connect_ms is not None and report.teardown_ms is not None
+    assert report.confirm_ms is not None and report.command_ms is not None
+    assert client.stopped and client.disconnected
+    text = str(recent_trace())
+    assert SYNC_COMMAND.hex() not in text.lower()
+    assert ADDRESS not in text
+    steps = [event.get("step") for event in recent_trace()]
+    assert "time_sync_write_start" in steps and "time_sync_ack" in steps
+    assert "finished" not in steps  # the coordinator records the final result
+
+
+async def test_time_sync_reports_a_mapped_failure_status_without_assuming_success(
+    hass: HomeAssistant,
+) -> None:
+    report = ble.TimeSyncReport()
+    await _run_sync(hass, FakeSyncClient(followup=SYNC_BAD), variant="v2", report=report)
+    assert report.status == "failed"
+    assert (report.ack_family, report.ack_code, report.ack_mapped) == ("55 39", 0, True)
+
+
+async def test_time_sync_ignores_late_notifications_after_the_first_answer(
+    hass: HomeAssistant,
+) -> None:
+    client = FakeSyncClient(followup=SYNC_OK, followup_twice=SYNC_BAD)
+    report = ble.TimeSyncReport()
+    await _run_sync(hass, client, variant="v2", report=report)
+    assert report.status == "confirmed" and report.ack_code == 1
+    # A notification arriving after the exchange must not touch the report.
+    client.callback(None, bytearray(bytes.fromhex("55300750")))
+    assert report.status == "confirmed" and report.ack_family == "55 39"
+
+
+async def test_time_sync_v1_treats_a_55_30_answer_only_as_unconfirmed(hass: HomeAssistant) -> None:
+    report = ble.TimeSyncReport()
+    await _run_sync(hass, FakeSyncClient(followup=STATUS), variant="v1", report=report)
+    assert report.status == "unconfirmed"
+    assert (report.ack_family, report.ack_code, report.ack_mapped) == ("55 30", 7, False)
+
+
+async def test_time_sync_v2_keeps_a_55_30_answer_as_unconfirmed_fallback(
+    hass: HomeAssistant,
+) -> None:
+    report = ble.TimeSyncReport()
+    await _run_sync(hass, FakeSyncClient(followup=STATUS), variant="v2", report=report)
+    assert report.status == "unconfirmed"
+    assert (report.ack_family, report.ack_mapped) == ("55 30", False)
+
+
+async def test_time_sync_without_any_answer_is_unknown(hass: HomeAssistant) -> None:
+    report = ble.TimeSyncReport()
+    await _run_sync(hass, FakeSyncClient(followup=None), variant="v2", report=report)
+    assert report.command_written and report.status == "unknown"
+    assert report.ack_family is None and report.ack_mapped is None
+
+
+async def test_time_sync_unrelated_followup_stays_unknown(hass: HomeAssistant) -> None:
+    report = ble.TimeSyncReport()
+    await _run_sync(
+        hass, FakeSyncClient(followup=bytes.fromhex("553101")), variant="v2", report=report
+    )
+    assert report.status == "unknown"
+    assert (report.ack_family, report.ack_mapped) == ("5531", False)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "written"),
+    [
+        ({"fail_write_at": 2}, 2),
+        ({"fail_write_at": 1}, 1),
+        ({"fail_command_writes": True}, 1),
+    ],
+)
+async def test_time_sync_write_errors_are_unknown_and_never_retried(
+    hass: HomeAssistant, kwargs: dict, written: int
+) -> None:
+    client = FakeSyncClient(**kwargs)
+    report = ble.TimeSyncReport()
+    await _run_sync(hass, client, variant="v2", report=report)
+    assert report.status == "unknown"
+    assert report.write_started
+    assert report.command_written is False
+    assert len(client.command_writes) == written
+    assert client.stopped and client.disconnected
+
+
+async def test_time_sync_status_failure_raises_without_identifiers(hass: HomeAssistant) -> None:
+    client = FakeSyncClient(answer_status=False)
+    with pytest.raises(ble.WeLockBleError) as caught:
+        await _run_sync(hass, client, variant="v2")
+    assert ADDRESS not in str(caught.value)
+    assert client.command_writes == []
+    assert client.disconnected
+
+
+@pytest.mark.parametrize("command", [b"", bytes(41), "not bytes", None])
+async def test_time_sync_invalid_cloud_command_is_refused_before_write(
+    hass: HomeAssistant, command
+) -> None:
+    async def provider(state):
+        return command
+
+    client = FakeSyncClient()
+    with pytest.raises(ble.WeLockBleError):
+        await _run_sync(hass, client, provider=provider, variant="v2")
+    assert client.command_writes == []
+    assert client.stopped and client.disconnected
+
+
+async def test_time_sync_provider_error_propagates_before_write(hass: HomeAssistant) -> None:
+    async def provider(state):
+        raise RuntimeError("cloud boom")
+
+    client = FakeSyncClient()
+    with pytest.raises(RuntimeError):
+        await _run_sync(hass, client, provider=provider, variant="v2")
+    assert client.command_writes == []
+    assert client.stopped and client.disconnected
+
+
+async def test_time_sync_without_a_connectable_lock_raises_not_in_range(
+    hass: HomeAssistant,
+) -> None:
+    async def provider(state):
+        return SYNC_COMMAND
+
+    with (
+        patch.object(ble.bluetooth, "async_ble_device_from_address", return_value=None),
+        pytest.raises(ble.LockNotInRange),
+    ):
+        await ble.async_sync_time_exchange(hass, ADDRESS, provider)

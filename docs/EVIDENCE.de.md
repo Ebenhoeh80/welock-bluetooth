@@ -210,3 +210,50 @@ Kommunikationsregeln für Folgeaktionen:
   ]
 }
 ```
+
+## 6. Feature-Branch-Nachtrag (2026-12-28, nicht gemergt)
+
+Der obige Snapshot bleibt die verifizierte `main`/`v3.3.0-rc.4`-Basis. Der Feature-Branch
+`feat/cloud-ble-unlock` ergänzt die explizite Capability-Matrix (`ble_transport`, `cloud_ble_unlock`,
+`time_sync_required`, `verified`), den Cloud-Assist-Client mit Token-Cache
+`WeLockCloudAssistClient`, redigierte Trace-Events inkl. Diagnose-Export,
+`tools/welock_trace_bundle.py` sowie die redigierten Issue-Austauschvorlagen
+(`docs/ISSUE_EXCHANGE_TEMPLATES.md`/`.de.md`). Nur `SECBREBL01` aktiviert Live-Cloud-BLE-Unlock;
+`TOUCAEBL51`, `SBR00PRO09`, `TOUCHEBL63` und `TouchEBL41` bleiben fail-closed. Das neue Verhalten
+ist durch lokale Unit-Tests abgedeckt (statisch belegt + lokal getestet); das Linux-CI-Ergebnis
+steht bis zum Push des Branches aus. Es wird kein neuer Hardware-Nachweis behauptet.
+
+### 6.1 Ausdrückliche Admin-Zeitsynchronisation (2026-12-29, nicht gemergt)
+
+Statischer Nachweis aus der analysierten App 4.5.8 (Blutter) und lokale Tests; für den
+Zeitsync-Write und seine Antwortsemantik gibt es **keine Hardwareverifikation**:
+
+- `syncTime` / `_sendSyncTime` / `_isSupportSyncTime` (statisch belegt): Zuerst läuft ein
+  Statusaustausch, der Cloud-Endpunkt ist V1 `/Command/DeviceSyncTime` oder V2
+  `/Command/DeviceSyncTimeV2` abhängig vom PCB-Produkttyp aus frischen Herstellerdaten; das
+  gelieferte `command`-Hex wird unverändert geschrieben; Fehler werden nicht wiederholt.
+- Smi-korrigierte Konstanten (statisch belegt): `NO_CK` enthält die tatsächlichen Produkttypen
+  `[12, 20, 22, 30, 31, 35, 37]`; `SECBR` ist Produkttyp 24 und nicht in `NO_CK`; das V2-Gate ist
+  Produkttyp `> 19`, daher nutzt `SECBREBL01` (Produkttyp 24) **V2**, wenn frische `PcbInfo`
+  vorliegt. Ältere Research-Notizen, die Produkttyp 24 unter V1 führten, werden durch diese
+  statische Auswertung korrigiert; kein Hardware-Mitschnitt bestätigt die Variantenwahl bisher.
+- `PcbInfo` (statisch belegt): Firmen-Tag aus dem 16-Bit-Herstellerdaten-Schlüssel decodiert
+  (`0x4147` -> `"AG"`), `product_type = data[0]`, `hv = data[1]`, `sv = data[2]` (maskiert mit
+  `0x3f` für Produkttypen 1, 3, 8, 9).
+- Cloud-Anfragefelder (statisch belegt): `deviceNumber`, `deviceName`, `randomFactor`, `battery`,
+  `timeOffset` (lokaler UTC-Versatz in Sekunden), `time` (App-`getSecondLocal` als
+  `floor((unix_ms - 28_800_000 + offset_ms) / 1000)`), optional `randomFactorData`; die Antwort
+  `data.command` wird in der App als striktes Hex geparst.
+- Antwortsemantik (statisch belegt, hardwareunbestätigt): Eine `55 39`-Notification mit Statusbyte 1
+  gilt in der App als Erfolg (jeder andere Wert als Fehler); der `55 30`-Zweig ist eine
+  Status-/Sync-Notification, die keine Uhrzeitänderung belegt.
+- Implementierung (lokal getestet, Linux-CI im PR #76): `time_sync.py`, Protokoll-/API-/BLE-/Coordinator-
+  Unterstützung, reiner Admin-Dienst `welock_ble.sync_time` mit ausdrücklicher IANA-Zone, frischen
+  Herstellerdaten nach Anfragebeginn, Offset-Abbruch vor dem Write, einmaligem Write in
+  20-Byte-Chunks, ehrlichen Ergebnissen `confirmed`/`unconfirmed`/`unknown`/`failed` und
+  redigierten Trace-/Diagnose-Metadaten.
+- Modellumfang: Nur `SECBREBL01` aktiviert `cloud_time_sync` / `live_cloud_time_sync` (Produkttyp
+  24); `TOUCAEBL51`, `SBR00PRO09`, `TOUCHEBL63` und `TouchEBL41` bleiben für Zeitsync fail-closed.
+  Die Owner-Beobachtung (App meldete Verbindungserfolg, zweiter gleich langer Write mit geändertem
+  Ende, zweite Notification identisch zur ersten Statusantwort) bleibt als erfolgreicher
+  Uhrzeit-Write **unbelegt**; ein Auslesen der Uhrzeit existiert nicht.

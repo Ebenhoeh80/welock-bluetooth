@@ -72,3 +72,30 @@ clear_commands:
     Forget all stored unlock commands of every lock. The table fills again from
     the answers of the cloud; until then offline unlocking has nothing to use
     (unless a table is imported again).
+
+sync_time:
+  name: Sync lock time
+  description: >-
+    Admin only. Explicitly synchronize one selected lock's clock over Bluetooth
+    using a time-sync command from the WeLock cloud and an explicit IANA time
+    zone. This logs in to the cloud and may end other sessions, including the
+    WeLock app. The operation is never automatic and never retried. The
+    response reports confirmed, unconfirmed, unknown or failed; unconfirmed
+    means only a status answer was seen, not a clock readback.
+  fields:
+    device_id:
+      name: Lock
+      description: The configured WeLock device to synchronize.
+      required: true
+      selector:
+        device:
+          integration: welock_ble
+    time_zone:
+      name: Time zone
+      description: >-
+        Explicit IANA time zone of the lock, for example Europe/Berlin. The
+        Home Assistant host time zone is never used as a fallback.
+      required: true
+      example: Europe/Berlin
+      selector:
+        text:

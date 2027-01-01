@@ -172,6 +172,20 @@
     "clear_commands": {
       "name": "Borrar los comandos de apertura guardados",
       "description": "Olvida todos los comandos de apertura guardados de todas las cerraduras. La tabla se vuelve a llenar con las respuestas de la nube mientras la apertura sin conexión esté activada o tras importar una tabla; hasta entonces la apertura sin conexión no tiene nada que usar."
+    },
+    "sync_time": {
+      "name": "Sincronizar hora de la cerradura",
+      "description": "Solo administradores. Sincroniza explícitamente el reloj de una cerradura seleccionada por Bluetooth con un comando de sincronización de la nube de WeLock y una zona horaria IANA explícita. Inicia sesión en la nube y puede cerrar otras sesiones, incluida la aplicación WeLock. Nunca es automático ni se reintenta. La respuesta informa confirmed, unconfirmed, unknown o failed; unconfirmed solo indica una respuesta de estado, no una lectura del reloj.",
+      "fields": {
+        "device_id": {
+          "name": "Cerradura",
+          "description": "El dispositivo WeLock configurado que se va a sincronizar."
+        },
+        "time_zone": {
+          "name": "Zona horaria",
+          "description": "Zona horaria IANA explícita de la cerradura, por ejemplo Europe/Berlin. Nunca se usa la zona horaria del anfitrión como alternativa."
+        }
+      }
     }
   },
   "exceptions": {
@@ -219,6 +233,21 @@
     },
     "access_wrong_device": {
       "message": "El dispositivo seleccionado no es un dispositivo WeLock cargado."
+    },
+    "time_sync_wrong_device": {
+      "message": "Selecciona exactamente un dispositivo WeLock cargado."
+    },
+    "time_sync_not_supported": {
+      "message": "La sincronización de hora no está activada para este modelo porque su ruta BLE no está verificada."
+    },
+    "time_sync_invalid_zone": {
+      "message": "La zona horaria debe ser un nombre IANA válido, por ejemplo Europe/Berlin."
+    },
+    "time_sync_no_fresh_manufacturer_data": {
+      "message": "No se recibieron datos de fabricante recientes e inequívocos de la cerradura después de iniciar la solicitud. No se envió nada."
+    },
+    "time_sync_offset_changed": {
+      "message": "El desfase UTC de la zona horaria seleccionada cambió antes de escribir el comando. No se envió nada."
     }
   },
   "issues": {

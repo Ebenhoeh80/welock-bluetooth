@@ -25,6 +25,7 @@ from homeassistant.helpers.service import async_register_admin_service
 from .access_history import AccessHistory
 from .api import InvalidAuth, WeLockApiClient, WeLockApiError
 from .cache import CommandCache, parse_command_table
+from .cloud_client import WeLockCloudAssistClient
 from .const import (
     CONF_ADDRESS,
     CONF_BLE_NAME,
@@ -39,6 +40,7 @@ from .const import (
     SERVICE_FETCH_ACCESS_LOG,
     SERVICE_FETCH_PERMISSIONS,
     SERVICE_IMPORT_COMMANDS,
+    SERVICE_SYNC_TIME,
 )
 from .coordinator import WeLockConfigEntry, WeLockCoordinator
 from .identity import is_generated_title, lock_title
@@ -71,6 +73,13 @@ _FETCH_ACCESS_LOG_SCHEMA = vol.Schema(
 
 _IMPORT_COMMANDS_SCHEMA = vol.Schema(
     {vol.Optional("path", default=DEFAULT_IMPORT_FILE): vol.All(str, vol.Length(min=1, max=255))}
+)
+
+_SYNC_TIME_SCHEMA = vol.Schema(
+    {
+        vol.Required("device_id"): vol.All(str, vol.Length(min=1, max=64)),
+        vol.Required("time_zone"): vol.All(str, vol.Length(min=1, max=64)),
+    }
 )
 
 
@@ -201,6 +210,23 @@ async def _async_import_commands(hass: HomeAssistant, call: ServiceCall) -> dict
     raise ServiceValidationError(translation_domain=DOMAIN, translation_key="import_wrong_lock")
 
 
+async def _async_sync_time(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any]:
+    """Run one explicit administrator-triggered time sync for exactly one lock."""
+    device = dr.async_get(hass).async_get(call.data["device_id"])
+    matches = [
+        entry
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+        if device is not None
+        and device.config_entry_id == entry.entry_id
+        and (DOMAIN, entry.data[CONF_ADDRESS]) in device.identifiers
+    ]
+    if len(matches) != 1:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="time_sync_wrong_device"
+        )
+    return await matches[0].runtime_data.async_sync_time(call.data["time_zone"])
+
+
 async def _async_clear_commands(hass: HomeAssistant, call: ServiceCall) -> None:
     """Forget the stored unlock commands of every configured lock."""
     for entry in hass.config_entries.async_loaded_entries(DOMAIN):
@@ -244,13 +270,26 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         partial(_async_clear_commands, hass),
         schema=vol.Schema({}),
     )
+    # Time sync writes to a physical lock and asks the cloud for a one-time
+    # command; only an administrator may trigger it explicitly.
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_SYNC_TIME,
+        partial(_async_sync_time, hass),
+        schema=_SYNC_TIME_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: WeLockConfigEntry) -> bool:
     """Set up a WeLock lock from a config entry (no cloud login at startup)."""
     _async_heal_title(hass, entry)
-    api = WeLockApiClient(
+    # The coordinator uses the cached-token client for cloud-assisted BLE unlock
+    # and on-demand cloud calls. Config flow and permission queries keep the
+    # single-login legacy client.
+    api = WeLockCloudAssistClient(
         username=entry.data[CONF_USERNAME],
         password=entry.data[CONF_PASSWORD],
         session=async_get_clientsession(hass),
@@ -283,6 +322,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: WeLockConfigEntry) -> b
     if unloaded:
         # Issues from older versions were created without a config entry link.
         clear_issues(hass, entry.entry_id)
+        entry.runtime_data.release_redaction_literals()
     return unloaded
 
 

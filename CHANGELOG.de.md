@@ -10,12 +10,53 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ## [Unreleased]
 
 ### Hinzugefügt
+- Ausdrücklicher, nur für Administratoren bestimmter Zeitsync-Dienst `welock_ble.sync_time`
+  (`device_id`, ausdrückliche IANA-`time_zone`), statisch aus App 4.5.8 abgeleitet: frische
+  `55 30`-Challenge auf derselben BLE-Verbindung, Cloud-Befehl von `/Command/DeviceSyncTime` (V1)
+  oder `/Command/DeviceSyncTimeV2` (V2, Produkttyp größer 19 wie `SECBREBL01` Produkttyp 24),
+  einmaliger Write in 20-Byte-Chunks, Offset-Prüfung vor dem Write und ehrliche Ergebnisse
+  `confirmed`/`unconfirmed`/`unknown`/`failed`. Nur `SECBREBL01` aktiviert ihn (`cloud_time_sync`,
+  `time_sync_product_types=(24,)`); kein Auto-Sync, kein Retry, kein Fallback auf die Host-Zeitzone
+  und keine behauptete Hardwarebestätigung.
+- `time_sync.py` als pure Helfer für ausdrückliche IANA-Zonenprüfung, UTC-Versatz/DST aus einem
+  Zeitpunkt und die App-Zeitformel, Herstellerdaten-`PcbInfo`-Parsing und V1/V2-Variantenwahl
+  (ausgeschlossene `NO_CK`- und unbekannte Produkttypen werden abgelehnt).
+- Zeitsync-Notifications auf sichere Metadaten reduziert (`55 39` gemappt Erfolg/Fehler, `55 30`
+  unconfirmed, sonst/Timeout unknown); Trace-Events, Diagnose und Übersetzungen (`strings.json`,
+  `en`/`de`/`es`/`fr` Dienste und Exception-Schlüssel) umfassen Dienst, Ablehnungsschlüssel,
+  Capability-Flags und letztes Ergebnis ohne Zeit-/Offsetwerte, Befehle oder Frames.
+- Explizite Capability-Matrix pro Modell in `models.py` (`ble_transport`, `cloud_ble_unlock`,
+  `time_sync_required`, `verified`) mit fail-closed Prüfungen bei der Konstruktion. Nur das
+  hardwareverifizierte `SECBREBL01` aktiviert Cloud-gestütztes BLE-Entsperren; `TOUCAEBL51`
+  bleibt fail-closed mit intaktem Setup und Akku aus Byte 2, und sein vollständiger
+  `randomFactorData`-Forschungspfad bleibt getrennt; `SBR00PRO09`, `TOUCHEBL63` und
+  `TouchEBL41` bleiben deaktiviert/unverifiziert.
+- Cloud-Client mit Token-Cache `WeLockCloudAssistClient` für den Coordinator: In-Memory-Cache
+  begrenzt durch TTL und JWT-`exp`, deterministische einmalige Login-Erneuerung bei HTTP 401/403,
+  konfigurierter Gesamt-Timeout, keine Redirects und keine Secrets/Tokens/Konten in Logs.
+  Config Flow und Berechtigungsdienst behalten den Einmal-Token-Client.
+- Strukturierte redigierte Trace-Events für Auth, GATT-Schritte, Retries, ACK-Metadaten,
+  Teardown und Unlock-Ergebnisse; Diagnosedaten enthalten Capability-Flags und den begrenzten
+  redigierten Trace-Ring. `tools/welock_trace_bundle.py` erzeugt aus Diagnose-/Trace-JSON,
+  JSONL oder Logausschnitten ein reproduzierbares redigiertes Bundle für Issue-Berichte.
+- Sichere ACK-Metadaten (`family`, `code`, `length`, `mapped`) für Benachrichtigungen nach dem
+  Unlock-Befehl, ohne Roh-Frames offenzulegen; mehrdeutige `55 31`-Semantik bleibt ausdrücklich
+  ungemappt.
+- Zweisprachige Issue-Austauschvorlagen in `docs/ISSUE_EXCHANGE_TEMPLATES.md` und
+  `docs/ISSUE_EXCHANGE_TEMPLATES.de.md` für #34, #58 und #67 (keine automatischen Issue-Kommentare).
 - Zweisprachiges Evidenz- und Statusregister (`docs/EVIDENCE.md`, `docs/EVIDENCE.de.md`) mit
   verifiziertem Repository-/Releasestand, Modellevidenzstufen, Offene-Issue-Prioritäten,
   Verifikationsmatrix und maschinenlesbarem Status-Snapshot. Verlinkt aus README,
   Community-RE-Plan und Tools-README; ein Unit-Test prüft Snapshot-JSON und Sprachlink-Paar.
 
 ### Geändert
+- Der Coordinator nutzt den Cloud-Client mit Token-Cache für das verifizierte Cloud-gestützte
+  BLE-Entsperren und bedarfsgesteuerte Cloud-Aufrufe; `experimental_unlock` bleibt ein reiner
+  Kompatibilitätsschalter ohne Auto-Aktivierung, und kein Modell aktiviert ihn standardmäßig.
+  Unlock-Writes werden nie wiederholt; nur rein lesende Statusanfragen behalten den engen
+  GATT-14-Retry. Teardown protokolliert Stop-/Disconnect-Ergebnisse nur als Klassennamen.
+- Diagnosedaten zeigen zusätzlich `cloud_time_sync`, `time_sync_allowed` und die letzten sicheren
+  Zeitsync-Ergebnis-Metadaten neben den Capability-Flags und dem redigierten Trace-Ende.
 - Die Dokumentation entspricht jetzt dem fail-closed Codezustand für TOUCAEBL51: Einrichtung und
   Batterieanzeige aus Byte 2 bleiben unterstützt, Unlock bleibt deaktiviert und kein Modell bietet
   ein sichtbares experimentelles Opt-in an; die vollständige `randomFactorData`-Cloud-Prüfung wird
