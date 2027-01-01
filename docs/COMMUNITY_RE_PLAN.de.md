@@ -3,7 +3,7 @@
 English version: [COMMUNITY_RE_PLAN.md](COMMUNITY_RE_PLAN.md).
 Die Schritt-für-Schritt-Anleitung für Schlossbesitzer steht in [COMMUNITY_RE_PLAYBOOK.de.md](COMMUNITY_RE_PLAYBOOK.de.md).
 Aktuelle Modellevidenz und Offene-Issue-Prioritäten: [EVIDENCE.de.md](EVIDENCE.de.md).
-Stand: `VERIFIED` (statisch belegt + lokal getestet), 27.12.2026. **Keine Live-Hardware-Prüfung**
+Stand: `VERIFIED` (statisch belegt + lokal getestet), 01.01.2027. **Keine Live-Hardware-Prüfung**
 des Collectors oder der erweiterten Challenge-Probe wird behauptet.
 
 ## 1. Ziel und Arbeitsteilung
@@ -42,7 +42,7 @@ leitet den Status aus Frame-Layout, NUS-UUIDs und Cloud-Akku-Konsistenz ab und s
 | Stufe | Bedeutung | Nötige Evidenz | Integrationspolitik |
 |---|---|---|---|
 | **S0 — Status/Akku bereit** | Standard-NUS-UUIDs, >=2 identische `55 30`-4-Byte-Antworten, Akkubyte passt zum Cloud-Wert | G1 + G2 + G3, `READY_FOR_STATUS_SUPPORT` | Kleine additive Modell-/Parser-Zuordnung + Regressionstest. Keine Entsperränderung. |
-| **S1 - experimenteller Extended-Status** | `55 30`-19-Byte-Antwortfamilie, Byte 2 passt zum Cloud-Akku | G1 + G2 + G3, `EXPERIMENTAL_19B_FALLBACK` | Rein lesende Einrichtung/Batterie mit dokumentierter Evidenznotiz; Unlock bleibt fail-closed. Aktuelles TOUCAEBL51 bietet kein experimentelles Unlock-Opt-in an (Issue #34). |
+| **S1 - experimenteller Extended-Status** | `55 30`-19-Byte-Antwortfamilie, Byte 2 passt zum Cloud-Akku; Schema 3 akzeptiert zusätzlich höchstens 1 Prozentpunkt Abweichung, wenn mindestens zwei konsistente 19-Byte-Antworten denselben Byte-2-Wert haben und keine unbekannte `55 30`-Form vorliegt | G1 + G2 + G3, `EXPERIMENTAL_19B_FALLBACK` | Rein lesende Einrichtung/Batterie mit dokumentierter Evidenznotiz; Unlock bleibt fail-closed. Aktuelles TOUCAEBL51 bietet kein experimentelles Unlock-Opt-in an (Issue #34). |
 | **S2 — unbekannt / Statusvariante** | 5-Byte-`55 44 00 ...`-Familie, Timeouts, nichtstandard-GATT oder gemischte Layouts | G1 + G2 + G3, `NEEDS_MORE_DATA` | Explizit erkennen und vor Cloud-/Unlock-Schritt stoppen; keine Payload erfinden. |
 | **U — Entsperrung** | Mechanische Entsperrung korreliert mit modellspezifischer Befehlsquelle | Separate gekoppelte App-/Hardware-Aufnahme, mechanische Prüfung, Maintainer-Review | Nie aus einer Statusaufnahme ableiten; keine öffentlichen Unlock-Payloads oder Challenge-Vermutungen. |
 
@@ -86,6 +86,9 @@ Harte Sicherheitsregeln im Code, nicht nur im Text:
    Owner-Analysis-Richtlinie. `capture` speichert `completed`, `stop_reason`, `stopped_request`,
    `stopped_step` und `notify_stop_error`, damit abgebrochene Teilerfassungen explizit und
    schema-konform bleiben.
+   In Schema 3 erlaubt die 19-Byte-Akkustand-Prüfung höchstens 1 Prozentpunkt Abweichung, wenn
+   mindestens zwei konsistente 19-Byte-Antworten denselben Byte-2-Wert haben und keine unbekannte
+   `55 30`-Form vorliegt; der 4-Byte-Pfad und das Alt-Schema 2 bleiben exakt.
 5. `save_checked()` weist das Dokument zurück, wenn `find_secrets()` eine Bluetooth-Adresse,
    E-Mail, `U1...`-Befehl oder bekannte Besitzerkennung findet oder der Vertragsprüfer einen
    Fehler meldet.

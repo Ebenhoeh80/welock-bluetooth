@@ -85,6 +85,9 @@ Werkzeuge: `welock_re_kit.py` (GATT-Inventar, `55 30`/optional `55 44`-Statuserf
 Erfassungsausgang, Vorschau, `--analyze`), `welock_re_contract.py` (Ergebnis-Schema 3 mit
 Altprüfung für Schema 2, neu berechnetes Verdict, Redaktionsprüfung) und `welock_analysis_inbox.py`
 (GET-only-Prüfung eingehender Issues für den Maintainer, Schema 1, 2 und 3).
+In Schema 3 akzeptiert die 19-Byte-Akkuprüfung höchstens 1 Prozentpunkt Abweichung zum Cloud-Wert,
+wenn mindestens zwei konsistente 19-Byte-`55 30`-Antworten denselben Byte-2-Wert haben und keine
+unbekannte `55 30`-Form vorliegt; der 4-Byte-Pfad und Schema 2 bleiben exakt.
 Das Kit sendet ausschließlich die beiden bekannten Statusanfragen, niemals einen Entsperrbefehl,
 und speichert für unbekannte Frame-Layouts keine Rohbytes - nur Länge, Header-Treffer und
 konstante/wechselnde Positionen. Ein Status-Verdict ist **kein** Beleg für Entsperr- oder

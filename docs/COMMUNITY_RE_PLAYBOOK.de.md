@@ -103,7 +103,7 @@ Mögliche Verdicts:
 | Verdict | Bedeutung | Nächster Schritt |
 |---|---|---|
 | `READY_FOR_STATUS_SUPPORT` | Standard-NUS-UUIDs, konsistentes 4-Byte-`55 30`-Statuslayout, Akkubyte passt zum Cloud-Wert | Issue `Community reverse-engineering result` öffnen, einzelnen JSON-Block einfügen, Modell/Firmware falls bekannt ergänzen |
-| `EXPERIMENTAL_19B_FALLBACK` | 19-Byte-`55 30`-Statuslayout mit passendem Akkubyte; Unlock bleibt fail-closed | Gleiches Issue; ausdrücklich angeben, dass **kein** Entsperrtest erfolgte |
+| `EXPERIMENTAL_19B_FALLBACK` | 19-Byte-`55 30`-Statuslayout mit passendem Akkubyte; Schema 3 akzeptiert zusätzlich eine Abweichung von höchstens 1 Prozentpunkt, wenn mindestens zwei konsistente 19-Byte-Antworten denselben Byte-2-Wert haben und keine unerwartete `55 30`-Form vorliegt; Unlock bleibt fail-closed | Gleiches Issue; ausdrücklich angeben, dass **kein** Entsperrtest erfolgte |
 | `NEEDS_MORE_DATA` | Keine verwertbaren Frames, unbekannte Layouts, abgebrochene Erfassung, Akkuabweichung oder nichtstandard-GATT | Gleiches Issue; redigierte `--analyze`-Ausgabe (Erfassungszustand, Offenpunkte wie `unknown_frame_shapes` oder `capture_interrupted`) und unkritische Modell-/Firmwarehinweise ergänzen – **keine** rohen unbekannten Frames senden |
 
 ## Schritt 5 — Sicher einreichen

@@ -79,6 +79,27 @@ def sample_document() -> dict:
     )
 
 
+def extended_19b_document(battery_values: list[int], cloud_battery: int) -> dict:
+    frames = [
+        {
+            "request": "55_30",
+            "index": index,
+            "length": 19,
+            "hex": f"5530{value:02x}" + f"{index:02x}" * 16,
+            "classification": "known_19b",
+        }
+        for index, value in enumerate(battery_values, start=1)
+    ]
+    return kit.build_document(
+        "TOUCAEBL51",
+        cloud_battery,
+        STANDARD_GATT,
+        [{"kind": "55_30", "length": 15, "count": len(frames)}],
+        frames,
+        __import__("datetime").datetime(2026, 12, 27, 10, 0, 0),
+    )
+
+
 def legacy_schema2_document() -> dict:
     doc = sample_document()
     doc["schema"] = 2
@@ -166,6 +187,90 @@ class ContractTests(unittest.TestCase):
         doc = sample_document()
         doc["cloud_battery_percent"] = 20
         doc["verdict"] = contract.verdict_for(doc)
+        self.assertEqual(doc["verdict"]["status"], contract.NEEDS_DATA_STATUS)
+        self.assertIn("battery_mismatch", doc["verdict"]["reasons"])
+
+    def test_4b_battery_match_stays_exact_near_cloud_value(self) -> None:
+        doc = sample_document()
+        doc["cloud_battery_percent"] = 61
+        doc["verdict"] = contract.verdict_for(doc)
+        self.assertEqual(contract.validate_document(doc), [])
+        self.assertEqual(doc["verdict"]["status"], contract.NEEDS_DATA_STATUS)
+        self.assertIn("battery_mismatch", doc["verdict"]["reasons"])
+
+    def test_19b_consistent_battery_within_one_point_is_experimental(self) -> None:
+        doc = extended_19b_document([60] * 8, 61)
+        self.assertEqual(contract.validate_document(doc), [])
+        self.assertEqual(doc["verdict"]["status"], contract.EXPERIMENTAL_STATUS)
+        self.assertTrue(doc["verdict"]["checks"]["battery_field_matches_cloud"])
+        self.assertIn("battery_byte_within_tolerance", doc["verdict"]["evidence"])
+        self.assertEqual(doc["verdict"]["reasons"], [])
+
+    def test_19b_exact_battery_does_not_add_tolerance_evidence(self) -> None:
+        doc = extended_19b_document([60, 60], 60)
+        self.assertEqual(contract.validate_document(doc), [])
+        self.assertEqual(doc["verdict"]["status"], contract.EXPERIMENTAL_STATUS)
+        self.assertNotIn("battery_byte_within_tolerance", doc["verdict"]["evidence"])
+
+    def test_19b_tolerance_requires_consistent_battery_values(self) -> None:
+        doc = extended_19b_document([60, 61], 61)
+        self.assertEqual(contract.validate_document(doc), [])
+        self.assertEqual(doc["verdict"]["status"], contract.NEEDS_DATA_STATUS)
+        self.assertFalse(doc["verdict"]["checks"]["battery_field_matches_cloud"])
+        self.assertIn("battery_mismatch", doc["verdict"]["reasons"])
+
+    def test_19b_battery_difference_above_one_point_stays_mismatch(self) -> None:
+        doc = extended_19b_document([60, 60], 62)
+        self.assertEqual(contract.validate_document(doc), [])
+        self.assertEqual(doc["verdict"]["status"], contract.NEEDS_DATA_STATUS)
+        self.assertIn("battery_mismatch", doc["verdict"]["reasons"])
+
+    def test_19b_tolerance_does_not_apply_with_unknown_status_shapes(self) -> None:
+        doc = extended_19b_document([60, 60], 61)
+        doc["observation"]["frames"].append(
+            {
+                "request": "55_30",
+                "index": 3,
+                "length": 5,
+                "hex": None,
+                "classification": "unknown",
+                "header_match": True,
+                "position_matches": [0, 1, 2, 3, 4],
+            }
+        )
+        doc["observation"]["requests"][0]["count"] = 3
+        doc["observation"]["frame_shapes"], doc["observation"]["unknown_shapes"] = (
+            contract.build_shapes(doc["observation"]["frames"])
+        )
+        doc["verdict"] = contract.verdict_for(doc)
+        self.assertEqual(contract.validate_document(doc), [])
+        self.assertEqual(doc["verdict"]["status"], contract.NEEDS_DATA_STATUS)
+        self.assertIn("battery_mismatch", doc["verdict"]["reasons"])
+
+    def test_19b_tolerance_does_not_override_partial_capture_guard(self) -> None:
+        doc = extended_19b_document([60, 60], 61)
+        doc["observation"]["capture"] = {
+            "completed": False,
+            "stop_reason": "write_error",
+            "stopped_request": "55_30",
+            "stopped_step": 2,
+            "notify_stop_error": False,
+        }
+        doc["verdict"] = contract.verdict_for(doc)
+        self.assertEqual(contract.validate_document(doc), [])
+        self.assertEqual(doc["verdict"]["status"], contract.NEEDS_DATA_STATUS)
+        self.assertIn("capture_interrupted", doc["verdict"]["reasons"])
+
+    def test_schema2_19b_validation_keeps_exact_battery_semantics(self) -> None:
+        doc = extended_19b_document([60, 60], 61)
+        doc["schema"] = 2
+        doc["tool_version"] = "1"
+        del doc["observation"]["capture"]
+        doc["observation"]["frame_shapes"], doc["observation"]["unknown_shapes"] = (
+            contract.build_shapes(doc["observation"]["frames"], 2)
+        )
+        doc["verdict"] = contract.verdict_for(doc)
+        self.assertEqual(contract.validate_document(doc), [])
         self.assertEqual(doc["verdict"]["status"], contract.NEEDS_DATA_STATUS)
         self.assertIn("battery_mismatch", doc["verdict"]["reasons"])
 

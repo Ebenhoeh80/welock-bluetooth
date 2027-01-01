@@ -100,7 +100,7 @@ Possible verdicts:
 | Verdict | Meaning | What to do |
 |---|---|---|
 | `READY_FOR_STATUS_SUPPORT` | Standard NUS UUIDs, consistent 4-byte `55 30` status layout, battery byte matches the cloud value | Open the `Community reverse-engineering result` issue, paste the single JSON block, add model/firmware if known |
-| `EXPERIMENTAL_19B_FALLBACK` | 19-byte `55 30` status layout with matching battery byte; unlock remains fail-closed | Same issue; state clearly that you did **not** test unlock |
+| `EXPERIMENTAL_19B_FALLBACK` | 19-byte `55 30` status layout with matching battery byte; schema 3 also accepts a difference of at most 1 percentage point when at least two consistent 19-byte responses share the same byte-2 value and no unexpected `55 30` shape is present; unlock remains fail-closed | Same issue; state clearly that you did **not** test unlock |
 | `NEEDS_MORE_DATA` | No usable frames, unknown layouts, interrupted capture, mismatched battery or nonstandard GATT | Same issue; include the redacted `--analyze` output (capture state, open points such as `unknown_frame_shapes` or `capture_interrupted`) and any non-sensitive model/firmware hint — do **not** send raw unknown frames |
 
 ## Step 5 — Submit safely

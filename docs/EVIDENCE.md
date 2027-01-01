@@ -52,6 +52,39 @@ addresses, raw HCI dumps, full `U1...` commands, command tables or raw unknown f
 - Verification on `057e827`: Ruff, Black, local unit suite and Linux CI (unit matrix, `ha-tests`,
   mypy, Hassfest, HACS Validation, CodeQL) succeeded; release ZIP integrity checked locally.
 
+### Addendum 2027-01-01 (working branch, not yet released)
+
+This addendum supplements the 2026-12-27 snapshot without changing its snapshot basis `bf26faf`.
+
+- Live GitHub readback (2027-01-01): `main` `49b310cc4e81274e2b3f8543adc9f33a83acf610` (PR #75
+  merged), open draft PR #76, open issues #34, #58 and #67; pre-release `v3.3.0-rc.4` unchanged.
+- RE-kit contract change on branch `fix/re-kit-battery-tolerance` (based on `49b310c`, **not yet
+  merged or released**): for schema 3 known 19-byte `55 30` captures only, the battery check
+  accepts a difference of at most 1 percentage point when at least two frames are consistent
+  (same byte-2 value), no 4-byte frame is present and no unknown `55 30` shape is present. The
+  evidence list adds `battery_byte_within_tolerance`; `battery_field_matches_cloud` stays
+  boolean. The 4-byte path and schema 2 remain exact. An interrupted capture still forces
+  `NEEDS_MORE_DATA`. Verified **statisch belegt** + **lokal getestet**; no live hardware
+  verification is claimed.
+- Issue #34 owner report 2026-12-27: rc.4 capture with 8×19-byte `55 30`, byte 2 = 60 % and
+  cloud battery 61 % produced `NEEDS_MORE_DATA` with `battery_mismatch`; the owner asked whether
+  ±1 percentage point tolerance is reasonable with multiple consistent responses. This is
+  owner-supplied issue evidence; the redacted schema-3 JSON has not yet been received. The new
+  tolerance is locally tested only (`lokal getestet`), not live-hardware-verified.
+- Issue #67 owner report 2026-12-31: the owner reports that WELOCK corrected the functional
+  configuration server-side for all TouchEBL41 devices and that they implemented manual,
+  weekly and pre-unlock time sync using the official WELOCK OpenAPI plus local BLE without
+  WiFiBox2; winter time was confirmed against RFID unlock events (~1 s), summer transition is
+  pending March. This is **owner report only (`unbelegt` in this repository)**: no technical
+  details are available, no live verification was performed here, and no integration time-sync
+  write was added or enabled. Next read-only action: request sanitized technical details
+  (endpoint, request/response fields, BLE write/chunks/ACK/notification, confirmation method).
+- Issue #58: no new owner result after the rc.4 read-only request.
+- Evidence boundary: the earlier repository state that `DeviceSyncTime` returned HTTP 404 / API
+  error 10202 and no BLE time-sync path was verified remains the recorded repo history. The
+  owner report does not establish a verified cloud endpoint or BLE write path for this
+  integration.
+
 ## 2. Model and protocol evidence
 
 | Model / issue | Observed layout | Supported integration behavior | Unlock state | Evidence level | Open question |
