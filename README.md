@@ -535,6 +535,7 @@ Setup, options and entities are localised: 🇩🇪 Deutsch · 🇬🇧 English 
 The project documentation is available in **[English](README.md)**, **[Deutsch](README.de.md)**, **[Français](README.fr.md)** and **[Español](README.es.md)**.
 Technical notes: [architecture (EN)](docs/ARCHITECTURE.md) · [Architektur (DE)](docs/ARCHITECTURE.de.md) ·
 [API (EN)](docs/API.md) · [API (DE)](docs/API.de.md) ·
+[OpenAPI vs. username/password (EN)](docs/OPENAPI_VS_USERNAME_PASSWORD.md) · [OpenAPI vs. Benutzername/Passwort (DE)](docs/OPENAPI_VS_USERNAME_PASSWORD.de.md) ·
 [operations (EN)](docs/OPERATIONS.md) · [Betrieb (DE)](docs/OPERATIONS.de.md) ·
 [protocol (EN)](docs/PROTOCOL.md) · [Protokoll (DE)](docs/PROTOCOL.de.md) ·
 [evidence ledger (EN)](docs/EVIDENCE.md) · [Evidenzregister (DE)](docs/EVIDENCE.de.md) ·
