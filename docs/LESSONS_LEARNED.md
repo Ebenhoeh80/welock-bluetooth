@@ -51,6 +51,9 @@ regressing unlock, battery, access-log, offline-cache or Community RE features.
 - NO_CK and V1/V2 product-type selection.
 - Strict cloud form construction.
 - Strict 1–40-byte time-sync command response parsing.
+- Mocked V1/V2 API I/O contract without live writes.
+- Redacted `TimeSyncReport` and four-state result contract.
+- Redacted dry-run service plan that never enables live write.
 - Fail-closed model capability fields.
 - Separate confirmed/unconfirmed/unknown/failed constants.
 
@@ -88,8 +91,9 @@ regressing unlock, battery, access-log, offline-cache or Community RE features.
 ## Verification
 
 - Pure time-sync tests: passing.
-- Time-sync API contract tests: passing.
+- Time-sync API/mock and redacted-report tests: passing.
 - Ruff and Black: passing for changed pure modules.
+- Dry-run plan: tested and live-write-disabled.
 - Full Home Assistant runtime suite: not yet run on this partial port.
 - Live Cloud/BLE/HAOS: not performed.
 

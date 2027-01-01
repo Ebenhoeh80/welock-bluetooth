@@ -46,6 +46,7 @@ from custom_components.welock_ble.time_sync import (  # noqa: E402
     parse_pcb_info,
     parse_time_zone,
     utc_now,
+    validate_dry_run_request,
     validate_time_sync_target,
     variant_for_product_type,
 )
@@ -245,6 +246,25 @@ class VariantSelectionTests(unittest.TestCase):
             validate_time_sync_target(pcb, allowed_product_types=())
         with self.assertRaises(TimeSyncNotSupportedError):
             validate_time_sync_target(PcbInfo("AG", 20, 1, 2), allowed_product_types=(20,))
+
+
+class DryRunRequestTests(unittest.TestCase):
+    def test_dry_run_is_redacted_and_never_allows_live_write(self) -> None:
+        plan = validate_dry_run_request("Europe/Berlin", True)
+        self.assertEqual(
+            plan,
+            {
+                "time_zone": "Europe/Berlin",
+                "dry_run": True,
+                "live_write_allowed": False,
+                "status": "unknown",
+            },
+        )
+
+    def test_live_write_flag_is_not_accepted_as_truthy(self) -> None:
+        for bad in (1, "true", None):
+            with self.subTest(bad=bad), self.assertRaises(InvalidTimeZoneError):
+                validate_dry_run_request("Europe/Berlin", bad)  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":

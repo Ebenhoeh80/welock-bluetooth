@@ -130,6 +130,23 @@ class TimeSyncValues:
     time: int
 
 
+def validate_dry_run_request(time_zone: str, dry_run: bool = True) -> dict[str, str | bool]:
+    """Validate an explicit service request and return a redacted execution plan.
+
+    This function performs no network or BLE I/O. Live execution is intentionally
+    disabled until an independent live-readback gate is implemented and reviewed.
+    """
+    zone_name = parse_time_zone(time_zone)
+    if type(dry_run) is not bool:
+        raise InvalidTimeZoneError("Dry-run flag must be boolean")
+    return {
+        "time_zone": zone_name,
+        "dry_run": dry_run,
+        "live_write_allowed": False,
+        "status": "unknown",
+    }
+
+
 def utc_now() -> datetime:
     """Return the current UTC instant (single sampling point)."""
     return datetime.now(timezone.utc)
