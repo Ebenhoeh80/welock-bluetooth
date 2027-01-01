@@ -117,7 +117,21 @@ Never add:
 The maintainer checks incoming issues with `python tools/welock_analysis_inbox.py`, which only
 uses `gh api -X GET` and prints field names and verdicts — never frame bytes or secrets.
 
-## Step 6 — What happens next
+## Step 6 — How to submit unlock-evidence details
+
+For a separate mechanical unlock verification, use the `Verified unlock evidence` issue form.
+Submit only field types and safe ACK metadata:
+
+- repeated challenge field: `u8`, `u16le`, `u16be`, `full_frame` or `unknown`;
+- write transport: `ble`, `app` or `cloud_ble`;
+- safe ACK family: `55 31`, `55 39`, `55 30`, `unmapped` or `none`;
+- independent mechanical readback: `confirmed`, `unconfirmed`, `unknown` or `failed`.
+
+Never submit raw unlock/challenge payloads, HCI dumps, tokens, MAC/Bluetooth addresses or
+account/device IDs. ACK or status evidence alone does not confirm a mechanical unlock.
+The maintainer keeps the model fail-closed until challenge, ACK and independent readback agree.
+
+## Step 7 — What happens next
 
 The maintainer reproduces the verdict from the redacted observations. Only after that, an
 additive status/battery mapping and a regression test may enter the integration. A status result

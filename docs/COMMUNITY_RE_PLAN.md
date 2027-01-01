@@ -43,7 +43,7 @@ status from frame layout, NUS UUIDs and cloud-battery consistency and always set
 | **S0 — status/battery ready** | Standard NUS UUIDs, >=2 identical `55 30` 4-byte reply layouts, battery byte matches the cloud value | G1 + G2 + G3, `READY_FOR_STATUS_SUPPORT` | Small additive model/parser mapping + regression test. No unlock change. |
 | **S1 - experimental extended status** | `55 30` 19-byte reply family, byte 2 matches cloud battery | G1 + G2 + G3, `EXPERIMENTAL_19B_FALLBACK` | Read-only setup/battery with a documented evidence note; unlock stays fail-closed. Current TOUCAEBL51 exposes no experimental unlock opt-in (issue #34). |
 | **S2 — unknown / variant status** | 5-byte `55 44 00 ...` family, timeouts, nonstandard GATT or mixed layouts | G1 + G2 + G3, `NEEDS_MORE_DATA` | Recognise explicitly and stop before cloud/unlock; no payload invention. |
-| **U — unlock** | Mechanical unlock correlated with a model-specific command source | Separate paired official-app + hardware capture, mechanical check, maintainer review | Never inferred from a status capture; no public unlock payloads or challenge guesses. |
+| **U — unlock** | Mechanical unlock correlated with a model-specific command source | Separate paired official-app + hardware capture, repeated challenge field, safe ACK observation and independent mechanical check via `Verified unlock evidence`; maintainer review | Never inferred from a status capture; no public unlock payloads or challenge guesses. Challenge + ACK alone are `unconfirmed`; only repeated challenge, observed ACK and independent mechanical readback together produce `confirmed`. |
 
 This separation is deliberate: a status-frame classification is **not** proof of an unlock
 command, challenge offset or local command table.

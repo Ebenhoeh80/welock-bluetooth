@@ -83,8 +83,10 @@ Für neue Schlossmodelle steht jetzt ein geführter, rein lesender Weg zur Verf�
 
 Werkzeuge: `welock_re_kit.py` (GATT-Inventar, `55 30`/optional `55 44`-Statuserfassung,
 Erfassungsausgang, Vorschau, `--analyze`), `welock_re_contract.py` (Ergebnis-Schema 3 mit
-Altprüfung für Schema 2, neu berechnetes Verdict, Redaktionsprüfung) und `welock_analysis_inbox.py`
-(GET-only-Prüfung eingehender Issues für den Maintainer, Schema 1, 2 und 3).
+Altprüfung für Schema 2, neu berechnetes Verdict, Redaktionsprüfung), `welock_evidence_contract.py`
+(redigiertes Unlock-Evidenzschema für wiederholtes Challenge-Feld, ACK-Familie und mechanischen
+Readback) und `welock_analysis_inbox.py` (GET-only-Prüfung eingehender Issues für den Maintainer,
+Schema 1, 2 und 3).
 Das Kit sendet ausschließlich die beiden bekannten Statusanfragen, niemals einen Entsperrbefehl,
 und speichert für unbekannte Frame-Layouts keine Rohbytes - nur Länge, Header-Treffer und
 konstante/wechselnde Positionen. Ein Status-Verdict ist **kein** Beleg für Entsperr- oder

@@ -121,7 +121,22 @@ Der Maintainer prüft eingehende Issues mit `python tools/welock_analysis_inbox.
 ausschließlich `gh api -X GET` und gibt nur Feldnamen und Verdicts aus – niemals Frame-Bytes oder
 Secrets.
 
-## Schritt 6 — Wie es weitergeht
+## Schritt 6 — Unlock-Evidenz separat einreichen
+
+Für eine separate mechanische Unlock-Verifikation das Formular `Verified unlock evidence`
+verwenden. Nur Feldtypen und sichere ACK-Metadaten einreichen:
+
+- wiederholtes Challenge-Feld: `u8`, `u16le`, `u16be`, `full_frame` oder `unknown`;
+- Write-Transport: `ble`, `app` oder `cloud_ble`;
+- sichere ACK-Familie: `55 31`, `55 39`, `55 30`, `unmapped` oder `none`;
+- unabhängiger mechanischer Readback: `confirmed`, `unconfirmed`, `unknown` oder `failed`.
+
+Niemals rohe Unlock-/Challenge-Payloads, HCI-Dumps, Tokens, MAC-/Bluetooth-Adressen oder
+Konto-/Geräte-IDs einreichen. ACK- oder Status-Evidenz allein bestätigt keinen mechanischen
+Unlock. Der Maintainer hält das Modell fail-closed, bis Challenge, ACK und unabhängiger
+Readback übereinstimmen.
+
+## Schritt 7 — Wie es weitergeht
 
 Der Maintainer reproduziert das Verdict aus den redigierten Beobachtungen. Erst danach kann eine
 additive Status-/Akkuzuordnung mit Regressionstest in die Integration aufgenommen werden. Ein
