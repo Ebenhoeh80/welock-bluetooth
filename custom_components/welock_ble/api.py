@@ -12,6 +12,7 @@ import base64
 import hashlib
 import hmac
 import logging
+import re
 import secrets
 import threading
 import time
@@ -33,7 +34,12 @@ from .const import (
     ENDPOINT_UNLOCK,
     ENDPOINT_UNLOCK_RECORD,
 )
-from .protocol import format_mac, validate_random_factor_data
+from .protocol import (
+    format_mac,
+    validate_random_factor_data,
+    validate_sync_random_factor_data,
+    validate_sync_time_command,
+)
 
 _LOGGER = logging.getLogger(__name__)
 _TIMEOUT = aiohttp.ClientTimeout(total=20)
@@ -396,6 +402,71 @@ def build_unlock_form(
     if normalized:
         form["randomFactorData"] = normalized
     return form
+
+
+def _require_bounded_int(value: Any, *, name: str, minimum: int, maximum: int) -> int:
+    """Require a plain integer inside a closed range for cloud form fields."""
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise LockUnavailable(f"{name} is out of range")
+    return value
+
+
+def build_sync_time_form(
+    device_number: str,
+    ble_name: str,
+    random_factor: int,
+    battery: int,
+    time_offset: int,
+    time_value: int,
+    random_factor_data: str | None = None,
+) -> dict[str, str]:
+    """Build a strict V1/V2 time-sync cloud form without performing I/O."""
+    if not isinstance(device_number, str) or not device_number.strip():
+        raise LockUnavailable("Device number is required")
+    if not isinstance(ble_name, str) or not ble_name.strip():
+        raise LockUnavailable("BLE name is required")
+    _require_bounded_int(random_factor, name="BLE challenge value", minimum=0, maximum=255)
+    _require_bounded_int(battery, name="BLE battery value", minimum=0, maximum=100)
+    _require_bounded_int(time_offset, name="Time offset", minimum=-18 * 3600, maximum=18 * 3600)
+    _require_bounded_int(time_value, name="Time value", minimum=-(2**53), maximum=2**53)
+    try:
+        normalized = validate_sync_random_factor_data(random_factor_data)
+    except ValueError as err:
+        raise LockUnavailable(str(err)) from err
+
+    form = {
+        "deviceNumber": device_number,
+        "deviceName": ble_name,
+        "randomFactor": str(random_factor),
+        "battery": str(battery),
+        "timeOffset": str(time_offset),
+        "time": str(time_value),
+    }
+    if normalized is not None:
+        form["randomFactorData"] = normalized
+    return form
+
+
+def parse_sync_time_command(data: Any) -> bytes:
+    """Parse a strict hexadecimal time-sync command response without I/O."""
+    if not isinstance(data, dict):
+        raise LockUnavailable("Time-sync command response has an unknown format")
+    command = data.get("command")
+    if (
+        not isinstance(command, str)
+        or not command
+        or len(command) % 2
+        or re.fullmatch(r"[0-9A-Fa-f]+", command) is None
+    ):
+        raise LockUnavailable("Time-sync command is not a valid hex string")
+    try:
+        raw = bytes.fromhex(command)
+    except ValueError as err:
+        raise LockUnavailable("Time-sync command is not a valid hex string") from err
+    try:
+        return validate_sync_time_command(raw)
+    except ValueError as err:
+        raise LockUnavailable(str(err)) from err
 
 
 @dataclass(frozen=True)

@@ -64,6 +64,35 @@ pageNo=1
 
 Die Antwort enthält Gerätenummer, BLE-Modulname, Adresse/Identität, Modell und Akkustatus.
 
+### Zeitsynchronisierung (statisch geprüft, Live-Write noch nicht implementiert)
+
+```text
+POST /Command/DeviceSyncTime
+POST /Command/DeviceSyncTimeV2
+```
+
+V1 gilt für PCB-Produkttypen bis einschließlich 19; V2 für geprüfte Typen größer 19, die nicht
+in `NO_CK` stehen. Die Integration leitet das Modell nicht allein aus dem Namen ab und sendet
+keinen Write, bis frische Herstellerdaten, Challenge, IANA-Zone und UTC-Versatz gültig sind.
+
+| Feld | Typ | Grenze |
+|---|---|---|
+| `deviceNumber` | string | erforderliche Cloud-Gerätenummer |
+| `deviceName` | string | erforderlicher BLE-/Modulname |
+| `randomFactor` | integer | 0–255 |
+| `battery` | integer | 0–100 |
+| `timeOffset` | integer | UTC-Versatz der Zone in Sekunden, ±18 Stunden |
+| `time` | integer | App-artiger verschobener lokaler Sekundenwert |
+| `randomFactorData` | Hexstring | optional, nur 4- oder 19-Byte-bekannter Statusframe |
+
+Die Cloud-Antwort muss einen nichtleeren Hexstring `command` mit gerader Länge enthalten. Das
+dekodierte Kommando darf 1–40 Bytes lang sein. Bis zur Hardwareprüfung wird weder ein `U1`-Präfix
+noch eine `55 39`-ACK-Semantik angenommen.
+
+Der Vorgang ist noch nicht live aktiviert: kein Service, kein Auto-Sync, kein Retry, kein
+BLE-Write und kein Clock-Readback werden behauptet. Ergebniszustände sind `confirmed`,
+`unconfirmed`, `unknown` oder `failed` und unabhängig vom HTTP-Erfolg.
+
 ### Unlock-Command
 
 ```text

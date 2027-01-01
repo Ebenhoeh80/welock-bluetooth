@@ -181,6 +181,37 @@ def validate_random_factor_data(value: str | None) -> str:
     return value
 
 
+SYNC_RANDOM_FACTOR_DATA_LENGTHS = (4, 19)
+SYNC_RANDOM_FACTOR_DATA_HEADERS = (BATTERY_RESPONSE_HEADER,)
+SYNC_TIME_COMMAND_MAX_LENGTH = 40
+
+
+def validate_sync_random_factor_data(value: str | None) -> str | None:
+    """Validate an optional app-status frame for the cloud time-sync form."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("randomFactorData is invalid")
+    normalized = value.strip().lower()
+    if not normalized or len(normalized) % 2:
+        raise ValueError("randomFactorData is invalid")
+    if re.fullmatch(r"[0-9a-f]+", normalized) is None:
+        raise ValueError("randomFactorData is not valid hex")
+    raw = bytes.fromhex(normalized)
+    if len(raw) not in SYNC_RANDOM_FACTOR_DATA_LENGTHS:
+        raise ValueError("randomFactorData has an unexpected length")
+    if raw[:2] not in SYNC_RANDOM_FACTOR_DATA_HEADERS:
+        raise ValueError("randomFactorData is not a known status frame")
+    return normalized
+
+
+def validate_sync_time_command(command: bytes) -> bytes:
+    """Fail closed on a time-sync command outside the app write-length bound."""
+    if not command or len(command) > SYNC_TIME_COMMAND_MAX_LENGTH:
+        raise ValueError("Time-sync command has an unexpected length")
+    return command
+
+
 def validate_raw_unlock_command(command: bytes) -> bytes:
     """Ensure a cloud command can be written as-is.
 
