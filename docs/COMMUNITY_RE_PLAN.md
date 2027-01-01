@@ -83,9 +83,10 @@ Hard safety rules in code, not just in prose:
    count only. Known lengths (0, 4, 19 bytes) follow the existing owner-analysis policy.
    `capture` records `completed`, `stop_reason`, `stopped_request`, `stopped_step` and
    `notify_stop_error`, so interrupted partial captures stay explicit and schema-valid.
-   In schema 3, the 19-byte battery check allows a difference of at most 1 percentage point
-   only when at least two consistent 19-byte responses agree on byte 2 and no unknown `55 30`
-   shape is present; the 4-byte path and legacy schema 2 remain exact.
+   In schema 3 with kit `tool_version "3"`, the 19-byte battery check allows a difference of at
+   most 1 percentage point only when at least two consistent 19-byte responses agree on byte 2
+   and no unknown `55 30` shape is present; the 4-byte path, schema 2 and existing schema 3
+   `tool_version "2"` files remain exact.
 5. `save_checked()` rejects the document if `find_secrets()` finds a Bluetooth address, e-mail,
    `U1...` command or known owner identifier, or if the contract validator finds any problem.
 

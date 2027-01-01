@@ -65,12 +65,14 @@ zu verändern.
   unverändert.
 - RE-Kit-Vertragsänderung in PR #77 (Basis `49b310c`, **noch nicht veröffentlicht**): nur für
   bekannte 19-Byte-`55 30`-Aufnahmen in Schema 3 akzeptiert die Akkuprüfung eine Abweichung von
-  höchstens 1 Prozentpunkt, wenn mindestens zwei
-  Frames konsistent sind (gleicher Byte-2-Wert), kein 4-Byte-Frame und keine unbekannte
-  `55 30`-Form vorliegt. Die Evidenzliste ergänzt `battery_byte_within_tolerance`;
-  `battery_field_matches_cloud` bleibt boolesch. Der 4-Byte-Pfad und Schema 2 bleiben exakt.
-  Eine abgebrochene Erfassung erzwingt weiterhin `NEEDS_MORE_DATA`. Belegt als **statisch
-  belegt** + **lokal getestet**; keine Live-Hardware-Verifikation behauptet.
+  höchstens 1 Prozentpunkt, wenn mindestens zwei Frames konsistent sind (gleicher Byte-2-Wert),
+  kein 4-Byte-Frame und keine unbekannte `55 30`-Form vorliegt. Die Evidenzliste ergänzt
+  `battery_byte_within_tolerance`; `battery_field_matches_cloud` bleibt boolesch. Der Vertrag
+  behält Schema 3 und erhöht die Kit-`tool_version` auf `"3"`; bestehende Schema-3-Dateien mit
+  `tool_version "2"` (rc.4) bleiben mit ihren ursprünglichen exakten Akkuregeln lesbar, und der
+  4-Byte-Pfad, Schema 2 sowie `tool_version "2"` bleiben exakt. Eine abgebrochene Erfassung
+  erzwingt weiterhin `NEEDS_MORE_DATA`. Belegt als **statisch belegt** + **lokal getestet**;
+  keine Live-Hardware-Verifikation behauptet.
 - Issue-#34-Besitzerbericht 27.12.2026: rc.4-Aufnahme mit 8×19-Byte-`55 30`, Byte 2 = 60 % und
   Cloud-Akku 61 % ergab `NEEDS_MORE_DATA` mit `battery_mismatch`; der Besitzer fragte, ob
   ±1 Prozentpunkt Toleranz bei mehreren konsistenten Antworten sinnvoll ist. Das ist

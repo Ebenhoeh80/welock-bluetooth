@@ -261,6 +261,19 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(doc["verdict"]["status"], contract.NEEDS_DATA_STATUS)
         self.assertIn("capture_interrupted", doc["verdict"]["reasons"])
 
+    def test_legacy_schema3_tool_version_2_keeps_exact_semantics_and_validates(self) -> None:
+        doc = extended_19b_document([60] * 8, 61)
+        doc["tool_version"] = "2"
+        doc["verdict"] = contract.verdict_for(doc)
+        self.assertEqual(contract.validate_document(doc), [])
+        self.assertEqual(doc["verdict"]["status"], contract.NEEDS_DATA_STATUS)
+        self.assertIn("battery_mismatch", doc["verdict"]["reasons"])
+
+    def test_schema3_rejects_unknown_tool_version(self) -> None:
+        doc = extended_19b_document([60] * 8, 61)
+        doc["tool_version"] = "99"
+        self.assertIn("tool_version", contract.validate_document(doc))
+
     def test_schema2_19b_validation_keeps_exact_battery_semantics(self) -> None:
         doc = extended_19b_document([60, 60], 61)
         doc["schema"] = 2

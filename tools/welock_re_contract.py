@@ -31,8 +31,8 @@ SCHEMA_VERSION = 3
 LEGACY_SCHEMA_VERSIONS = (2,)
 SUPPORTED_SCHEMA_VERSIONS = (2, 3)
 TOOL_NAME = "welock_re_kit"
-TOOL_VERSION = "2"
-TOOL_VERSIONS = {2: "1", 3: "2"}
+TOOL_VERSION = "3"
+TOOL_VERSIONS = {2: ("1",), 3: ("2", "3")}
 
 KNOWN_FRAME_LENGTHS = (0, 4, 19)
 BATTERY_TOLERANCE_PERCENT = 1
@@ -215,11 +215,8 @@ def verdict_for(doc: dict[str, Any]) -> dict[str, Any]:
             if all(value == battery for value in observed_battery):
                 battery_ok = True
             else:
-                schema = doc.get("schema", SCHEMA_VERSION)
                 battery_ok = bool(
-                    isinstance(schema, int)
-                    and not isinstance(schema, bool)
-                    and schema >= 3
+                    _battery_tolerance_enabled(doc)
                     and len(observed_battery) >= 2
                     and len(set(observed_battery)) == 1
                     and abs(observed_battery[0] - battery) <= BATTERY_TOLERANCE_PERCENT
@@ -297,6 +294,15 @@ def verdict_for(doc: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _battery_tolerance_enabled(doc: dict[str, Any]) -> bool:
+    """Keep schema-3 tool_version 2 and legacy schema 2 on exact battery checks."""
+    schema = doc.get("schema", SCHEMA_VERSION)
+    if not isinstance(schema, int) or isinstance(schema, bool) or schema < 3:
+        return False
+    tool_version = doc.get("tool_version")
+    return isinstance(tool_version, str) and tool_version.isdigit() and int(tool_version) >= 3
+
+
 def validate_document(doc: Any) -> list[str]:
     """Return field names that violate the contract. Never returns values."""
     if not isinstance(doc, dict):
@@ -310,7 +316,7 @@ def validate_document(doc: Any) -> list[str]:
         return problems
     if doc.get("tool") != TOOL_NAME:
         problems.append("tool")
-    if doc.get("tool_version") != TOOL_VERSIONS[schema]:
+    if doc.get("tool_version") not in TOOL_VERSIONS[schema]:
         problems.append("tool_version")
     if not isinstance(doc.get("model"), str) or not re.fullmatch(
         r"[A-Za-z0-9]{3,32}", doc["model"]

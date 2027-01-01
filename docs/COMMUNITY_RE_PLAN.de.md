@@ -86,9 +86,10 @@ Harte Sicherheitsregeln im Code, nicht nur im Text:
    Owner-Analysis-Richtlinie. `capture` speichert `completed`, `stop_reason`, `stopped_request`,
    `stopped_step` und `notify_stop_error`, damit abgebrochene Teilerfassungen explizit und
    schema-konform bleiben.
-   In Schema 3 erlaubt die 19-Byte-Akkustand-Prüfung höchstens 1 Prozentpunkt Abweichung, wenn
-   mindestens zwei konsistente 19-Byte-Antworten denselben Byte-2-Wert haben und keine unbekannte
-   `55 30`-Form vorliegt; der 4-Byte-Pfad und das Alt-Schema 2 bleiben exakt.
+   In Schema 3 mit Kit-`tool_version "3"` erlaubt die 19-Byte-Akkustand-Prüfung höchstens
+   1 Prozentpunkt Abweichung, wenn mindestens zwei konsistente 19-Byte-Antworten denselben
+   Byte-2-Wert haben und keine unbekannte `55 30`-Form vorliegt; der 4-Byte-Pfad, Schema 2 und
+   bestehende Schema-3-Dateien mit `tool_version "2"` bleiben exakt.
 5. `save_checked()` weist das Dokument zurück, wenn `find_secrets()` eine Bluetooth-Adresse,
    E-Mail, `U1...`-Befehl oder bekannte Besitzerkennung findet oder der Vertragsprüfer einen
    Fehler meldet.

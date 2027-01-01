@@ -86,7 +86,9 @@ Benachrichtigung), zeigt eine Teilvorschau und erlaubt, das redigierte Ergebnis 
 `NEEDS_MORE_DATA` oder mit einem neu berechneten anderen Verdict zu speichern und einzureichen.
 Schema-3-Ergebnisdateien erfassen unbekannte Layouts nur als Länge, Header-Treffer und konstante/
 wechselnde Positionen - niemals als Rohbytes. Ergebnisdateien älterer Schema-2-Kit-Revisionen
-bleiben mit `--analyze` und der Maintainer-Inbox lesbar.
+bleiben mit `--analyze` und der Maintainer-Inbox lesbar. Bestehende Schema-3-Dateien mit
+Kit-`tool_version "2"` (`v3.3.0-rc.4`) behalten ihr ursprüngliches exaktes Akku-Verdict; neue
+Aufnahmen nutzen `tool_version "3"` mit der dokumentierten 19-Byte-Toleranz.
 
 ## Schritt 4 — Ergebnis lokal prüfen (offline)
 

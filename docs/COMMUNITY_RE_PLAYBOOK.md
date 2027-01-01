@@ -83,7 +83,9 @@ GATT cleanup fails, the kit preserves already collected notifications, records t
 preview and allows the redacted result to be saved and submitted as `NEEDS_MORE_DATA` or another
 recomputed verdict. Schema 3 result files record unknown layouts as length, header match and
 constant/varying positions only - never raw bytes. Result files from older schema 2 kit revisions
-remain readable by `--analyze` and the maintainer inbox.
+remain readable by `--analyze` and the maintainer inbox. Existing schema 3 files from kit
+`tool_version "2"` (`v3.3.0-rc.4`) keep their original exact battery verdict; new captures use
+`tool_version "3"` with the documented 19-byte tolerance.
 
 ## Step 4 — Verify the result locally (offline)
 

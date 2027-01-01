@@ -59,11 +59,13 @@ This addendum supplements the 2026-12-27 snapshot without changing its snapshot 
 - Live GitHub readback (2027-01-01): `main` `49b310cc4e81274e2b3f8543adc9f33a83acf610` (PR #75
   merged), open draft PR #76, open issues #34, #58 and #67; pre-release `v3.3.0-rc.4` unchanged.
 - RE-kit contract change in PR #77 (based on `49b310c`, **not yet released**): for schema 3
-  known 19-byte `55 30` captures only, the battery check
-  accepts a difference of at most 1 percentage point when at least two frames are consistent
-  (same byte-2 value), no 4-byte frame is present and no unknown `55 30` shape is present. The
-  evidence list adds `battery_byte_within_tolerance`; `battery_field_matches_cloud` stays
-  boolean. The 4-byte path and schema 2 remain exact. An interrupted capture still forces
+  known 19-byte `55 30` captures only, the battery check accepts a difference of at most 1
+  percentage point when at least two frames are consistent (same byte-2 value), no 4-byte frame
+  is present and no unknown `55 30` shape is present. The evidence list adds
+  `battery_byte_within_tolerance`; `battery_field_matches_cloud` stays boolean. The contract
+  keeps schema 3 and advances the kit `tool_version` to `"3"`; existing schema-3 files from
+  `tool_version "2"` (rc.4) remain readable with their original exact battery semantics, and the
+  4-byte path, schema 2 and tool_version `"2"` remain exact. An interrupted capture still forces
   `NEEDS_MORE_DATA`. Verified **statisch belegt** + **lokal getestet**; no live hardware
   verification is claimed.
 - Issue #34 owner report 2026-12-27: rc.4 capture with 8×19-byte `55 30`, byte 2 = 60 % and
