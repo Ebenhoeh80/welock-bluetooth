@@ -55,7 +55,7 @@ unbekannte Frame-Bytes.
   `ha-tests`, mypy, Hassfest, HACS Validation, CodeQL) erfolgreich; Release-ZIP-Integrität lokal
   geprüft.
 
-### Nachtrag 01.01.2027 (Arbeitsbranch, noch nicht veröffentlicht)
+### Nachtrag 01.01.2027 (PR #77, noch nicht veröffentlicht)
 
 Dieser Nachtrag ergänzt den Schnappschuss vom 27.12.2026, ohne dessen Aufnahmebasis `bf26faf`
 zu verändern.
@@ -63,9 +63,9 @@ zu verändern.
 - Live-GitHub-Readback (01.01.2027): `main` `49b310cc4e81274e2b3f8543adc9f33a83acf610` (PR #75
   gemergt), offener Draft-PR #76, offene Issues #34, #58 und #67; Pre-Release `v3.3.0-rc.4`
   unverändert.
-- RE-Kit-Vertragsänderung auf Branch `fix/re-kit-battery-tolerance` (Basis `49b310c`, **noch
-  nicht gemergt oder veröffentlicht**): nur für bekannte 19-Byte-`55 30`-Aufnahmen in Schema 3
-  akzeptiert die Akkuprüfung eine Abweichung von höchstens 1 Prozentpunkt, wenn mindestens zwei
+- RE-Kit-Vertragsänderung in PR #77 (Basis `49b310c`, **noch nicht veröffentlicht**): nur für
+  bekannte 19-Byte-`55 30`-Aufnahmen in Schema 3 akzeptiert die Akkuprüfung eine Abweichung von
+  höchstens 1 Prozentpunkt, wenn mindestens zwei
   Frames konsistent sind (gleicher Byte-2-Wert), kein 4-Byte-Frame und keine unbekannte
   `55 30`-Form vorliegt. Die Evidenzliste ergänzt `battery_byte_within_tolerance`;
   `battery_field_matches_cloud` bleibt boolesch. Der 4-Byte-Pfad und Schema 2 bleiben exakt.
