@@ -20,7 +20,15 @@ from bleak_retry_connector import BleakClientWithServiceCache, establish_connect
 from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
 
-from .const import BLE_TIMEOUT, CONFIRM_TIMEOUT, TEARDOWN_TIMEOUT
+from .const import (
+    BLE_TIMEOUT,
+    CONFIRM_TIMEOUT,
+    TEARDOWN_TIMEOUT,
+    TIME_SYNC_CONFIRMED,
+    TIME_SYNC_FAILED,
+    TIME_SYNC_UNCONFIRMED,
+    TIME_SYNC_UNKNOWN,
+)
 from .protocol import (
     BATTERY_REQUEST,
     EXTENDED_STATUS_RESPONSE_LENGTH,
@@ -94,6 +102,30 @@ class ExchangeReport:
     # Which adapter or proxy heard that advertisement, as a neutral label (see
     # ``scanner_label``). Observation only: it never influences the connection.
     scanner: str | None = None
+
+
+@dataclass(frozen=True)
+class TimeSyncReport:
+    """Redacted, four-state result of an explicit time-sync attempt."""
+
+    status: Literal["confirmed", "unconfirmed", "unknown", "failed"] = TIME_SYNC_UNKNOWN
+    variant: Literal["v1", "v2"] | None = None
+    product_type: int | None = None
+    command_written: bool = False
+    ack_family: str | None = None
+    ack_code: int | None = None
+    ack_length: int | None = None
+    ack_mapped: bool | None = None
+    duration_ms: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.status not in (
+            TIME_SYNC_CONFIRMED,
+            TIME_SYNC_UNCONFIRMED,
+            TIME_SYNC_UNKNOWN,
+            TIME_SYNC_FAILED,
+        ):
+            raise ValueError("Invalid time-sync status")
 
 
 def scanner_label(source: object) -> str | None:

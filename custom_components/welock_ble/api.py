@@ -31,6 +31,8 @@ from .const import (
     ENDPOINT_AUTH,
     ENDPOINT_DEVICES,
     ENDPOINT_PERMISSION_LIST,
+    ENDPOINT_SYNC_TIME_V1,
+    ENDPOINT_SYNC_TIME_V2,
     ENDPOINT_UNLOCK,
     ENDPOINT_UNLOCK_RECORD,
 )
@@ -699,3 +701,38 @@ class WeLockApiClient:
         except WeLockApiError as err:
             raise LockUnavailable(str(err)) from None
         return parse_unlock_command(data)
+
+    async def async_request_sync_time_command(
+        self,
+        device_number: str,
+        ble_name: str,
+        random_factor: int,
+        battery: int,
+        time_offset: int,
+        time_value: int,
+        random_factor_data: str | None = None,
+        *,
+        variant: str = "v1",
+    ) -> bytes:
+        """Ask the cloud for one reviewed time-sync command; never write it here."""
+        if variant not in ("v1", "v2"):
+            raise ValueError("Unknown time-sync cloud variant")
+        form = build_sync_time_form(
+            device_number,
+            ble_name,
+            random_factor,
+            battery,
+            time_offset,
+            time_value,
+            random_factor_data,
+        )
+        endpoint = ENDPOINT_SYNC_TIME_V2 if variant == "v2" else ENDPOINT_SYNC_TIME_V1
+        try:
+            data = await self._authorized(endpoint, form)
+        except InvalidAuth:
+            raise
+        except CannotConnect:
+            raise
+        except WeLockApiError as err:
+            raise LockUnavailable(str(err)) from None
+        return parse_sync_time_command(data)
