@@ -87,6 +87,13 @@ zu verändern.
   keine Live-Verifikation, und es wurde kein Zeitsync-Write in die Integration aufgenommen oder
   aktiviert. Nächste rein lesende Aktion: sanitisierte technische Details anfragen (Endpunkt,
   Request-/Response-Felder, BLE-Write/Chunks/ACK/Notification, Bestätigungsmethode).
+- Issue-67-Credential-Klärung 01.01.2027: Der Besitzer meldete, dass die funktionierende
+  Implementierung offiziell separat ausgegebene WELOCK-OpenAPI-Credentials (appID/secret) nutzt,
+  getrennt von WiFiBox-/Mobile-App-Credentials. Dieses Repository besitzt kein offizielles
+  Credential und speichert oder veröffentlicht keine appID-/secret-Werte. Offizieller Endpunktvertrag,
+  erforderliche Authorisierungsfelder, TouchEBL41-BLE-Write-/Chunk-/ACK-/Notification-Sequenz und
+  unabhängiger Clock-Readback bleiben **unbelegt**. Keine API-Credential- oder Live-Write-Integration
+  wird behauptet.
 - Issue #58: kein neues Besitzerergebnis nach der rc.4-Anfrage.
 - Evidenzgrenze: Der zuvor dokumentierte Repository-Stand, dass `DeviceSyncTime` HTTP 404 /
   API error 10202 lieferte und kein BLE-Zeitsync-Pfad verifiziert war, bleibt die erfasste

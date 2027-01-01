@@ -57,6 +57,13 @@ regressing unlock, battery, access-log, offline-cache or Community RE features.
 - Fail-closed model capability fields.
 - Separate confirmed/unconfirmed/unknown/failed constants.
 
+## OpenAPI credential distinction
+
+Issue #67 clarifies that official WELOCK OpenAPI credentials (appID/secret) are distinct from
+WiFiBox/mobile-app credentials. The repository has no official OpenAPI credential and must not
+request, store or publish appID/secret values. All third-party integration work must remain
+credential-free until the owner supplies a public, documented contract and redacted evidence.
+
 ## Explicit non-goals
 
 - No automatic time sync.
@@ -83,7 +90,7 @@ regressing unlock, battery, access-log, offline-cache or Community RE features.
 - Independent manufacturer-data capture.
 - Confirmed BLE write/chunks and notification sequence.
 - Independent clock readback or mechanical confirmation.
-- TouchEBL41 owner technical evidence.
+- TouchEBL41 owner technical evidence, including the distinction between official OpenAPI credentials and internal mobile/WiFiBox credentials.
 - SBR00PRO09 5-byte status layout evidence.
 - TOUCAEBL51 challenge/ACK verification.
 - TOUCHEBL63 hardware/ACK verification.

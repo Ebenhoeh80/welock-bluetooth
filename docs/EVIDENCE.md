@@ -81,6 +81,12 @@ This addendum supplements the 2026-12-27 snapshot without changing its snapshot 
   details are available, no live verification was performed here, and no integration time-sync
   write was added or enabled. Next read-only action: request sanitized technical details
   (endpoint, request/response fields, BLE write/chunks/ACK/notification, confirmation method).
+- Issue #67 credential clarification 2027-01-01: the owner stated that the working implementation
+  uses separately issued official WELOCK OpenAPI credentials (appID/secret), distinct from
+  WiFiBox/mobile-app credentials. This repository has no official credential and does not store or
+  publish appID/secret values. The official endpoint contract, required authorization fields,
+  TouchEBL41 BLE write/chunks/ACK/notification sequence and independent clock readback remain
+  **unbelegt**. No API credential or live-write integration is claimed.
 - Issue #58: no new owner result after the rc.4 read-only request.
 - Evidence boundary: the earlier repository state that `DeviceSyncTime` returned HTTP 404 / API
   error 10202 and no BLE time-sync path was verified remains the recorded repo history. The
