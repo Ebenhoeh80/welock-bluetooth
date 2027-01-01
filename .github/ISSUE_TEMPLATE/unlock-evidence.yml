@@ -1,0 +1,135 @@
+name: Verified unlock evidence
+description: Submit redacted evidence for a model-specific cloud/BLE unlock verification
+labels: ["owner-analysis", "unlock-evidence"]
+title: "[UNLOCK EVIDENCE]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Public warning:** submit evidence only for your own lock and account.
+        > Never post challenge bytes, unlock payloads, raw HCI logs, tokens, MAC/Bluetooth addresses,
+        > account/device IDs, full app screenshots or raw cloud commands.
+        > The maintainer will not accept unredacted unlock evidence.
+
+        <details><summary>Deutsch</summary>
+
+        > **Öffentliche Warnung:** Teile Evidenz nur für dein eigenes Schloss und Konto.
+        > Poste nie Challenge-Bytes, Unlock-Payloads, rohe HCI-Logs, Tokens, MAC-/Bluetooth-Adressen,
+        > Konto-/Geräte-IDs, vollständige App-Screenshots oder rohe Cloud-Befehle.
+        > Unredigierte Unlock-Evidenz wird nicht angenommen.
+
+        </details>
+
+  - type: input
+    id: model
+    attributes:
+      label: Lock model
+      description: App/model name only. No identifiers.
+      placeholder: "TOUCAEBL51"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: challenge_field
+    attributes:
+      label: Reproduced challenge field
+      description: State only the field type, not byte values or payloads.
+      options:
+        - "u8"
+        - "u16le"
+        - "u16be"
+        - "full_frame"
+        - "unknown"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: challenge_repeated
+    attributes:
+      label: Was the challenge field stable across repeated official-app captures?
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: write_transport
+    attributes:
+      label: Verified write transport
+      options:
+        - "ble"
+        - "app"
+        - "cloud_ble"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: ack_received
+    attributes:
+      label: Did a follow-up ACK/notification arrive?
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: ack_family
+    attributes:
+      label: Safe ACK family
+      description: Use only a family or unmapped/none. Never paste raw bytes.
+      options:
+        - "55 31"
+        - "55 39"
+        - "55 30"
+        - "unmapped"
+        - "none"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mechanical_readback
+    attributes:
+      label: Independent mechanical unlock result
+      description: Confirmed means a separate owner observation, e.g. knob/release/audio/camera check.
+      options:
+        - "confirmed"
+        - "unconfirmed"
+        - "unknown"
+        - "failed"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: independent_observation
+    attributes:
+      label: Was the mechanical result independently observed?
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
+
+  - type: textarea
+    id: redacted_summary
+    attributes:
+      label: Redacted evidence summary
+      description: Plain text only. Include repeat count, test steps and verification method. No payloads or identifiers.
+      placeholder: "Repeated official-app unlock flow 3 times; BLE write followed by unmapped ACK; independent handle movement observed."
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: "I used only my own lock, account and equipment."
+          required: true
+        - label: "I did not include tokens, account/device IDs, MAC/Bluetooth addresses, raw payloads or HCI logs."
+          required: true
+        - label: "I understand that ACK or status evidence alone does not prove mechanical unlock."
+          required: true
+        - label: "I understand that the maintainer may keep the integration fail-closed until review."
+          required: true
