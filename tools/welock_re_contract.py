@@ -31,10 +31,11 @@ SCHEMA_VERSION = 3
 LEGACY_SCHEMA_VERSIONS = (2,)
 SUPPORTED_SCHEMA_VERSIONS = (2, 3)
 TOOL_NAME = "welock_re_kit"
-TOOL_VERSION = "2"
-TOOL_VERSIONS = {2: "1", 3: "2"}
+TOOL_VERSION = "3"
+TOOL_VERSIONS = {2: ("1",), 3: ("2", "3")}
 
 KNOWN_FRAME_LENGTHS = (0, 4, 19)
+BATTERY_TOLERANCE_PERCENT = 1
 REQUESTS = ("55_30", "55_44")
 REQUEST_LENGTHS = {"55_30": 15, "55_44": 30}
 MAX_FRAMES = 40
@@ -203,12 +204,25 @@ def verdict_for(doc: dict[str, Any]) -> dict[str, Any]:
     )
     battery = doc["cloud_battery_percent"]
     battery_ok: bool | None = None
+    battery_within_tolerance = False
     if battery is not None and (known_4b or known_19b):
-        expected = battery if known_4b else None
-        if expected is not None:
+        if known_4b:
+            # Keep the 4-byte contract exact; only the extended 19-byte layout
+            # may use the documented one-point tolerance in schema 3.
             battery_ok = all(bytes.fromhex(f["hex"])[3] == battery for f in known_4b)
         else:
-            battery_ok = all(bytes.fromhex(f["hex"])[2] == battery for f in known_19b)
+            observed_battery = [bytes.fromhex(f["hex"])[2] for f in known_19b]
+            if all(value == battery for value in observed_battery):
+                battery_ok = True
+            else:
+                battery_ok = bool(
+                    _battery_tolerance_enabled(doc)
+                    and len(observed_battery) >= 2
+                    and len(set(observed_battery)) == 1
+                    and abs(observed_battery[0] - battery) <= BATTERY_TOLERANCE_PERCENT
+                    and not unknown_30
+                )
+                battery_within_tolerance = battery_ok
 
     checks = {
         "standard_nus": standard_nus,
@@ -244,6 +258,8 @@ def verdict_for(doc: dict[str, Any]) -> dict[str, Any]:
     elif len(known_19b) >= 2 and not known_4b:
         evidence.append("known_19b_status_layout")
         evidence.append("unlock_fail_closed")
+        if battery_within_tolerance:
+            evidence.append("battery_byte_within_tolerance")
         if battery_ok is False:
             reasons.append("battery_mismatch")
         status = (
@@ -278,6 +294,15 @@ def verdict_for(doc: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _battery_tolerance_enabled(doc: dict[str, Any]) -> bool:
+    """Keep schema-3 tool_version 2 and legacy schema 2 on exact battery checks."""
+    schema = doc.get("schema", SCHEMA_VERSION)
+    if not isinstance(schema, int) or isinstance(schema, bool) or schema < 3:
+        return False
+    tool_version = doc.get("tool_version")
+    return isinstance(tool_version, str) and tool_version.isdigit() and int(tool_version) >= 3
+
+
 def validate_document(doc: Any) -> list[str]:
     """Return field names that violate the contract. Never returns values."""
     if not isinstance(doc, dict):
@@ -291,7 +316,7 @@ def validate_document(doc: Any) -> list[str]:
         return problems
     if doc.get("tool") != TOOL_NAME:
         problems.append("tool")
-    if doc.get("tool_version") != TOOL_VERSIONS[schema]:
+    if doc.get("tool_version") not in TOOL_VERSIONS[schema]:
         problems.append("tool_version")
     if not isinstance(doc.get("model"), str) or not re.fullmatch(
         r"[A-Za-z0-9]{3,32}", doc["model"]

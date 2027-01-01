@@ -55,6 +55,44 @@ unbekannte Frame-Bytes.
   `ha-tests`, mypy, Hassfest, HACS Validation, CodeQL) erfolgreich; Release-ZIP-Integrität lokal
   geprüft.
 
+### Nachtrag 01.01.2027 (PR #77, noch nicht veröffentlicht)
+
+Dieser Nachtrag ergänzt den Schnappschuss vom 27.12.2026, ohne dessen Aufnahmebasis `bf26faf`
+zu verändern.
+
+- Live-GitHub-Readback (01.01.2027): `main` `49b310cc4e81274e2b3f8543adc9f33a83acf610` (PR #75
+  gemergt), offener Draft-PR #76, offene Issues #34, #58 und #67; Pre-Release `v3.3.0-rc.4`
+  unverändert.
+- RE-Kit-Vertragsänderung in PR #77 (Basis `49b310c`, **noch nicht veröffentlicht**): nur für
+  bekannte 19-Byte-`55 30`-Aufnahmen in Schema 3 akzeptiert die Akkuprüfung eine Abweichung von
+  höchstens 1 Prozentpunkt, wenn mindestens zwei Frames konsistent sind (gleicher Byte-2-Wert),
+  kein 4-Byte-Frame und keine unbekannte `55 30`-Form vorliegt. Die Evidenzliste ergänzt
+  `battery_byte_within_tolerance`; `battery_field_matches_cloud` bleibt boolesch. Der Vertrag
+  behält Schema 3 und erhöht die Kit-`tool_version` auf `"3"`; bestehende Schema-3-Dateien mit
+  `tool_version "2"` (rc.4) bleiben mit ihren ursprünglichen exakten Akkuregeln lesbar, und der
+  4-Byte-Pfad, Schema 2 sowie `tool_version "2"` bleiben exakt. Eine abgebrochene Erfassung
+  erzwingt weiterhin `NEEDS_MORE_DATA`. Belegt als **statisch belegt** + **lokal getestet**;
+  keine Live-Hardware-Verifikation behauptet.
+- Issue-#34-Besitzerbericht 27.12.2026: rc.4-Aufnahme mit 8×19-Byte-`55 30`, Byte 2 = 60 % und
+  Cloud-Akku 61 % ergab `NEEDS_MORE_DATA` mit `battery_mismatch`; der Besitzer fragte, ob
+  ±1 Prozentpunkt Toleranz bei mehreren konsistenten Antworten sinnvoll ist. Das ist
+  Besitzerangabe im Issue; das redigierte Schema-3-JSON liegt noch nicht vor. Die neue Toleranz
+  ist nur lokal getestet (`lokal getestet`), nicht live am Gerät verifiziert.
+- Issue-#67-Besitzerbericht 31.12.2026: Der Besitzer meldet, WELOCK habe die funktionale
+  Konfiguration serverseitig für alle TouchEBL41-Geräte korrigiert, und er habe manuellen,
+  wöchentlichen und Zeitsync vor dem Entsperren über die offizielle WELOCK-OpenAPI plus lokales
+  BLE ohne WiFiBox2 implementiert; Winterzeit sei gegen unabhängige RFID-Entsperrereignisse
+  (~1 s) bestätigt, der Sommerzeitwechsel stehe im März aus. Das ist **nur ein Besitzerbericht
+  (`unbelegt` in diesem Repository)**: Es liegen keine technischen Details vor, es gab hier
+  keine Live-Verifikation, und es wurde kein Zeitsync-Write in die Integration aufgenommen oder
+  aktiviert. Nächste rein lesende Aktion: sanitisierte technische Details anfragen (Endpunkt,
+  Request-/Response-Felder, BLE-Write/Chunks/ACK/Notification, Bestätigungsmethode).
+- Issue #58: kein neues Besitzerergebnis nach der rc.4-Anfrage.
+- Evidenzgrenze: Der zuvor dokumentierte Repository-Stand, dass `DeviceSyncTime` HTTP 404 /
+  API error 10202 lieferte und kein BLE-Zeitsync-Pfad verifiziert war, bleibt die erfasste
+  Repo-Historie. Der Besitzerbericht belegt keinen verifizierten Cloud-Endpunkt oder
+  BLE-Write-Pfad für diese Integration.
+
 ## 2. Modell- und Protokollevidenz
 
 | Modell / Issue | Beobachtetes Layout | Unterstütztes Integrationsverhalten | Unlock-Zustand | Evidenzstufe | Offene Frage |

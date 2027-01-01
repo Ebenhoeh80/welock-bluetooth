@@ -3,7 +3,7 @@
 German version: [COMMUNITY_RE_PLAN.de.md](COMMUNITY_RE_PLAN.de.md).
 For the step-by-step contributor instructions see [COMMUNITY_RE_PLAYBOOK.md](COMMUNITY_RE_PLAYBOOK.md).
 Current model evidence and open-issue priorities: [EVIDENCE.md](EVIDENCE.md).
-Status: `VERIFIED` (static + local tests), 2026-12-27. **No live hardware verification** of the
+Status: `VERIFIED` (static + local tests), 2027-01-01. **No live hardware verification** of the
 collector or of the extended challenge probe is claimed.
 
 ## 1. Objective and division of work
@@ -41,7 +41,7 @@ status from frame layout, NUS UUIDs and cloud-battery consistency and always set
 | Tier | Meaning | Required evidence | Integration policy |
 |---|---|---|---|
 | **S0 — status/battery ready** | Standard NUS UUIDs, >=2 identical `55 30` 4-byte reply layouts, battery byte matches the cloud value | G1 + G2 + G3, `READY_FOR_STATUS_SUPPORT` | Small additive model/parser mapping + regression test. No unlock change. |
-| **S1 - experimental extended status** | `55 30` 19-byte reply family, byte 2 matches cloud battery | G1 + G2 + G3, `EXPERIMENTAL_19B_FALLBACK` | Read-only setup/battery with a documented evidence note; unlock stays fail-closed. Current TOUCAEBL51 exposes no experimental unlock opt-in (issue #34). |
+| **S1 - experimental extended status** | `55 30` 19-byte reply family, byte 2 matches cloud battery; schema 3 also accepts at most 1 percentage point difference when at least two consistent 19-byte responses share byte 2 and no unknown `55 30` shape is present | G1 + G2 + G3, `EXPERIMENTAL_19B_FALLBACK` | Read-only setup/battery with a documented evidence note; unlock stays fail-closed. Current TOUCAEBL51 exposes no experimental unlock opt-in (issue #34). |
 | **S2 — unknown / variant status** | 5-byte `55 44 00 ...` family, timeouts, nonstandard GATT or mixed layouts | G1 + G2 + G3, `NEEDS_MORE_DATA` | Recognise explicitly and stop before cloud/unlock; no payload invention. |
 | **U — unlock** | Mechanical unlock correlated with a model-specific command source | Separate paired official-app + hardware capture, mechanical check, maintainer review | Never inferred from a status capture; no public unlock payloads or challenge guesses. |
 
@@ -83,6 +83,10 @@ Hard safety rules in code, not just in prose:
    count only. Known lengths (0, 4, 19 bytes) follow the existing owner-analysis policy.
    `capture` records `completed`, `stop_reason`, `stopped_request`, `stopped_step` and
    `notify_stop_error`, so interrupted partial captures stay explicit and schema-valid.
+   In schema 3 with kit `tool_version "3"`, the 19-byte battery check allows a difference of at
+   most 1 percentage point only when at least two consistent 19-byte responses agree on byte 2
+   and no unknown `55 30` shape is present; the 4-byte path, schema 2 and existing schema 3
+   `tool_version "2"` files remain exact.
 5. `save_checked()` rejects the document if `find_secrets()` finds a Bluetooth address, e-mail,
    `U1...` command or known owner identifier, or if the contract validator finds any problem.
 
