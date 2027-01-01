@@ -83,12 +83,10 @@ Für neue Schlossmodelle steht jetzt ein geführter, rein lesender Weg zur Verf�
 
 Werkzeuge: `welock_re_kit.py` (GATT-Inventar, `55 30`/optional `55 44`-Statuserfassung,
 Erfassungsausgang, Vorschau, `--analyze`), `welock_re_contract.py` (Ergebnis-Schema 3 mit
-Altprüfung für Schema 2, neu berechnetes Verdict, Redaktionsprüfung) und `welock_analysis_inbox.py`
-(GET-only-Prüfung eingehender Issues für den Maintainer, Schema 1, 2 und 3).
-In Schema 3 (`tool_version "3"`) akzeptiert die 19-Byte-Akkuprüfung höchstens 1 Prozentpunkt
-Abweichung zum Cloud-Wert, wenn mindestens zwei konsistente 19-Byte-`55 30`-Antworten denselben
-Byte-2-Wert haben und keine unbekannte `55 30`-Form vorliegt; bestehende Schema-3-Dateien mit
-`tool_version "2"`, der 4-Byte-Pfad und Schema 2 bleiben exakt.
+Altprüfung für Schema 2, neu berechnetes Verdict, Redaktionsprüfung), `welock_evidence_contract.py`
+(redigiertes Unlock-Evidenzschema für wiederholtes Challenge-Feld, ACK-Familie und mechanischen
+Readback) und `welock_analysis_inbox.py` (GET-only-Prüfung eingehender Issues für den Maintainer,
+Schema 1, 2 und 3).
 Das Kit sendet ausschließlich die beiden bekannten Statusanfragen, niemals einen Entsperrbefehl,
 und speichert für unbekannte Frame-Layouts keine Rohbytes - nur Länge, Header-Treffer und
 konstante/wechselnde Positionen. Ein Status-Verdict ist **kein** Beleg für Entsperr- oder
@@ -124,6 +122,22 @@ Die Wrapper fassen Bundle, optional ein redigiertes HA-Log und optional die Clou
 `-IncludeRawFrames` / `--include-raw-frames` stores full frame hex in the local diagnostic bundle. This remains opt-in and is intended for maintainers requesting an exact 19-byte or 55-44 frame. Review and redact files before upload.
 
 `collect_ha_welock_logs.ps1` / `.sh` extrahieren nur WeLock-/GATT-Zeilen aus einer HA-Logdatei und maskieren MACs, E-Mails, Token-Felder und lange Hex-Blöcke. Alle Ausgaben unter `diagnostics/` sind **lokal** und müssen vor einem Upload manuell geprüft werden. Die Werkzeuge ersetzen keinen Hardware-Nachweis und aktivieren keine neue Modellunterstützung.
+
+---
+
+## Redigiertes Trace-Bundle (lokal/CLI)
+
+`welock_trace_bundle.py` erzeugt aus dem `trace`-Block der HA-Diagnosedaten, einer JSON-/JSONL-Trace-Datei oder einem Logausschnitt ein reproduzierbares JSON-Bundle (`redacted: true`). Es benötigt weder Home Assistant noch Bluetooth und wendet dieselben Redaktionsregeln wie die Integration erneut an: Tokens, Passwörter, Nonces, MACs, Serials, E-Mails, Konto-/Benutzer-/Geräte-IDs, `U1...`-Befehle, lange Hex-Blöcke und `randomFactorData` werden entfernt oder auf Längen reduziert. Vor einem Upload das Bundle trotzdem lokal sichten; es ersetzt keinen Hardware-Nachweis.
+
+```bash
+python tools/welock_trace_bundle.py diagnostics/trace.json --out diagnostics/welock-trace.json --model SECBREBL01
+python tools/welock_trace_bundle.py - --out diagnostics/welock-trace.json < ha-trace.log
+```
+
+Die redigierten Austauschvorlagen für #34/#58/#67 liegen in
+[docs/ISSUE_EXCHANGE_TEMPLATES.de.md](../docs/ISSUE_EXCHANGE_TEMPLATES.de.md) und
+[docs/ISSUE_EXCHANGE_TEMPLATES.md](../docs/ISSUE_EXCHANGE_TEMPLATES.md); sie werden nicht
+automatisch gepostet.
 
 ---
 

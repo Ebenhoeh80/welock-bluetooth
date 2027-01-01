@@ -86,9 +86,7 @@ Benachrichtigung), zeigt eine Teilvorschau und erlaubt, das redigierte Ergebnis 
 `NEEDS_MORE_DATA` oder mit einem neu berechneten anderen Verdict zu speichern und einzureichen.
 Schema-3-Ergebnisdateien erfassen unbekannte Layouts nur als Länge, Header-Treffer und konstante/
 wechselnde Positionen - niemals als Rohbytes. Ergebnisdateien älterer Schema-2-Kit-Revisionen
-bleiben mit `--analyze` und der Maintainer-Inbox lesbar. Bestehende Schema-3-Dateien mit
-Kit-`tool_version "2"` (`v3.3.0-rc.4`) behalten ihr ursprüngliches exaktes Akku-Verdict; neue
-Aufnahmen nutzen `tool_version "3"` mit der dokumentierten 19-Byte-Toleranz.
+bleiben mit `--analyze` und der Maintainer-Inbox lesbar.
 
 ## Schritt 4 — Ergebnis lokal prüfen (offline)
 
@@ -105,7 +103,7 @@ Mögliche Verdicts:
 | Verdict | Bedeutung | Nächster Schritt |
 |---|---|---|
 | `READY_FOR_STATUS_SUPPORT` | Standard-NUS-UUIDs, konsistentes 4-Byte-`55 30`-Statuslayout, Akkubyte passt zum Cloud-Wert | Issue `Community reverse-engineering result` öffnen, einzelnen JSON-Block einfügen, Modell/Firmware falls bekannt ergänzen |
-| `EXPERIMENTAL_19B_FALLBACK` | 19-Byte-`55 30`-Statuslayout mit passendem Akkubyte; Schema 3 akzeptiert zusätzlich eine Abweichung von höchstens 1 Prozentpunkt, wenn mindestens zwei konsistente 19-Byte-Antworten denselben Byte-2-Wert haben und keine unerwartete `55 30`-Form vorliegt; Unlock bleibt fail-closed | Gleiches Issue; ausdrücklich angeben, dass **kein** Entsperrtest erfolgte |
+| `EXPERIMENTAL_19B_FALLBACK` | 19-Byte-`55 30`-Statuslayout mit passendem Akkubyte; Unlock bleibt fail-closed | Gleiches Issue; ausdrücklich angeben, dass **kein** Entsperrtest erfolgte |
 | `NEEDS_MORE_DATA` | Keine verwertbaren Frames, unbekannte Layouts, abgebrochene Erfassung, Akkuabweichung oder nichtstandard-GATT | Gleiches Issue; redigierte `--analyze`-Ausgabe (Erfassungszustand, Offenpunkte wie `unknown_frame_shapes` oder `capture_interrupted`) und unkritische Modell-/Firmwarehinweise ergänzen – **keine** rohen unbekannten Frames senden |
 
 ## Schritt 5 — Sicher einreichen
@@ -123,7 +121,22 @@ Der Maintainer prüft eingehende Issues mit `python tools/welock_analysis_inbox.
 ausschließlich `gh api -X GET` und gibt nur Feldnamen und Verdicts aus – niemals Frame-Bytes oder
 Secrets.
 
-## Schritt 6 — Wie es weitergeht
+## Schritt 6 — Unlock-Evidenz separat einreichen
+
+Für eine separate mechanische Unlock-Verifikation das Formular `Verified unlock evidence`
+verwenden. Nur Feldtypen und sichere ACK-Metadaten einreichen:
+
+- wiederholtes Challenge-Feld: `u8`, `u16le`, `u16be`, `full_frame` oder `unknown`;
+- Write-Transport: `ble`, `app` oder `cloud_ble`;
+- sichere ACK-Familie: `55 31`, `55 39`, `55 30`, `unmapped` oder `none`;
+- unabhängiger mechanischer Readback: `confirmed`, `unconfirmed`, `unknown` oder `failed`.
+
+Niemals rohe Unlock-/Challenge-Payloads, HCI-Dumps, Tokens, MAC-/Bluetooth-Adressen oder
+Konto-/Geräte-IDs einreichen. ACK- oder Status-Evidenz allein bestätigt keinen mechanischen
+Unlock. Der Maintainer hält das Modell fail-closed, bis Challenge, ACK und unabhängiger
+Readback übereinstimmen.
+
+## Schritt 7 — Wie es weitergeht
 
 Der Maintainer reproduziert das Verdict aus den redigierten Beobachtungen. Erst danach kann eine
 additive Status-/Akkuzuordnung mit Regressionstest in die Integration aufgenommen werden. Ein
