@@ -14,6 +14,23 @@ from typing import Literal
 STATUS_HEADER = b"\x55\x30"
 
 
+def live_time_sync_gate(model: LockModel) -> bool:
+    """Return whether a model is fully eligible for explicit time sync."""
+    return bool(
+        model.cloud_time_sync
+        and model.verified
+        and model.ble_transport
+        and model.challenge is not None
+        and model.challenge_index is not None
+        and model.time_sync_product_types
+    )
+
+
+def is_valid_time_sync_gate(model: LockModel) -> bool:
+    """Allow disabled sync freely; reject an invalid enabled sync declaration."""
+    return not model.cloud_time_sync or live_time_sync_gate(model)
+
+
 @dataclass(frozen=True)
 class LockModel:
     """What is known about the status answer of one cloud model."""
@@ -41,26 +58,13 @@ class LockModel:
     time_sync_product_types: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
-        if self.cloud_time_sync and not (
-            self.verified
-            and self.ble_transport
-            and self.challenge is not None
-            and self.challenge_index is not None
-            and self.time_sync_product_types
-        ):
+        if not is_valid_time_sync_gate(self):
             raise ValueError(f"{self.cloud_model}: invalid time-sync capability gate")
 
     @property
     def live_cloud_time_sync(self) -> bool:
         """Return whether explicit, reviewed cloud-assisted time sync is enabled."""
-        return bool(
-            self.cloud_time_sync
-            and self.verified
-            and self.ble_transport
-            and self.challenge is not None
-            and self.challenge_index is not None
-            and self.time_sync_product_types
-        )
+        return live_time_sync_gate(self)
 
 
 MODELS: dict[str, LockModel] = {
