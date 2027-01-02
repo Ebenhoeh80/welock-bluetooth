@@ -75,6 +75,37 @@ The response contains lock records and BLE module records. Relevant fields inclu
 - model data;
 - battery data.
 
+### Time synchronization (statistically reviewed, live write not implemented)
+
+```text
+POST /Command/DeviceSyncTime
+POST /Command/DeviceSyncTimeV2
+```
+
+V1 is used for PCB product types below or equal to 19; V2 is used for reviewed types above 19
+and not listed in `NO_CK`. The integration does not infer the model from a name alone and does
+not send a write until fresh manufacturer data, challenge, IANA zone and offset are valid.
+
+Fields:
+
+| Field | Type | Constraint |
+|---|---|---|
+| `deviceNumber` | string | required cloud lock identifier |
+| `deviceName` | string | required BLE/module name |
+| `randomFactor` | integer | 0–255 |
+| `battery` | integer | 0–100 |
+| `timeOffset` | integer | zone UTC offset in seconds, ±18 hours |
+| `time` | integer | app-style shifted local seconds |
+| `randomFactorData` | hex string | optional, 4-byte or 19-byte known status frame only |
+
+The cloud response must contain a non-empty even-length hexadecimal `command`. Decoded command
+length must be 1–40 bytes. The integration does not assume a `U1` prefix or a 55 39 ACK meaning
+before hardware review.
+
+The operation is not yet live-enabled: no service, auto-sync, retry, BLE write or clock readback
+is claimed. Result states remain `confirmed`, `unconfirmed`, `unknown` or `failed` and must be
+independent of HTTP success.
+
 ### Unlock command
 
 ```text

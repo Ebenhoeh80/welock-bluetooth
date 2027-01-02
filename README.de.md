@@ -549,6 +549,7 @@ Die Projektdokumentation ist auf **[English](README.md)**, **[Deutsch](README.de
 
 Technische Notizen: [Architektur (DE)](docs/ARCHITECTURE.de.md) · [architecture (EN)](docs/ARCHITECTURE.md) ·
 [API (DE)](docs/API.de.md) · [API (EN)](docs/API.md) ·
+[OpenAPI vs. Benutzername/Passwort (DE)](docs/OPENAPI_VS_USERNAME_PASSWORD.de.md) · [OpenAPI vs. username/password (EN)](docs/OPENAPI_VS_USERNAME_PASSWORD.md) ·
 [Betrieb (DE)](docs/OPERATIONS.de.md) · [operations (EN)](docs/OPERATIONS.md) ·
 [Protokoll (DE)](docs/PROTOCOL.de.md) · [protocol (EN)](docs/PROTOCOL.md) ·
 [Evidenzregister (DE)](docs/EVIDENCE.de.md) · [evidence ledger (EN)](docs/EVIDENCE.md) ·

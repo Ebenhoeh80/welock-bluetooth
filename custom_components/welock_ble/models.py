@@ -14,6 +14,23 @@ from typing import Literal
 STATUS_HEADER = b"\x55\x30"
 
 
+def live_time_sync_gate(model: LockModel) -> bool:
+    """Return whether a model is fully eligible for explicit time sync."""
+    return bool(
+        model.cloud_time_sync
+        and model.verified
+        and model.ble_transport
+        and model.challenge is not None
+        and model.challenge_index is not None
+        and model.time_sync_product_types
+    )
+
+
+def is_valid_time_sync_gate(model: LockModel) -> bool:
+    """Allow disabled sync freely; reject an invalid enabled sync declaration."""
+    return not model.cloud_time_sync or live_time_sync_gate(model)
+
+
 @dataclass(frozen=True)
 class LockModel:
     """What is known about the status answer of one cloud model."""
@@ -32,7 +49,22 @@ class LockModel:
     # "battery" = the 55 30 answer carries the challenge (verified models);
     # "status" = ask with the app's separate 55 44 status request;
     # "extended" = use the 19-byte 55 30 frame and its full randomFactorData for TOUCAEBL51.
-    challenge_request: Literal["battery", "status", "extended"] = "battery"
+    challenge_request: Literal["battery", "status", "extended", "none"] = "battery"
+    ble_transport: bool = False
+    cloud_ble_unlock: bool = False
+    time_sync_required: bool = False
+    verified: bool = False
+    cloud_time_sync: bool = False
+    time_sync_product_types: tuple[int, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not is_valid_time_sync_gate(self):
+            raise ValueError(f"{self.cloud_model}: invalid time-sync capability gate")
+
+    @property
+    def live_cloud_time_sync(self) -> bool:
+        """Return whether explicit, reviewed cloud-assisted time sync is enabled."""
+        return live_time_sync_gate(self)
 
 
 MODELS: dict[str, LockModel] = {
@@ -44,6 +76,11 @@ MODELS: dict[str, LockModel] = {
         battery_index=3,
         unlock_supported=True,
         source="own lock, verified in the integration",
+        ble_transport=True,
+        cloud_ble_unlock=True,
+        verified=True,
+        cloud_time_sync=True,
+        time_sync_product_types=(24,),
     ),
     "TOUCAEBL51": LockModel(
         cloud_model="TOUCAEBL51",
@@ -68,6 +105,30 @@ MODELS: dict[str, LockModel] = {
         battery_index=None,
         unlock_supported=False,
         source="redhunt07/welock-ble docs/PROTOCOL.md; not verified against hardware here",
+        ble_transport=True,
+    ),
+    "SBR00PRO09": LockModel(
+        cloud_model="SBR00PRO09",
+        status_length=5,
+        challenge=None,
+        challenge_index=None,
+        battery_index=None,
+        unlock_supported=False,
+        source="issue #58: 5-byte 55 30 response; byte meaning unknown",
+        ble_transport=True,
+    ),
+    "TouchEBL41": LockModel(
+        cloud_model="TouchEBL41",
+        status_length=0,
+        challenge=None,
+        challenge_index=None,
+        battery_index=None,
+        unlock_supported=False,
+        source="issue #67: owner report only; no verified BLE layout or time-sync write/ack path",
+        challenge_request="none",
+        ble_transport=False,
+        time_sync_required=True,
+        verified=False,
     ),
 }
 
