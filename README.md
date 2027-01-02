@@ -19,6 +19,10 @@ A suite for **WeLock smart door locks** (e.g. Touch41, SECBN51, PCB41, SECBREBL0
 1. 🏠 **Home Assistant HACS integration** (`custom_components/welock_ble`): unlock over Bluetooth through the Home Assistant Bluetooth stack (a local adapter or an ESPHome Bluetooth proxy). The WeLock cloud only supplies the single-use unlock command. Includes a guided setup, Bluetooth discovery, and battery, signal and reachability sensors.
 2. 🔬 **BLE & cloud diagnostic tools** ([`tools/`](tools/README.md)): Python utilities for BLE scanning, battery/challenge reads, GATT inspection, cloud login and unlock tests.
 
+> **Status:** Community-maintained public integration for Home Assistant 2025.7+. Cloud unlock is the default. Offline unlock is optional and was live-verified only on a single maintainer lock model and firmware family; see [Known limitations](#-known-limitations).
+
+> **Scope:** This project unlocks connectable WeLock smart locks through a Bluetooth adapter or ESPHome proxy. It does not support locking from Home Assistant, user/key management, other lock brands or unverified lock firmware layouts.
+
 ---
 
 ## 📑 Contents
@@ -85,6 +89,8 @@ Home Assistant                          Lock (BLE)                 WeLock cloud
 ### Via HACS (recommended)
 1. Open **HACS** → **Integrations** → **Explore & download repositories** (or the **+** button).
 2. Search for **WeLock Smart Lock BLE** → **Download** → **restart** Home Assistant.
+
+**Success check:** under *Settings → Devices & Services*, add **WeLock Smart Lock BLE** and continue until the lock device and entities appear.
 
 If the integration is not offered yet, add it once as a custom repository: **HACS** → three-dots
 menu → **Custom repositories**, URL `https://github.com/Ebenhoeh80/welock-bluetooth`, category
@@ -541,6 +547,14 @@ Technical notes: [architecture (EN)](docs/ARCHITECTURE.md) · [Architektur (DE)]
 [evidence ledger (EN)](docs/EVIDENCE.md) · [Evidenzregister (DE)](docs/EVIDENCE.de.md) ·
 [engineering (EN)](docs/ENGINEERING.md) · [Technik (DE)](docs/ENGINEERING.de.md) ·
 [changelog (EN)](CHANGELOG.md) · [Changelog (DE)](CHANGELOG.de.md).
+
+## Documentation and community
+
+- [Documentation index](docs/README.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [Support](SUPPORT.md)
+- [Changelog](CHANGELOG.md)
 
 ---
 

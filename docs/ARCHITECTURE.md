@@ -176,10 +176,13 @@ Command and statistics stores are removed when the config entry is deleted. The 
 |---|---|---|---|---|
 | `SECBREBL01` | 4-byte `55 30` | verified on the owner's lock | supported | no |
 | `TOUCAEBL51` | 19-byte `55 30` plus app status investigation | setup and byte-2 battery reading supported; unlock disabled fail-closed, not hardware-confirmed | disabled | no |
+| `SBR00PRO09` | 5-byte `55 30`, fields undecoded | setup/read-only check passes fail-closed; no battery or challenge guessed; unlock unsupported | disabled | no |
 | `TOUCHEBL63` | 4-byte u16 challenge layout | not verified against hardware in this repository | disabled | no |
+| `TOUHCEBL41` | no verified layout (issue #82) | setup/read-only only when a recognised status frame is answered; unlock unsupported | disabled | no |
+| `TouchEBL41` | no BLE layout; time-sync investigation only (#67) | no time-sync write or unlock implemented | disabled | no |
 | Unknown model | no known layout | unsupported | disabled | no |
 
-TOUCAEBL51 is deliberately fail-closed. No current model exposes an experimental unlock opt-in; stale stored `true` data does not enable unlock, and unknown status replies never trigger a cloud or BLE unlock write.
+TOUCAEBL51, SBR00PRO09, TOUHCEBL41 and TouchEBL41 are deliberately fail-closed. No current model exposes an experimental unlock opt-in; stale stored `true` data does not enable unlock, and unknown or undecoded status replies never trigger a cloud or BLE unlock write.
 
 ## 10. Failure handling
 

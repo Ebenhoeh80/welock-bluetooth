@@ -34,17 +34,23 @@ class TestWeLockProtocol(unittest.TestCase):
         self.assertEqual(parsed.battery, 88)
 
     def test_parse_battery_response_invalid_length(self) -> None:
-        """Verify ValueError is raised if length is not 4."""
+        """Verify ValueError is raised for a length that is not decoded."""
         with self.assertRaises(ValueError):
             parse_battery_response(bytes((0x55, 0x30, 0x7A)))
-
-        with self.assertRaises(ValueError):
-            parse_battery_response(bytes((0x55, 0x30, 0x7A, 0x58, 0x00)))
 
     def test_parse_battery_response_invalid_header(self) -> None:
         """Verify ValueError is raised if header is not 0x55 0x30."""
         with self.assertRaises(ValueError):
             parse_battery_response(bytes((0x55, 0x31, 0x7A, 0x58)))
+
+    def test_parse_5_byte_status_response_is_undecoded_fail_closed(self) -> None:
+        """Issue #58: a 5-byte 55 30 frame is recognised but no field is guessed."""
+        raw = bytes.fromhex("5530010203")
+        parsed = parse_battery_response(raw)
+        self.assertIsNone(parsed.random_factor)
+        self.assertIsNone(parsed.battery)
+        self.assertIsNone(parsed.random_factor_data)
+        self.assertEqual(parsed.status_frame, raw)
 
     def test_parse_19_byte_response_uses_battery_and_keeps_full_frame(self) -> None:
         """A 19-byte status frame keeps battery/hex for the experimental app path."""
@@ -61,9 +67,14 @@ class TestWeLockProtocol(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_battery_response(bytes((0x55, 0x31)) + bytes(17))
 
+    def test_parse_5_byte_response_still_checks_the_header(self) -> None:
+        """Verify the 5-byte form is rejected when the header is wrong."""
+        with self.assertRaises(ValueError):
+            parse_battery_response(bytes.fromhex("5531010203"))
+
     def test_other_response_lengths_are_rejected(self) -> None:
-        """Verify only the 4-byte and the 19-byte form are accepted."""
-        for length in (0, 1, 3, 5, 18, 20):
+        """Verify only the 4-byte, 5-byte and 19-byte forms are accepted."""
+        for length in (0, 1, 3, 6, 18, 20):
             with self.subTest(length=length), self.assertRaises(ValueError):
                 parse_battery_response(bytes((0x55, 0x30)) + bytes(length - 2))
 

@@ -222,6 +222,20 @@ async def test_an_extended_status_answer_passes_model_neutral_check_without_valu
     assert client.disconnected
 
 
+async def test_a_5_byte_status_answer_passes_read_only_check_without_values(
+    hass: HomeAssistant,
+) -> None:
+    """Issue #58: a 5-byte 55 30 answer is accepted undecoded, never guessed."""
+    short_status = bytes.fromhex("5530010203")
+    client = FakeClient(status=short_status)
+    state = await _run(hass, client)
+    assert (state.random_factor, state.battery) == (None, None)
+    assert state.status_frame == short_status
+    assert state.random_factor_data is None
+    assert client.written == [BATTERY_REQUEST]
+    assert client.disconnected
+
+
 async def test_the_app_path_asks_55_44_and_takes_the_challenge_from_its_answer(
     hass: HomeAssistant,
 ) -> None:

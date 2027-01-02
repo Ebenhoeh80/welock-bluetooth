@@ -2,8 +2,8 @@
 
 Englische Fassung: [EVIDENCE.md](EVIDENCE.md).
 
-Stand: **2026-12-27**. Repository- und Releasestand sind zum Aufnahmezeitpunkt erfasst; dieses
-Register selbst wurde in PR #74 auf `main` übernommen. Das Register dokumentiert den verifizierten Repository-, Release- und
+Erster Stand: **2026-12-27**; Nachträge bis **2027-01-02**. Repository- und Releasestand sind zum
+Aufnahmezeitpunkt erfasst; dieses Register selbst wurde in PR #74 auf `main` übernommen. Das Register dokumentiert den verifizierten Repository-, Release- und
 Protokollstand für die offenen WeLock-Modelle und Issues. Es trennt Evidenzstufen, statt aus
 Beobachtungen oder Unit-Tests Hardware- oder Unlock-Behauptungen abzuleiten.
 
@@ -100,13 +100,40 @@ zu verändern.
   Repo-Historie. Der Besitzerbericht belegt keinen verifizierten Cloud-Endpunkt oder
   BLE-Write-Pfad für diese Integration.
 
+### Nachtrag 02.01.2027 (PR #79, PR #81 und Folgefixes)
+
+Dieser Nachtrag erfasst den Repositorystand vom 02.01.2027 und die Folgefixes auf `main`.
+
+- Live-GitHub-Readback (02.01.2027): PR #79 (Dependabot-Hassfest-Action-Bump) und PR #81
+  (fail-closed Zeitsync-Verträge, reine Helfer und Runbooks) gemergt; `main`
+  `ffd5c0f61618abbd1825e19e9cc9c4965a13fe0f`; Draft-PR #76 bleibt offen; offene Issues #34, #58,
+  #67 und #82; Pre-Release `v3.3.0-rc.4` unverändert. PR #81 fügt keine Service-Registrierung,
+  keinen Coordinator-/BLE-Write-Pfad und keinen Auto-Sync-Aufruf hinzu.
+- Issue-#58-Fix (statisch belegt + lokal getestet, **noch nicht veröffentlicht**, keine
+  Live-Hardware-Verifikation): Eine 5-Byte-`55 30`-Antwort mit gültigem Header wird jetzt als
+  **nicht entschlüsselte** Statusantwort erkannt. Einrichtung und rein lesende Prüfungen laufen
+  durch, ohne an `Unexpected battery response length: 5 bytes` zu scheitern; Random-Faktor, Akku
+  und Cloud-Payload bleiben `None`, Unlock bleibt nicht unterstützt/fail-closed.
+  `validate_random_factor_data` weist den 5-Byte-Frame bewusst zurück. Der eigenständige
+  Protokollhelfer in `tools/welock_protocol.py` spiegelt den Parser.
+- Issue-#82-Besitzerbericht (Readback 31.12.2026/02.01.2027): Ein Touch41 (Fingerprint) mit
+  Cloud-Modell `TOUHCEBL41` auf Integration 3.1.0 scheitert beim Unlock mit `undecoded status
+  response (issue #34)`; Einrichtung, Discovery und Erreichbarkeit funktionieren. Es wurden keine
+  Rohframes oder Identifikatoren geteilt. Das Modell ist jetzt fail-closed registriert (kein
+  verifiziertes Statuslayout, kein Akku-Index, keine Challenge, Unlock nicht unterstützt, kein
+  Cache); Unlock-Unterstützung wird nicht abgeleitet.
+- Modellregister-Hinweis: PR #81 ergänzte bereits fail-closed Einträge für `SBR00PRO09` und
+  `TouchEBL41`; erst der obige 5-Byte-Parser-Fix lässt `SBR00PRO09` die Einrichtung ohne geratene
+  Felder bestehen.
+
 ## 2. Modell- und Protokollevidenz
 
 | Modell / Issue | Beobachtetes Layout | Unterstütztes Integrationsverhalten | Unlock-Zustand | Evidenzstufe | Offene Frage |
 |---|---|---|---|---|---|
 | `SECBREBL01` | 4-Byte `55 30 rr bb` (Challenge Byte 2, Akku Byte 3) | Setup, Akku, Cloud-Unlock, optional gelernter Offline-Cache | aktiviert | hardwareverifiziert am Besitzerschloss (live verifiziert am Referenzgerät) | keine für den dokumentierten Pfad |
 | `TOUCAEBL51` (#34) | 19-Byte `55 30 ...`; Akku aus Byte 2; beobachtete 5-Byte-`55 44 00 <wechselnd> <wechselnd>`-Antwortfamilie | rein lesende Einrichtung und Batterieanzeige; unbekannte `55 44`-Form erkannt und fail-closed abgewiesen | **fail-closed deaktiviert**; kein sichtbares experimentelles Opt-in; alte gespeicherte `true`-Daten aktivieren nichts; kein lokaler Cache | Akku Byte 2 passte zu Cloud-Werten 60 %/86 % (Besitzerbeobachtung); Setup/Akku unterstützt (statisch + Tests); Unlock-Semantik **unbelegt** | Challenge-Feld und reale Unlock-Semantik bleiben unbelegt; App-abgeleiteter 30-Byte-`55 44`-Request und 5-Byte-Antworten sind nicht dekodiert |
-| `SBR00PRO09` (#58) | 5-Byte `55 30 ...` mit passendem Header gemeldet, keine Rohframes geteilt | nicht im Modellregister; unerwartete Länge stoppt fail-closed ohne Akku-/Challenge-Raten; begrenzter rein lesender GATT-14-Retry vorhanden (max. 3 Versuche, Unlock-Write nie wiederholt) | nicht unterstützt (fail-closed) | Besitzerbericht auf rc.3; GATT 14 trat in diesem Bericht nicht erneut auf; Bytefelder **unbelegt** | rc.4-Read-only-Kit-Rerun ausstehend, um Form-Metadaten und Teilerfassungsverhalten zu erfassen |
+| `SBR00PRO09` (#58) | 5-Byte `55 30 ...` mit passendem Header gemeldet, keine Rohframes geteilt | fail-closed registriert; die 5-Byte-Antwort wird als undekodiert erkannt, Setup/Read-only läuft ohne Akku-/Challenge-Raten; begrenzter rein lesender GATT-14-Retry vorhanden (max. 3 Versuche, Unlock-Write nie wiederholt) | nicht unterstützt (fail-closed) | Besitzerbericht auf rc.3; GATT 14 trat nicht erneut auf; Bytefelder **unbelegt**; Parser-Fix lokal getestet | rc.4-Read-only-Kit-Rerun ausstehend, um Form-Metadaten und Teilerfassungsverhalten zu erfassen |
+| `TOUHCEBL41` (#82) | Touch41 (Fingerprint); Besitzer meldete Unlock-Fehler auf 3.1.0; keine Rohframes oder Layout geteilt | fail-closed registriert ohne Statuslayout, Akku-Index oder Challenge; Setup/Read-only erfordert eine erkannte Statusantwort | nicht unterstützt (fail-closed) | nur Besitzerbericht; Layout und Unlock-Semantik **unbelegt** | redigierte rein lesende Kit-Aufnahme vor jeder Layout- oder Unlock-Unterstützung nötig |
 | `TOUCHEBL63` | 4-Byte `55 30` mit Little-Endian-u16-Challenge in Byte 2–3 | Modelllayout aus `redhunt07/welock-ble`-Notizen dokumentiert; Parser-Zuordnung in der Integration vorhanden | deaktiviert | App-/Doku-abgeleitet; in diesem Repository **nicht hardwareverifiziert** | Hardwarebestätigung von Challenge-/Akku-Layout |
 | `TouchEBL41` (#67) | kein BLE-Layout in dieser Integration; Feature-Request Zeitsync | keiner; kein Zeitsync-Write implementiert | nicht anwendbar | Cloud `DeviceSyncTime` HTTP 404 / API error 10202 gemeldet; BLE-Zeitsync-Write/Ack **unbelegt** | sanitisierte Hersteller-/Support-Antwort oder Capture-Details vor jeder Write-Implementierung nötig |
 
@@ -126,6 +153,7 @@ Hinweise:
 | 1 | #34 `TOUCAEBL51` | wartet auf Besitzer-Rerun | Besitzer führt `python welock_re_kit.py --account <redacted-email> --count 8` von Commit `057e82764a677d5b929a8bc23733da69e90a38e2` / `v3.3.0-rc.4` aus | komplette erzeugte `welock-re-result-*.json` als einzelner ```json```-Block oder Issue-Formular | keine E-Mail-/Konto-/Geräte-IDs, MAC-/Bluetooth-Adressen, Tokens, Passwörter, HCI-/Roh-Dumps, `U1...`-Payloads |
 | 2 | #58 `SBR00PRO09` | wartet auf Besitzer-Rerun | Besitzer führt denselben rein lesenden Kit-Befehl von `057e827` / `v3.3.0-rc.4` aus | gleiches redigiertes Ergebnis-JSON | gleiche Privacy-Grenze |
 | 3 | #67 `TouchEBL41` | wartet auf externe Evidenz | Sanitisierte Hersteller-/Support-Antwort zur unterstützten TouchEBL41-Zeitsync-Methode ohne WiFiBox teilen (oder mitteilen, dass es keine gibt) | kurze Plain-Text-Zusammenfassung/-Auszug | keine Tokens, Konto-/Geräte-IDs, MAC-/Bluetooth-Adressen, Roh-Payloads/HCI-Dumps |
+| 4 | #82 `TOUHCEBL41` | wartet auf Besitzer-Rerun | Besitzer führt `python welock_re_kit.py --account <redacted-email> --count 8` von Commit `057e82764a677d5b929a8bc23733da69e90a38e2` / `v3.3.0-rc.4` aus | komplette erzeugte `welock-re-result-*.json` als einzelner ```json```-Block oder Issue-Formular | keine E-Mail-/Konto-/Geräte-IDs, MAC-/Bluetooth-Adressen, Tokens, Passwörter, HCI-/Roh-Dumps, `U1...`-Payloads |
 
 Kommunikationsregeln für Folgeaktionen:
 
@@ -143,20 +171,24 @@ Kommunikationsregeln für Folgeaktionen:
 | `TOUCAEBL51`-Unlock deaktiviert / fail-closed | statisch belegt + lokal getestet + live verifiziert (CI) | `models.py` (`unlock_experimental=False`, `unlock_supported=False`), Gate in `coordinator.py`, Tests auf `main`, CI auf `bf26faf` |
 | `TOUCAEBL51`-Setup und Akku aus Byte 2 | statisch belegt + lokal getestet; Besitzerbeobachtung der Werte | Modell-/Protokollcode, Tests, Issue-#34-Bericht |
 | Erkennung 5-Byte-`55 44 00 ...` und fail-closed Stopp | statisch belegt + lokal getestet + live verifiziert (CI) | `protocol.py`, `ble.py`, Tests, Issue-#34-Berichte |
+| Erkennung 5-Byte-`55 30 ...` (undekodiert, fail-closed) und Fortsetzung der Einrichtung | statisch belegt + lokal getestet | `protocol.py`, `ble.py`, `tools/welock_protocol.py`, Tests; Issue-#58-Bericht; noch nicht veröffentlicht oder live hardwareverifiziert |
+| `TOUHCEBL41` fail-closed registriert | statisch belegt + lokal getestet | `models.py`, Tests; nur Issue-#82-Besitzerbericht |
+| Fail-closed Zeitsync-Verträge und Runbooks (kein Live-Write/Service) | statisch belegt + lokal getestet + live verifiziert (CI) | PR #81, `time_sync.py`, `api.py`-Verträge, Tests, gemergter Stand `ffd5c0f` |
 | Schema-3-Form-Metadaten und Teilerfassungs-Verhalten | statisch belegt + lokal getestet + live verifiziert (CI) | `tools/welock_re_contract.py`, `tools/welock_re_kit.py`, Tests, `v3.3.0-rc.4`-CI |
 | Release-Asset-Hash und Manifest-Version | live verifiziert + lokal verifiziert | GitHub-Release-Metadaten, geladene ZIP-Prüfung |
 | Repository-Doku-Abgleich | statisch belegt + lokal getestet + live verifiziert (CI/Readback) | PR #73, `main` `bf26faf` |
 | `TOUCAEBL51`-Unlock oder Challenge-Semantik | **unbelegt** | Hardwarekorrelation fehlt; fail-closed |
 | Byte-Bedeutung von `SBR00PRO09` 5-Byte-`55 30` | **unbelegt** | nur Längen-/Header-Besitzerbericht; rc.4-Aufnahme ausstehend |
+| `TOUHCEBL41` Statuslayout und Unlock-Semantik | **unbelegt** | nur Besitzerbericht; keine Frames oder Layout geteilt |
 | `TouchEBL41` Cloud-/BLE-Zeitsync-Write-Pfad | **unbelegt** | kein verifizierter Write-/Ack-Pfad; Herstellerevidenz ausstehend |
 
 ## 5. Maschinenlesbarer Schnappschuss
 
 ```json
 {
-  "snapshot_date": "2026-12-27",
-  "main_commit": "bf26faf4174449a2acee8e7d52092c392f0f945a",
-  "main_commit_note": "Aufnahmebasis vor Übernahme dieses Registers in PR #74",
+  "snapshot_date": "2027-01-02",
+  "main_commit": "ffd5c0f61618abbd1825e19e9cc9c4965a13fe0f",
+  "main_commit_note": "Aufnahmebasis am 02.01.2027 nach Merge von PR #79 und PR #81",
   "release": {
     "tag": "v3.3.0-rc.4",
     "commit": "057e82764a677d5b929a8bc23733da69e90a38e2",
@@ -165,8 +197,8 @@ Kommunikationsregeln für Folgeaktionen:
     "asset_bytes": 82139,
     "asset_sha256": "91074382bc46ae621aeb2e4d46fdfb82794e6079c71d473ae4e3c00013f1320b"
   },
-  "open_pull_requests": [],
-  "open_issues": [34, 58, 67],
+  "open_pull_requests": [76],
+  "open_issues": [34, 58, 67, 82],
   "model_status": {
     "SECBREBL01": {
       "status": "verified",
@@ -180,14 +212,19 @@ Kommunikationsregeln für Folgeaktionen:
       "unlock_semantics": "unproven"
     },
     "SBR00PRO09": {
-      "status": "needs_more_data",
+      "status": "recognized_undecoded_fail_closed",
       "unlock": "fail_closed",
-      "evidence": "owner report rc.3; rc.4 rerun pending"
+      "evidence": "owner report rc.3; 5-byte parser fix locally tested; rc.4 rerun pending"
     },
     "TOUCHEBL63": {
       "status": "documented_unverified",
       "unlock": "disabled",
       "evidence": "external protocol notes; not hardware-verified here"
+    },
+    "TOUHCEBL41": {
+      "status": "needs_more_data",
+      "unlock": "fail_closed",
+      "evidence": "owner report only; status layout not verified"
     },
     "TouchEBL41": {
       "status": "needs_external_evidence",
@@ -213,6 +250,12 @@ Kommunikationsregeln für Folgeaktionen:
       "action": "sanitized manufacturer/support answer on TouchEBL41 time sync without WiFiBox",
       "return": "short plain-text summary",
       "privacy": "no tokens, identifiers, MACs, raw payloads or HCI dumps"
+    },
+    {
+      "issue": 82,
+      "action": "owner read-only kit rerun on 057e827 with --count 8",
+      "return": "redacted welock-re-result JSON",
+      "privacy": "no identifiers, MACs, tokens, raw frames or U1 payloads"
     }
   ]
 }

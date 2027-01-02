@@ -170,6 +170,8 @@ Ein separater App-Statusrequest, sein Parser und die Beziehung zum Unlock sind n
 
 Beobachtete kurze Typ-`0x00`-Antworten haben eine unbekannte Bedeutung und werden vor Cloudkontakt oder Unlock-Write abgewiesen.
 
+Für `SBR00PRO09` (Issue #58) wird die gemeldete 5-Byte-`55 30`-Antwort fail-closed als nicht entschlüsselte Statusantwort erkannt: Einrichtung und rein lesende Prüfung funktionieren ohne geratene Akku- oder Challenge-Position, Unlock und Cloud-Payload aus diesem Frame bleiben ausgeschlossen. `TOUHCEBL41` (Issue #82, Touch41 mit Fingerprint) ist ohne verifiziertes Layout und ohne Unlock-Unterstützung registriert; `TouchEBL41` (Issue #67) bleibt bei der Zeitsync-Untersuchung ohne BLE-Write. Beide bieten kein experimentelles Opt-in an.
+
 ## 11. Command Cache
 
 Der Cache speichert pro Entry validierte Challenge-Command-Zuordnungen.

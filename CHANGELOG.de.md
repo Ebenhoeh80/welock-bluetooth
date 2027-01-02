@@ -14,12 +14,30 @@ und dieses Projekt folgt [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   verifiziertem Repository-/Releasestand, Modellevidenzstufen, Offene-Issue-Prioritäten,
   Verifikationsmatrix und maschinenlesbarem Status-Snapshot. Verlinkt aus README,
   Community-RE-Plan und Tools-README; ein Unit-Test prüft Snapshot-JSON und Sprachlink-Paar.
+- Fail-closed Zeitsync-Verträge, reine Helfer, redigierte Report-Zustände und Vorbereitungs-Runbooks
+  (`time_sync.py`, Cloud-Form-/Command-Validierung, `docs/OPENAPI_VS_USERNAME_PASSWORD.md`). Kein
+  Live-Write, keine Service-Registrierung und kein automatischer Sync sind aktiviert.
+- Fail-closed Modelleinträge für `SBR00PRO09` (Issue #58), `TouchEBL41` (Issue #67) und
+  `TOUHCEBL41` / Touch41 Fingerprint (Issue #82); keiner aktiviert Unlock oder rät ein Layout.
 
 ### Geändert
 - Die Dokumentation entspricht jetzt dem fail-closed Codezustand für TOUCAEBL51: Einrichtung und
   Batterieanzeige aus Byte 2 bleiben unterstützt, Unlock bleibt deaktiviert und kein Modell bietet
   ein sichtbares experimentelles Opt-in an; die vollständige `randomFactorData`-Cloud-Prüfung wird
   als Forschungswerkzeug-Pfad statt als Live-Unlock der Integration beschrieben.
+- Zweisprachige Hilfe (`SUPPORT.md`/`SUPPORT.de.md`), Dokumentationsindex
+  (`docs/README.md`/`README.de.md`), README-Status/Umfang/Erfolgsprüfung, aktuelle
+  Sicherheits-Versionsmatrix und eine vervollständigte API-Referenz (Berechtigungsendpunkt/-dienst,
+  Zutrittslog-Felder, Entitäten, Speicherung, Diagnose-Allowlist und Fehlerabbildung) wurden
+  ergänzt und verlinkt; der Manifest-Test prüft die neuen Sprachpaare.
+
+### Behoben
+- Eine 5-Byte-`55 30`-Statusantwort mit passendem Header (für `SBR00PRO09` in Issue #58 gemeldet)
+  wird jetzt als undekodierte Statusantwort erkannt, statt die Einrichtung mit `Unexpected
+  battery response length: 5 bytes` abzubrechen. Akku, Challenge und Cloud-Payload bleiben
+  unbekannt, Unlock bleibt fail-closed, und `validate_random_factor_data` weist den 5-Byte-Frame
+  weiterhin zurück. Der eigenständige Protokollhelfer in `tools/welock_protocol.py` spiegelt
+  diesen Parser.
 
 ## [3.3.0-rc.4] - 2026-12-27
 

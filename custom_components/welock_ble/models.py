@@ -130,6 +130,20 @@ MODELS: dict[str, LockModel] = {
         time_sync_required=True,
         verified=False,
     ),
+    "TOUHCEBL41": LockModel(
+        cloud_model="TOUHCEBL41",
+        status_length=0,
+        challenge=None,
+        challenge_index=None,
+        battery_index=None,
+        unlock_supported=False,
+        source=(
+            "issue #82: Touch41 (Fingerprint) owner report; status layout and unlock "
+            "semantics not hardware-verified"
+        ),
+        challenge_request="none",
+        ble_transport=False,
+    ),
 }
 
 

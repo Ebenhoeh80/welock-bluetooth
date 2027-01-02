@@ -14,12 +14,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verified repository/release state, model evidence levels, open-issue priorities, verification
   matrix and a machine-readable status snapshot. Linked from README, community RE plan and tools
   README; a unit test validates the snapshot JSON and bilingual link pair.
+- Fail-closed time-sync contracts, pure helpers, redacted report states and preparation runbooks
+  (`time_sync.py`, cloud form/command validation, `docs/OPENAPI_VS_USERNAME_PASSWORD.md`). No live
+  write, service registration or automatic sync is enabled.
+- Fail-closed model registry entries for `SBR00PRO09` (issue #58), `TouchEBL41` (issue #67) and
+  `TOUHCEBL41` / Touch41 Fingerprint (issue #82); none enables unlock or guesses a layout.
 
 ### Changed
 - Documentation now matches the fail-closed code state for TOUCAEBL51: setup and byte-2 battery
   reading remain supported, unlock stays disabled with no visible experimental opt-in for any
   model, and full-frame `randomFactorData` cloud probing is described as a research-tool path
   rather than a live integration unlock.
+- Bilingual support entry (`SUPPORT.md`/`SUPPORT.de.md`), documentation index
+  (`docs/README.md`/`README.de.md`), README status/scope/quick-start check, current security
+  version matrix and a completed API reference (permission endpoint/service, access-log fields,
+  entities, storage, diagnostics allowlist and error mapping) were added and linked; the manifest
+  test checks the new language pairs.
+
+### Fixed
+- A 5-byte `55 30` status answer with a matching header (reported for `SBR00PRO09` in issue #58)
+  is now recognised as an undecoded status answer instead of failing setup with `Unexpected
+  battery response length: 5 bytes`. Battery, challenge and cloud payload remain unknown, unlock
+  stays fail-closed, and `validate_random_factor_data` still rejects the 5-byte frame. The
+  standalone protocol helper in `tools/welock_protocol.py` mirrors this parser.
 
 ## [3.3.0-rc.4] - 2026-12-27
 

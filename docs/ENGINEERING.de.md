@@ -171,3 +171,13 @@ Historische Feldmessungen:
 
 - 2.5.0-rc.1 wurde am 2026-11-20 am Eigentümerschloss getestet und als 2.5.0 veröffentlicht.
 - 2.6.1 ist nicht als aktuelles Quality-Gate- oder Hardware-Evidenz-Ergebnis zu zitieren.
+
+## 8. Verifikationsumgebung und Zustandssemantik (geprüft 2027-01-02)
+
+- **Lokaler Unit-Lauf unter Windows am 2027-01-02:** `tests`-Suite bestanden (ein Live-Smoke-Test übersprungen); Ruff, Black und mypy (WSL-HA-Umgebung) bestanden. Das ist ein `lokal getestet`-Ergebnis nur für Unit-/statische Ebenen, kein Hardware- oder Home-Assistant-Laufzeitnachweis.
+- **Home-Assistant-Core-Lauf unter WSL Debian:** die `tests_ha`-Suite lief in der Linux-HA-Umgebung und bestand, inklusive Modell-Gate-, BLE-Exchange- und Diensttests. Linux ist nötig, weil Home Assistant `fcntl` importiert; ein Windows-Lauf ersetzt dieses Gate nicht.
+- **Veröffentlichungsstand (Readback 2027-01-02):** letztes stabiles Release `v3.1.0`; neuestes Pre-Release `v3.3.0-rc.4` auf `057e827`; `main` trägt Fixes nach rc.4 unter Unreleased. Für die Unreleased-Änderungen wurde kein Tag und kein Release erstellt.
+- **Zustandssemantik:** Der HA-Lock-Zustand ist ein angenommener Zustand nach erfolgreichem Cloud-Aufruf und BLE-Austausch. Er beweist nicht, dass der Zylinder mechanisch entriegelt hat. Automationsdokumentation muss „als entriegelt angezeigt“ von „physisch bestätigt“ trennen.
+- **Fail-closed-Modelle:** `TOUCAEBL51` (Setup/Akku unterstützt), `SBR00PRO09` (5-Byte-Status undekodiert erkannt), `TOUHCEBL41` und `TouchEBL41` bieten keinen Unlock an; kein Modell bietet ein experimentelles Unlock-Opt-in an. Unbekannte Statuslayouts lösen nie einen Cloud- oder BLE-Unlock-Write aus.
+- **Diagnose:** Die Allowlist schließt Kontoidentität, Bluetooth-Adresse, Gerätenummer, Titel, Token-Felder und gelernte Befehle aus. Neue Coordinator-Felder müssen vor Export um die Allowlist ergänzt werden.
+- **Zweisprachige Dokumentation:** `SUPPORT.md`/`SUPPORT.de.md`, `docs/README.md`/`README.de.md` und die API-Referenz werden vom Manifest-Testpaar geprüft, damit Links nicht still auseinanderlaufen.

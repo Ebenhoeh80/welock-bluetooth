@@ -19,6 +19,10 @@ Suite für **WeLock Smart Door Locks** (z. B. Touch41, SECBN51, PCB41, SECBREBL0
 1. 🏠 **Home Assistant HACS Integration** (`custom_components/welock_ble`): Entriegeln per Bluetooth über den Home-Assistant-Bluetooth-Stack (lokaler Adapter oder ESPHome-Bluetooth-Proxy). Die WeLock-Cloud liefert dabei nur den einmaligen Entriegelungsbefehl. Mit geführter Einrichtung, Bluetooth-Discovery, Akku-, Signal- und Erreichbarkeitssensoren.
 2. 🔬 **BLE & Cloud Diagnose-Tools** ([`tools/`](tools/README.md)): Python-Werkzeuge für BLE-Suche, Akkustand/Challenge, GATT-Inspektion, Cloud-Login und Entriegelungstests.
 
+> **Status:** Community-gepflegte öffentliche Integration für Home Assistant 2025.7+. Cloud-Entsperren ist der Standard. Offline-Entsperren ist optional und wurde nur an einem einzelnen Schlossmodell und einer Firmware-Familie des Maintainers live verifiziert; siehe [Bekannte Einschränkungen](#-bekannte-einschränkungen).
+
+> **Umfang:** Dieses Projekt entriegelt verbindungsfähige WeLock-Smart-Locks über einen Bluetooth-Adapter oder ESPHome-Proxy. Es unterstützt kein Verriegeln aus Home Assistant, keine Benutzer-/Schlüsselverwaltung, keine anderen Schlossmarken und keine unverifizierten Firmware-Layouts.
+
 ---
 
 ## 📑 Inhalt
@@ -83,6 +87,8 @@ Home Assistant                          Schloss (BLE)              WeLock-Cloud
 ### Über HACS (empfohlen)
 1. **HACS** öffnen → **Integrationen** → **Repositories entdecken und herunterladen** (oder **+**).
 2. **WeLock Smart Lock BLE** suchen → **Herunterladen** → Home Assistant **neu starten**.
+
+**Erfolgsprüfung:** unter *Einstellungen → Geräte & Dienste* **WeLock Smart Lock BLE** hinzufügen und so lange fortsetzen, bis das Schlossgerät und seine Entitäten erscheinen.
 
 Falls die Integration noch nicht angeboten wird, einmal als benutzerdefiniertes Repository
 hinzufügen: **HACS** → Drei-Punkte-Menü → **Benutzerdefinierte Repositories**, URL
@@ -555,6 +561,14 @@ Technische Notizen: [Architektur (DE)](docs/ARCHITECTURE.de.md) · [architecture
 [Evidenzregister (DE)](docs/EVIDENCE.de.md) · [evidence ledger (EN)](docs/EVIDENCE.md) ·
 [Technik (DE)](docs/ENGINEERING.de.md) · [engineering (EN)](docs/ENGINEERING.md) ·
 [Changelog (DE)](CHANGELOG.de.md) · [changelog (EN)](CHANGELOG.md).
+
+## Dokumentation und Community
+
+- [Dokumentationsindex](docs/README.md)
+- [Mitwirken](CONTRIBUTING.md)
+- [Sicherheitsrichtlinie](SECURITY.md)
+- [Hilfe](SUPPORT.de.md)
+- [Changelog](CHANGELOG.de.md)
 
 ---
 

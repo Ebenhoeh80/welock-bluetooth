@@ -8,7 +8,7 @@ Diese Seite dokumentiert die von der Integration implementierten Schnittstellen.
 
 | Grenze | Transport | Zweck | Sitzungswirkung |
 |---|---|---|---|
-| WeLock-Cloud | HTTPS, formularcodiertes POST | Login, Geräteliste, Unlock-Command, Zutrittsprotokoll | Login kann App-Sitzungen beenden. |
+| WeLock-Cloud | HTTPS, formularcodiertes POST | Login, Geräteliste, Unlock-Command, Zeitsync-Vertrag, Zutrittsprotokoll, Cloud-Berechtigungen | Login kann App-Sitzungen beenden. |
 | Home-Assistant-Bluetooth | Nordic UART über HA-Bluetooth | Status, Challenge, Befehle und Benachrichtigungen | Nutzt lokalen Adapter oder Proxy. |
 | HA-Config-Entry | HA-Speicher | Zugangsdaten, Identität und Optionen | Sensibel behandeln. |
 | HA-`.storage` | HA `Store` | Gelernte Befehle und Entsperrstatistik | Befehle sind sicherheitskritisch. |
@@ -47,7 +47,13 @@ Header:
 Authorization: <token>
 ```
 
-Es wird kein `Bearer`-Präfix gesetzt. Ein Login kann bestehende App-Sitzungen beenden.
+Es wird kein `Bearer`-Präfix gesetzt. Jede Anfrage trägt zusätzlich app-artige Client-Header:
+`identifierForVendor` (eine zufällige Client-UUID), `requestClientTimestamp`, `nonce`, `sign` (aus
+Zeitstempel und Identifier abgeleitet), `appVersion`, `deviceModel`, `operatingSystem`,
+`isPhysicalDevice` und einen festen `User-Agent`. Die Integration leitet `Jpushid` aus Konto und
+Identifier ab; diese Werte sind Implementierungsdetails und kein offizieller API-Vertrag.
+
+Ein Login kann bestehende App-Sitzungen beenden.
 
 ### Geräteliste
 
@@ -125,6 +131,25 @@ POST /device/GetUnlockRecord
 
 Nur auf ausdrücklichen Dienstaufruf. Die Antwort kann Namen und Kontodaten enthalten und ist deshalb personenbezogen.
 
+### Cloud-Berechtigungen
+
+```text
+POST /device/PermissionList
+```
+
+Formfeld:
+
+| Feld | Typ | Grenze |
+|---|---|---|
+| `deviceNumber` | string | erforderliche Cloud-Gerätenummer |
+
+Nur auf Abruf über den Admin-Dienst `welock_ble.fetch_permissions`. Nur die Allowlist-Felder
+(`nickName`, `account`, `roleID`, `beginTime`, `endTime`) werden geparst; unbekannte oder
+fehlerhafte Listen-/Eintragsformen führen zu einem Cloud-Fehler statt zu einer leeren Liste. Rollen-
+und Gültigkeitsbedeutungen werden nicht interpretiert, lokale Profile werden nicht abgebildet
+(`local_profiles: null` in der Dienstantwort). Die Daten identifizieren Personen und werden nur dem
+aufrufenden Administrator zurückgegeben; sie werden nie in Entitätszustand oder Diagnose geschrieben.
+
 ## 3. Antwortumschlag
 
 ```json
@@ -168,6 +193,7 @@ Nordic-UART-UUIDs:
 | Familie | Länge/Form | Evidenz |
 |---|---|---|
 | Vier-Byte-Status `55 30 rr bb` | 4 Byte | für `SECBREBL01` verifiziert |
+| Fünf-Byte-Status `55 30 ...` | 5 Byte | für SBR00PRO09 (#58) gemeldet; fail-closed erkannt, Felder undekodiert, kein Cloud- oder Unlock-Payload aus diesem Frame |
 | 19-Byte-Status `55 30 ...` | 19 Byte | Akku/Setup für TOUCAEBL51 bestätigt; Unlock deaktiviert (fail-closed). Vollständige Frame-Cloud-Korrelation gehört zu Forschungswerkzeugen, nicht zu einem Live-Unlock-Pfad. |
 | App-Status `55 44 ...` | 30-Byte-Write | aus App abgeleitet; nicht als Unlock-Challenge bestätigt |
 | 5-Byte-Antwort `55 44 00 ...` | finales Byte variiert | unbekannt; fail-closed; kein Cloud- oder Unlock-Write |
@@ -203,7 +229,29 @@ Config-Entry-Daten sind sensibel und dürfen nicht in öffentliche Issues oder L
 
 ### `welock_ble.fetch_access_log`
 
-`page_size`: 1–100, Standard 20. Führt je geladenem Schloss einen separaten Login aus.
+| Feld | Bereich/Standard |
+|---|---|
+| `page_size` | 1-100 / 20 |
+| `page_no` | 1-1000 / 1 |
+| `device_id` | optionaler Home-Assistant-Geräte-Selektor für ein konfiguriertes Schloss |
+
+Ohne `device_id` werden alle geladenen Einträge abgefragt und je Schloss ein separater Login
+ausgeführt. Mit `device_id` wird nur das gewählte Schloss abgefragt. Seite 1 beginnt einen neuen
+Schnappschuss; weitere Seiten ergänzen ihn. Die neuesten Seite-1-Einträge können nach der ersten
+Baseline `welock_ble_access`-Busereignisse auslösen; Event-Payloads enthalten keine Namen,
+Telefonnummern oder Datensatz-IDs.
+
+### `welock_ble.fetch_permissions`
+
+Nur für Administratoren, mit Antwort (`SupportsResponse.ONLY`). Schema:
+
+| Feld | Bereich |
+|---|---|
+| `device_id` | erforderlicher Home-Assistant-Geräte-Selektor für ein geladenes Schloss |
+
+Liefert `{"cloud_permissions": [...], "local_profiles": null}`. Jede Berechtigung enthält
+`nickname`, `account`, `role_id`, `begin_time` und `end_time`. Ungültige Anmeldung startet die
+Reauthentifizierung; andere Cloud-Fehler werden zu `permissions_failed`.
 
 ### `welock_ble.import_commands`
 
@@ -229,24 +277,57 @@ Einschränkungen:
 
 Nur Administratoren. Löscht alle Befehlscaches geladener Schlösser.
 
-## 9. Datenklassifikation
+Dienst-Validierungsfehler werden übersetzt und enthalten nie Cloud-Antwortinhalte, Tokens oder
+Befehle: zum Beispiel `access_wrong_device`, `permissions_device`, `import_path_not_allowed`,
+`import_file_unreadable`, `import_invalid_table`, `import_not_supported` und `import_wrong_lock`.
+
+## 9. Entitäten
+
+Alle Entitäten gehören zu einem Gerät je Config Entry und sind nicht verfügbar, wenn keine
+verbindungsfähige Bluetooth-Strecke zum Schloss besteht; rein lesende Diagnoseentitäten behalten
+ihre letzten Werte.
+
+| Plattform | Translation Key | Hinweise |
+|---|---|---|
+| Lock | Gerätename | Angenommener Zustand; Unlock nur für verifizierte/offline-fähige Modelle. Auto-Relock-Anzeige nach `auto_relock_delay`; `lock` setzt nur die Anzeige zurück. |
+| Sensor | `battery` | Diagnose, Prozent aus BLE-Status; Quellattribut `bluetooth` nach brauchbarer BLE-Lesung. |
+| Sensor | `battery_last_read` | Diagnose-Zeitstempel des letzten brauchbaren BLE-Akkuwerts. |
+| Sensor | `signal_strength` | Diagnose-RSSI in dBm, standardmäßig deaktiviert. |
+| Sensor | `learned_commands` | Diagnose-Anzahl/Abdeckung des lokalen Befehlscaches, standardmäßig deaktiviert. |
+| Sensor | `last_access` | Diagnose-Letzter-Zugriff mit recent-Attributen, standardmäßig deaktiviert, nach Neustart wiederhergestellt. |
+| Sensor | `unlocks_cloud` / `unlocks_offline` | Zugestellte Unlock-Zähler mit confirmed/unconfirmed/failed-Aufteilung und durchschnittlicher Dauer. |
+| Sensor | `last_unlock` | Diagnose-Zeitstempel des letzten Versuchs plus zehn letzte Versuche. |
+| Sensor | `connection_quality` | Diagnose-Enum `good`, `fair`, `poor` oder `unknown`, mit Stichprobe und Vorschlag. |
+| Binary Sensor | `connectivity` | Diagnose; an, solange ein verbindungsfähiger Adapter/Proxy das Schloss sieht. |
+| Switch | `offline_unlock` | Konfiguration; nur verfügbar für verifizierte offline-fähige Modelle; sofort wirksam. |
+| Event | `unlock` | Event-Typen `unlock_cloud`, `unlock_offline`, `unlock_failed` mit Pfad, Ergebnis, Zeiten und Challenge-Wert. |
+
+## 10. Speicherung und Datenklassifikation
 
 | Datum | Kritikalität |
 |---|---|
 | Passwort | hoch: Zugangsdaten |
-| Access-Token | hoch: kurzlebige Zugangsdaten |
+| Access-Token | hoch: kurzlebige Zugangsdaten, nur im Speicher |
 | Gelernter Unlock-Command | hoch: kann das Schloss in BLE-Reichweite öffnen |
 | Gerätenummer/Bluetooth-Adresse | Geräteidentität |
 | Konto-E-Mail und Zutrittslog-Namen | personenbezogene Daten |
 | Akku/RSSI/Zeiten | Betriebsdiagnostik |
 
-TOUCAEBL51 nutzt keinen lokalen Befehlscache.
+Pro Eintrag speichert HA: gelernte Befehle (`welock_ble.<entry_id>.commands`), Unlock-Statistik/Historie
+(100 Versuche, Store je Eintrag) und Zutrittslog-Historie (höchstens 100 Einträge, dedupliziert über
+brauchbare Cloud-ID). Der Befehlscache wird nur für verifizierte Modelle genutzt. TOUCAEBL51,
+`SBR00PRO09`, `TOUHCEBL41`, `TouchEBL41` und unbekannte Modelle nutzen oder lernen diesen Cache nicht.
 
-## 10. Diagnose
+## 11. Diagnose
 
-Redigiert werden Konto, Passwort, Adresse, BLE-Name, Gerätenummer, Titel, Unique-ID, Tokens und Challenge-Werte. Exportiert werden grundsätzlich nur Präsenz, RSSI und Akku. Unlock-Historie enthält keine Challenge-Werte.
+Redigiert werden Konto, Passwort, Bluetooth-Adresse, BLE-Name, Gerätenummer, Titel, Unique-ID,
+Token-Felder (`access_token`, `refresh_token`, `token`) und `deviceMac` sowie Challenge-Werte
+(`random_factor`) in jedem Unlock-Historieneintrag. Exportiert werden grundsätzlich nur Präsenz,
+RSSI und Akku (explizite Allowlist); ein neues Coordinator-Feld wird nicht exportiert, bis es in die
+Allowlist aufgenommen ist. Optionen werden gespeichert exportiert. Gelernte Befehle und
+Challenge-Werte sind nie Teil der Diagnose.
 
-## 11. Betriebsgrenzen
+## 12. Betriebsgrenzen
 
 - mindestens 12 Sekunden zwischen Unlock-Versuchen;
 - nur eine BLE-Operation je Schloss;
@@ -258,21 +339,24 @@ Redigiert werden Konto, Passwort, Adresse, BLE-Name, Gerätenummer, Titel, Uniqu
 
 Keine offizielle Cloud-Ratenbegrenzung oder globale Retry-/Queue-Policy wird dokumentiert.
 
-## 12. Nur für Diagnosewerkzeuge
+## 13. Nur für Diagnosewerkzeuge
 
 Werkzeuge unter `tools/` sind keine stabilen öffentlichen APIs. Besonders sensibel sind JSON-Ausgaben, vollständige Befehle, HCI-Extraktion, Tabellenexporte und Cross-Capture-Probes.
 
 Öffentliche Issue-Ausgaben enthalten nur redigierte Felder und Ergebnisse – keine vollständigen U1-Befehle, Bluetooth-Adressen, Kontodaten oder Tokens.
 
-## 13. Quellen im Repository
+## 14. Quellen im Repository
 
 - `custom_components/welock_ble/api.py`: Cloud-Client
 - `ble.py`: BLE-Transport
 - `protocol.py`: Parsing und Validierung
 - `coordinator.py`: Ablaufsteuerung
 - `models.py`: Modellcapabilities
+- `time_sync.py`: fail-closed Zeitsync-Verträge/Helfer
 - `cache.py`: Befehlsstorage
 - `stats.py`: Entsperrhistorie
+- `access_history.py`: Zutrittslog-Speicher
+- `health.py`, `issues.py`: Verbindungsqualität und Reparaturhinweise
 - `__init__.py`: Dienste und Lebenszyklus
 - `diagnostics.py`: Redaktion
 - `tools/`: lokale Analyse und Tests
