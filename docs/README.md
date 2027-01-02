@@ -17,6 +17,7 @@ This index is the entry point for architecture, API, operations, protocol, evide
 | [Community RE playbook](COMMUNITY_RE_PLAYBOOK.md) | Read-only capture workflow for owners |
 | [OpenAPI vs. username/password](OPENAPI_VS_USERNAME_PASSWORD.md) | Credential boundaries and time-sync evidence |
 | [Live time-sync runbook](LIVE_TIME_SYNC_RUNBOOK.md) | Fail-closed time-sync review gate (English only) |
+| [Migrated report index](reports/README.md) | Redacted project reports derived from the reports migration |
 | [Next step preparation](NEXT_STEP_PREP.md) | Pending evidence and next steps (English only) |
 | [Lessons learned](LESSONS_LEARNED.md) | Engineering and protocol lessons (English only) |
 
