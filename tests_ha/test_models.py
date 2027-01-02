@@ -38,6 +38,29 @@ def test_touchebl63_challenge_is_little_endian_of_bytes_two_and_three(
     assert challenge_from_status(MODELS["TOUCHEBL63"], frame) == expected
 
 
+def test_sbr00pro09_5_byte_status_is_undecoded_and_fail_closed() -> None:
+    """Issue #58: the 5-byte 55 30 answer is recognised without guessing fields."""
+    frame = bytes.fromhex("5530010203")
+    parsed = parse_battery_response(frame)
+    assert (parsed.random_factor, parsed.battery) == (None, None)
+    assert parsed.status_frame == frame
+    assert parsed.random_factor_data is None
+    model = MODELS["SBR00PRO09"]
+    assert not model.unlock_supported
+    assert challenge_from_status(model, frame) is None
+    assert battery_from_status(model, frame) is None
+
+
+def test_touhcebl41_is_registered_fail_closed() -> None:
+    """Issue #82: the reported cloud model has no verified layout or unlock path."""
+    model = model_for("TOUHCEBL41")
+    assert model is not None
+    assert not model.unlock_supported
+    assert not model.unlock_experimental
+    assert model.challenge_request == "none"
+    assert not model.ble_transport
+
+
 def test_secbrebl01_challenge_is_byte_two() -> None:
     assert challenge_from_status(MODELS["SECBREBL01"], bytes((0x55, 0x30, 0x7A, 0x58))) == 0x7A
 

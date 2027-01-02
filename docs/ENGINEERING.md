@@ -162,3 +162,13 @@ Historical field measurements remain:
 
 - 2.5.0-rc.1 was tested on the owner's lock on 2026-11-20 and released as 2.5.0.
 - 2.6.1 had to be distinguished from later 3.x changes; it must not be cited as a current quality gate or hardware-evidence result.
+
+## 8. Verification environment and state semantics (reviewed 2027-01-02)
+
+- **Local unit run on Windows 2027-01-02:** `tests` suite passed (one live smoke test skipped); Ruff, Black and mypy (WSL HA environment) passed. This is a `lokal getestet` result for unit/static layers only, not a hardware or Home Assistant runtime result.
+- **Home Assistant Core run in WSL Debian:** the `tests_ha` suite ran in the Linux HA environment and passed, including the model gate, BLE exchange and service tests. Linux is required because Home Assistant imports `fcntl`; a Windows-only run cannot substitute for this gate.
+- **Published state (2027-01-02 readback):** latest stable release `v3.1.0`; newest pre-release `v3.3.0-rc.4` at `057e827`; `main` carries post-rc.4 fixes under Unreleased. No tag or release was created for the Unreleased changes.
+- **State semantics:** the Home Assistant lock state is an assumed state after a successful cloud call and BLE exchange. It does not prove that the cylinder mechanically unlocked. Automation documentation must keep "displayed as unlocked" separate from "physically confirmed".
+- **Fail-closed models:** `TOUCAEBL51` (setup/battery supported), `SBR00PRO09` (5-byte status recognised undecoded), `TOUHCEBL41` and `TouchEBL41` do not expose unlock; no model exposes an experimental unlock opt-in. Unknown status layouts never trigger a cloud or BLE unlock write.
+- **Diagnostics:** the allowlist excludes account identity, Bluetooth address, device number, title, token fields and learned commands. New coordinator fields require the allowlist test to be extended before they are exported.
+- **Bilingual documentation:** `SUPPORT.md`/`SUPPORT.de.md`, `docs/README.md`/`README.de.md` and the API reference are checked by the manifest test pair so links cannot drift silently.

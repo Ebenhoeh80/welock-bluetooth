@@ -16,6 +16,9 @@ BATTERY_RESPONSE_LENGTH = 4  # 55 30 <random_factor> <battery>
 # Byte 2 is the confirmed battery value for TOUCAEBL51; no challenge field is guessed.
 # The complete frame is kept as randomFactorData for the explicit experimental path.
 EXTENDED_STATUS_RESPONSE_LENGTH = 19
+# SBR00PRO09 (issue #58) answers with 5 bytes and the same header. Its byte fields are
+# not decoded; the frame is accepted only as a recognised, fail-closed status answer.
+SHORT_STATUS_RESPONSE_LENGTH = 5
 UNLOCK_COMMAND_LENGTH = 15
 UNLOCK_COMMAND_PREFIX = b"U1"
 
@@ -43,9 +46,9 @@ MAX_UNLOCK_COMMAND_LENGTH = 40
 class BatteryResponse:
     """Status answer of the lock.
 
-    ``random_factor`` is ``None`` for the 19-byte TOUCAEBL51 frame. Its byte 2
-    is the confirmed battery and the complete frame is kept as randomFactorData
-    for the explicit experimental cloud path; no challenge field is guessed.
+    ``random_factor`` is ``None`` for the undecoded 5-byte SBR00PRO09 and 19-byte
+    TOUCAEBL51 frames. The complete frame is kept for per-model battery reading
+    only; no challenge field is guessed.
     """
 
     random_factor: int | None
@@ -62,15 +65,16 @@ def parse_battery_response(value: bytes) -> BatteryResponse:
 
     Supported:
     - 4 bytes: ``55 30 <random_factor> <battery>`` (known format)
-    - 19 bytes: ``55 30 ...`` (observed on toucaebl51, undecoded)
+    - 5 bytes: ``55 30 ...`` (reported for SBR00PRO09, issue #58, undecoded)
+    - 19 bytes: ``55 30 ...`` (observed on toucaebl51, issue #34, undecoded)
 
-    For the 19-byte form the header is validated but no field is guessed.
+    For the 5-byte and 19-byte forms the header is validated but no field is guessed.
     """
     if value[:2] != BATTERY_RESPONSE_HEADER:
         raise ValueError("Unexpected battery response header")
     if len(value) == BATTERY_RESPONSE_LENGTH:
         return BatteryResponse(random_factor=value[2], battery=value[3])
-    if len(value) == EXTENDED_STATUS_RESPONSE_LENGTH:
+    if len(value) in (SHORT_STATUS_RESPONSE_LENGTH, EXTENDED_STATUS_RESPONSE_LENGTH):
         return BatteryResponse(
             random_factor=None,
             battery=None,

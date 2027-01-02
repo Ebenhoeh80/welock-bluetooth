@@ -6,11 +6,11 @@ We provide security patches and updates for the following versions:
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 2.6.x   | :white_check_mark: |
-| 2.5.x   | :white_check_mark: |
-| < 2.5.0 | :x:                |
+| 3.1.x   | :white_check_mark: |
+| 3.3.0-rc.* | :warning: preview only, no stable security guarantee |
+| 2.6.x and older | :x:                |
 
-Fixes are made in the latest release; the previous minor version (2.5.x) is supported while 2.6.x is rolled out.
+Fixes are made in the latest stable release; the previous stable minor version is supported while a new stable version rolls out. Release candidates are for evaluation only. The latest stable release is `v3.1.0`; the newest pre-release is `v3.3.0-rc.4`. This matrix was updated on 2027-01-02; it is documentation only and does not change runtime behavior.
 
 ## Security Considerations for Smart Locks
 

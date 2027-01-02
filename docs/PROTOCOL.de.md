@@ -56,9 +56,11 @@ Unlock fail-closed, bis Hardwarekorrelation die fehlende Semantik belegt; vollst
 Frame-Cloud-Probes sind ein separater Forschungswerkzeug-Pfad, kein Live-Unlock der Integration.
 
 **Besitzerbericht (Issue #58):** ein SBR00PRO09 antwortet auf die rein lesende `55 30`-Anfrage
-mit einem 5-Byte-Frame statt mit dem 4-Byte-Layout. Die Bytefelder sind unbekannt; die Integration
-meldet die unerwartete Länge und stoppt fail-closed, ohne eine Akku- oder Challenge-Position zu
-raten.
+mit einem 5-Byte-Frame statt mit dem 4-Byte-Layout. Die Bytefelder sind unbekannt. Die Integration
+erkennt den `55 30`-Header und die 5-Byte-Länge als nicht entschlüsselte Statusantwort: Einrichtung
+und rein lesende Prüfung laufen durch, ohne eine Akku- oder Challenge-Position zu raten; Unlock
+oder ein Cloud-Payload aus diesem Frame bleiben fail-closed. Unlock bleibt nicht verfügbar, weil
+kein Challenge-Wert dekodiert wird.
 
 Der Akkusensor nutzt weiterhin Byte 2 der
 `55 30`-Antwort. Die lokale Befehlstabelle bleibt ausgeblendet, weil nicht belegt ist, dass das
@@ -71,7 +73,7 @@ Payload oder Opcode fest:
 
 | Operationsfamilie | Beobachtung | Evidenzstufe |
 |---|---|---|
-| Status/Akku (`55 30`) | 15-Byte-Request und 4-, 19- oder andere Notification-Längen (5 Byte für SBR00PRO09 in #58 gemeldet) | hardwarebeobachtet; modellspezifisches Layout bleibt nötig |
+| Status/Akku (`55 30`) | 15-Byte-Request und 4-, 5- (SBR00PRO09, #58), 19- oder andere Notification-Längen | hardwarebeobachtet; modellspezifisches Layout bleibt nötig |
 | Erweiterter 19-Byte-Status (`55 30`) | Akku aus Byte 2; vollständige Frame-Cloud-Korrelation nur in Forschungswerkzeugen | rein lesende Einrichtung/Batterie für TOUCAEBL51 bestätigt; Unlock fail-closed und nicht hardwarebestätigt |
 | App-Statusvariante (`55 44`) | 30-Byte-App-Statusrequest; unbekannte kurze Notifications beobachtet | App-abgeleitet; nicht als primäres TOUCAEBL51-Unlock-Mapping verwendet |
 | Unlock-Command | Cloudantwort beginnt bei verifizierten Vier-Byte-Modellen mit `U1` | am Referenzmodell hardwareverifiziert |

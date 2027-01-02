@@ -8,7 +8,7 @@ This page documents the interfaces implemented by the integration. The WeLock cl
 
 | Boundary | Transport | Purpose | Cloud/session effect |
 |---|---|---|---|
-| WeLock cloud | HTTPS, form-encoded POST | Authentication, device discovery, unlock command, access log | A login may end other app sessions. |
+| WeLock cloud | HTTPS, form-encoded POST | Authentication, device discovery, unlock command, time-sync contract, access log, cloud permissions | A login may end other app sessions. |
 | Home Assistant Bluetooth | Nordic UART BLE over HA stack | Status, challenge, command and notification exchange | Uses the strongest/active local scanner; no direct vendor cloud bridge. |
 | Home Assistant config entry | HA storage | Credentials, identity and options | Stored locally and treated as sensitive. |
 | Home Assistant storage | HA `Store` | Learned commands and unlock statistics | Command data is security-sensitive. |
@@ -50,6 +50,12 @@ The authorization header is the token value without a `Bearer` prefix:
 ```text
 Authorization: <token>
 ```
+
+Each request also carries app-style client headers: `identifierForVendor` (a random per-client UUID),
+`requestClientTimestamp`, `nonce`, `sign` (derived from timestamp and identifier), `appVersion`,
+`deviceModel`, `operatingSystem`, `isPhysicalDevice` and a fixed `User-Agent`. The integration
+derives `Jpushid` from the account and identifier; these values are implementation details and not
+official API contract.
 
 A login may invalidate existing app sessions; the integration does not maintain an explicit logout operation.
 
@@ -142,6 +148,25 @@ Fields:
 
 This operation is on demand only. The response can contain names and account identifiers, so access-log values are personal data and must be handled as such.
 
+### Cloud permissions
+
+```text
+POST /device/PermissionList
+```
+
+Form field:
+
+| Field | Type | Constraint |
+|---|---|---|
+| `deviceNumber` | string | required cloud lock identifier |
+
+On demand only, called by the administrator-only `welock_ble.fetch_permissions` service. Only
+allowlisted fields are parsed (`nickName`, `account`, `roleID`, `beginTime`, `endTime`); unknown or
+malformed list/entry shapes raise a cloud error instead of appearing empty. Role and validity
+semantics are not interpreted and local profiles are not represented (`local_profiles: null` in the
+service response). The data identifies people and is returned only to the calling administrator;
+it is never written to entity state or diagnostics.
+
 ## 3. Cloud response envelope
 
 Successful cloud responses are parsed from the following shape:
@@ -189,6 +214,7 @@ The Nordic UART service is:
 | Family | Length/content | Evidence status |
 |---|---|---|
 | 4-byte status `55 30 rr bb` | 4 bytes | verified for `SECBREBL01` and documented for direct-BLE models. |
+| 5-byte status `55 30 ...` | 5 bytes | reported for SBR00PRO09 (#58); recognised fail-closed, fields undecoded, no cloud or unlock payload from this frame. |
 | 19-byte status `55 30 ...` | 19 bytes | setup/battery confirmed for TOUCAEBL51; unlock is disabled (fail-closed). Full-frame cloud correlation belongs to research tools, not a live unlock path. |
 | app status `55 44 ...` | 30-byte write request | app-derived parser exists; not proven to be the unlock challenge for TOUCAEBL51. |
 | unknown `55 44 00 ...` reply | 5 bytes in owner captures; final byte varies | unknown; fail-closed; no cloud or unlock write. |
@@ -230,9 +256,26 @@ Schema:
 
 | Field | Range/default |
 |---|---|
-| `page_size` | 1–100 / 20 |
+| `page_size` | 1-100 / 20 |
+| `page_no` | 1-1000 / 1 |
+| `device_id` | optional Home Assistant device selector for one configured lock |
 
-Behavior: iterates all loaded entries and performs a separate cloud login for each lock.
+Behavior: without `device_id`, iterates all loaded entries and performs a separate cloud login for
+each lock. With `device_id`, fetches only the selected lock. Page 1 starts a new snapshot; later
+pages can extend it. The newest page-1 entries can emit `welock_ble_access` bus events after the
+first baseline; event payloads omit names, phone numbers and record IDs.
+
+### `welock_ble.fetch_permissions`
+
+Administrator-only with response enabled (`SupportsResponse.ONLY`). Schema:
+
+| Field | Range |
+|---|---|
+| `device_id` | required Home Assistant device selector for one loaded lock |
+
+Returns `{"cloud_permissions": [...], "local_profiles": null}`. Each permission contains
+`nickname`, `account`, `role_id`, `begin_time` and `end_time`. Invalid auth starts reauthentication;
+other cloud errors map to `permissions_failed`.
 
 ### `welock_ble.import_commands`
 
@@ -258,35 +301,60 @@ Constraints:
 
 Administrator-only. Clears the learned command cache for every loaded lock.
 
-## 9. Storage and data classification
+Service validation errors are translated and never include cloud response bodies, tokens or
+commands: for example `access_wrong_device`, `permissions_device`, `import_path_not_allowed`,
+`import_file_unreadable`, `import_invalid_table`, `import_not_supported` and `import_wrong_lock`.
+
+## 9. Entities
+
+All entities belong to one device per config entry and are unavailable when the lock has no
+connectable Bluetooth path, except read-only diagnostic entities that retain their last values.
+
+| Platform | Translation key | Notes |
+|---|---|---|
+| Lock | default device name | Assumed state; unlock only for verified/offline-capable models. Auto-relock display after `auto_relock_delay`; `lock` resets the display only. |
+| Sensor | `battery` | Diagnostic, percentage from BLE status; source attribute `bluetooth` after a usable BLE read. |
+| Sensor | `battery_last_read` | Diagnostic timestamp of the last usable BLE battery value. |
+| Sensor | `signal_strength` | Diagnostic RSSI in dBm, disabled by default. |
+| Sensor | `learned_commands` | Diagnostic count/coverage of the local command cache, disabled by default. |
+| Sensor | `last_access` | Diagnostic latest access-log entry with recent attributes, disabled by default, restored after restart. |
+| Sensor | `unlocks_cloud` / `unlocks_offline` | Delivered unlock counters with confirmed/unconfirmed/failed split and average duration. |
+| Sensor | `last_unlock` | Diagnostic timestamp of the last attempt plus ten recent attempts. |
+| Sensor | `connection_quality` | Diagnostic enum `good`, `fair`, `poor` or `unknown`, with sample size and suggestion. |
+| Binary sensor | `connectivity` | Diagnostic; on while a connectable adapter/proxy sees the lock. |
+| Switch | `offline_unlock` | Config; only available for verified offline-capable models; immediate effect. |
+| Event | `unlock` | Event types `unlock_cloud`, `unlock_offline`, `unlock_failed` with path, result, timings and challenge value. |
+
+## 10. Storage and data classification
 
 | Data | Criticality |
 |---|---|
 | Password | high: credential |
-| Access token | high: short-lived credential |
+| Access token | high: short-lived credential, memory only |
 | Learned unlock command | high: can open a lock within BLE range |
 | Device number / Bluetooth address | personal/device identifier |
 | Account email and access-log user fields | personal data |
 | Battery/RSSI/phase times | operational diagnostics |
 
-The command cache stores challenge-to-command mappings for verified models. TOUCAEBL51 does not use or learn this cache.
+Per-entry HA stores: learned commands (`welock_ble.<entry_id>.commands`), unlock statistics/history
+(100 attempts, store keyed per entry) and access-log history (at most 100 entries, deduplicated by
+usable cloud ID). The command cache is used only for verified models. TOUCAEBL51, `SBR00PRO09`,
+`TOUHCEBL41`, `TouchEBL41` and unknown models do not use or learn this cache.
 
-## 10. Diagnostics
+## 11. Diagnostics
 
-Diagnostic data redacts:
+Diagnostic export redacts:
 
-- account username;
-- password;
-- Bluetooth address;
-- BLE name;
-- device number;
+- account username, password, Bluetooth address, BLE name and device number;
 - title and unique ID;
-- token fields;
-- challenge values.
+- token fields (`access_token`, `refresh_token`, `token`) and `deviceMac`;
+- challenge values (`random_factor`) in every unlock-history entry.
 
-Runtime export is allowlisted to presence, RSSI and battery. The full statistics object is filtered so unlock-history entries omit `random_factor`.
+Runtime state is an explicit allowlist (`present`, `rssi`, `battery`); a new coordinator field is
+not exported until added to the allowlist. Options are exported as stored. Learned commands and
+challenge values are never part of diagnostics.
 
-## 11. Operational limits
+## 12. Operational limits
 
 The integration does not claim official rate limits. It does not implement a global cloud retry, queue or refresh scheduler.
 
@@ -299,7 +367,7 @@ Important constraints:
 - 100 retained unlock-history entries;
 - 256 cache slots for 1-byte challenge models.
 
-## 12. Tool-only interfaces
+## 13. Tool-only interfaces
 
 Tools in `tools/` are diagnostic utilities, not stable public APIs. They may authenticate directly, issue cloud command probes or read raw BLE frames.
 
@@ -312,15 +380,18 @@ Tools must be treated as sensitive when they support:
 
 Public issue output should contain only redacted verdicts and field names, never raw U1 frames, Bluetooth addresses, account data or tokens.
 
-## 13. Source map
+## 14. Source map
 
 - `custom_components/welock_ble/api.py`: cloud client and envelope handling
 - `custom_components/welock_ble/ble.py`: BLE transport
 - `custom_components/welock_ble/protocol.py`: parsing and validation
 - `custom_components/welock_ble/coordinator.py`: orchestration
 - `custom_components/welock_ble/models.py`: model capabilities
+- `custom_components/welock_ble/time_sync.py`: fail-closed time-sync contracts/helpers
 - `custom_components/welock_ble/cache.py`: command storage
 - `custom_components/welock_ble/stats.py`: unlock history
+- `custom_components/welock_ble/access_history.py`: access-log storage
+- `custom_components/welock_ble/health.py`, `issues.py`: connection quality and repair issues
 - `custom_components/welock_ble/__init__.py`: services and lifecycle
 - `custom_components/welock_ble/diagnostics.py`: redaction
 - `tools/`: local reverse-analysis and diagnostics

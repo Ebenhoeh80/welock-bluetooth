@@ -54,8 +54,10 @@ fail-closed for unlock until hardware correlation establishes the missing semant
 cloud probing is a separate research-tool path, not a live integration unlock.
 
 **Owner report (issue #58):** a SBR00PRO09 answers the read-only `55 30` request with a 5-byte
-frame instead of the 4-byte layout. Its byte fields are unknown; the integration reports the
-unexpected length and stops fail-closed without guessing a battery or challenge position.
+frame instead of the 4-byte layout. Its byte fields are unknown. The integration recognises the
+`55 30` header and the 5-byte length as an undecoded status answer: setup and read-only checks
+complete without guessing a battery or challenge position, and unlock or any cloud payload from
+this frame stays fail-closed. Unlock remains unavailable because no challenge value is decoded.
 
 The battery sensor continues to use byte 2 of the `55 30` answer, and the local command table stays
 hidden because the challenge layout is not proven to fit the 256-command assumption.
@@ -67,7 +69,7 @@ payload or model-specific opcode:
 
 | Operation family | Observation | Evidence level |
 |---|---|---|
-| Status/battery (`55 30`) | 15-byte request and 4-byte, 19-byte or other notification lengths (5-byte reported for SBR00PRO09 in #58) | hardware-observed for several app/lock families; model layout still required |
+| Status/battery (`55 30`) | 15-byte request and 4-byte, 5-byte (SBR00PRO09, #58), 19-byte or other notification lengths | hardware-observed for several app/lock families; model layout still required |
 | 19-byte extended status (`55 30`) | battery from byte 2; full-frame cloud correlation only in research tools | read-only setup/battery confirmed for TOUCAEBL51; unlock fail-closed and not hardware-confirmed |
 | Status app variant (`55 44`) | 30-byte app-derived status request; short unknown notifications have been observed | app-derived; not used as the primary TOUCAEBL51 unlock mapping |
 | Unlock command | cloud response beginning with `U1` on verified 4-byte models | hardware-verified on the direct-BLE reference model |

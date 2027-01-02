@@ -11,6 +11,7 @@ BATTERY_REQUEST = bytes((0x55, 0x30)) + bytes(13)
 BATTERY_RESPONSE_HEADER = bytes((0x55, 0x30))
 BATTERY_RESPONSE_LENGTH = 4
 EXTENDED_STATUS_RESPONSE_LENGTH = 19  # toucaebl51, issue #34; byte 2 battery confirmed, rest kept
+SHORT_STATUS_RESPONSE_LENGTH = 5  # sbr00pro09, issue #58; undecoded, fail-closed
 
 # App status/challenge request (opcode 0x44, on-wire 55 44 ...), 30 bytes.
 STATUS_REQUEST = bytes((0x55, 0x44)) + bytes(28)
@@ -33,12 +34,12 @@ class BatteryResponse:
 
 
 def parse_battery_response(value: bytes) -> BatteryResponse:
-    """Parse the 4-byte response, or the undecoded 19-byte response."""
+    """Parse the 4-byte response, or the undecoded 5-byte / 19-byte response."""
     if value[:2] != BATTERY_RESPONSE_HEADER:
         raise ValueError("Unexpected battery response header")
     if len(value) == BATTERY_RESPONSE_LENGTH:
         return BatteryResponse(random_factor=value[2], battery=value[3])
-    if len(value) == EXTENDED_STATUS_RESPONSE_LENGTH:
+    if len(value) in (SHORT_STATUS_RESPONSE_LENGTH, EXTENDED_STATUS_RESPONSE_LENGTH):
         return BatteryResponse(
             random_factor=None,
             battery=None,

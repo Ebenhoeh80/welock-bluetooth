@@ -89,6 +89,8 @@ class TestManifests(unittest.TestCase):
                 "OPERATIONS.md",
             ),
             ("docs/EVIDENCE.md", "docs/EVIDENCE.de.md", "EVIDENCE.de.md", "EVIDENCE.md"),
+            ("SUPPORT.md", "SUPPORT.de.md", "SUPPORT.de.md", "SUPPORT.md"),
+            ("docs/README.md", "docs/README.de.md", "README.de.md", "README.md"),
             ("CHANGELOG.md", "CHANGELOG.de.md", "CHANGELOG.de.md", "CHANGELOG.md"),
             ("RELEASING.md", "RELEASING.de.md", "RELEASING.de.md", "RELEASING.md"),
         )
@@ -108,8 +110,8 @@ class TestManifests(unittest.TestCase):
                 self.assertEqual(len(blocks), 1)
                 snapshot = json.loads(blocks[0])
                 self.assertEqual(snapshot["release"]["tag"], f"v{EXPECTED_VERSION}")
-                self.assertEqual(snapshot["open_pull_requests"], [])
-                self.assertEqual(snapshot["open_issues"], [34, 58, 67])
+                self.assertEqual(snapshot["open_pull_requests"], [76])
+                self.assertEqual(snapshot["open_issues"], [34, 58, 67, 82])
                 self.assertIn("TOUCAEBL51", snapshot["model_status"])
                 self.assertEqual(snapshot["model_status"]["TOUCAEBL51"]["unlock"], "fail_closed")
 

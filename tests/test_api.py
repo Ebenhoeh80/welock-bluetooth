@@ -148,6 +148,13 @@ class TestProtocol(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_random_factor_data("0043")
 
+    def test_validate_random_factor_data_rejects_undecoded_5_byte_frame(self) -> None:
+        """Issue #58: a recognised 5-byte status frame is never sent to the cloud."""
+        frame = "5530010203"
+        self.assertFalse(is_valid_random_factor_data(frame))
+        with self.assertRaises(ValueError):
+            validate_random_factor_data(frame)
+
     def test_extended_unlock_form_uses_full_frame_and_no_random_factor(self) -> None:
         frame = bytes.fromhex("55303C79B76C8F3D920F265554CF36A3F6690D")
         form = build_unlock_form(
